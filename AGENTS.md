@@ -22,6 +22,8 @@
 - PR 제목: `[W3] 결제 문자 파서` 같은 형식. PR 본문은 `.github/pull_request_template.md`를 채운다.
 - 작업 시작 전 main 최신 상태에서 분기한다. 충돌이 나면 main 기준으로 리베이스해서 직접 해결한다.
 - 지시가 애매하면 가장 합리적인 해석으로 진행하고, PR 본문 "판단한 부분"에 무엇을 추측했는지 적는다.
+- 작업이 끝나면 브랜치를 원격에 push하고 main 대상 PR을 생성한다.
+  PR 생성이 막히면 push만 하고, PR 본문 전체를 마크다운으로 채팅에 출력한 뒤 비교 링크(https://github.com/jyyyy999/dosirak/compare/main...{브랜치명}?expand=1)를 알려준다.
 
 ## 담당 범위
 - `docs/OWNERSHIP.md`의 내 담당 경로만 수정한다.
@@ -53,3 +55,4 @@
 - [ ] 새 환경변수는 `.env.example`에 반영
 - [ ] PR 본문 템플릿 모두 작성
 - [ ] 남은 TODO 목록 정리
+- [ ] 브랜치 push 완료, PR 생성 또는 PR 본문 + 비교 링크 출력
