@@ -1,6 +1,7 @@
 """W1 스케줄러로 가는 얇은 어댑터. 버전이 바뀌면 예약 실행을 다시 등록해야 한다.
 
-W1의 reschedule_agent가 아직 없으면(import 실패) 조용히 건너뛴다.
+W1의 app.engine.reschedule_agent(agent_id)를 부른다. 그 함수는 자기 세션으로 현재 버전을 읽으므로
+반드시 버전 저장을 commit한 뒤에 부른다. 엔진을 불러올 수 없으면(import 실패) 조용히 건너뛴다.
 """
 
 import inspect
@@ -12,11 +13,8 @@ logger = logging.getLogger(__name__)
 
 
 def _engine_reschedule() -> Callable[[int], Any] | None:
-    # TODO(w1): app.engine.scheduler.reschedule_agent(agent_id: int)를 가정했다.
-    #   동기 함수와 async 함수 모두 허용한다.
-    #   이름·위치가 다르면 이 import만 고치면 된다.
     try:
-        from app.engine.scheduler import reschedule_agent  # type: ignore[import-not-found]
+        from app.engine import reschedule_agent
     except ImportError:
         return None
     fn: Callable[[int], Any] = reschedule_agent
@@ -30,7 +28,7 @@ async def reschedule_agent(agent_id: int) -> None:
     """
     fn = _engine_reschedule()
     if fn is None:
-        logger.info("reschedule_agent(W1)가 아직 없어 건너뜁니다: agent_id=%s", agent_id)
+        logger.info("엔진(reschedule_agent)을 불러올 수 없어 건너뜁니다: agent_id=%s", agent_id)
         return
     try:
         result = fn(agent_id)
