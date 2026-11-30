@@ -5,10 +5,11 @@ from pathlib import Path
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import Column, ForeignKey, Integer, MetaData, String, Table, create_engine, inspect
 
 from alembic import command
 from app.db import Base
+from app.models import User, budget_alert_claims
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -32,6 +33,38 @@ def test_upgrade_matches_models_and_downgrade(tmp_path: Path) -> None:
     assert diff == []
     assert "transactions" in inspect(engine).get_table_names()
 
+    command.downgrade(config, "0002")
+    assert not inspect(engine).has_table(budget_alert_claims.name)
+    assert inspect(engine).has_table("transactions")
+
+    command.upgrade(config, "head")
+    assert inspect(engine).has_table(budget_alert_claims.name)
     command.downgrade(config, "base")
     assert set(inspect(engine).get_table_names()) <= {"alembic_version"}
+    engine.dispose()
+
+
+def test_budget_alert_migration_preserves_existing_claims(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'existing.db'}"
+    config = _config(url)
+    command.upgrade(config, "0002")
+    engine = create_engine(url)
+    legacy_claims = Table(
+        "ledger_budget_alert_claims",
+        MetaData(),
+        Column("user_id", ForeignKey(User.id, ondelete="CASCADE"), primary_key=True),
+        Column("month", String(7), primary_key=True),
+        Column("category", String(50), primary_key=True),
+        Column("threshold", Integer, primary_key=True),
+    )
+    with engine.begin() as connection:
+        connection.execute(User.__table__.insert().values(id=1, device_token="test-token-hash"))
+        legacy_claims.create(connection)
+        connection.execute(
+            legacy_claims.insert().values(user_id=1, month="2026-12", category="식비", threshold=80)
+        )
+
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        assert connection.execute(budget_alert_claims.select()).one() == (1, "2026-12", "식비", 80)
     engine.dispose()

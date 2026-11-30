@@ -1,4 +1,4 @@
-"""ledger_ai 서비스 함수. 블록과 라우터(W8 통합)가 함께 쓴다.
+"""ledger_ai 서비스 함수. 블록과 거래 라우터가 함께 쓴다.
 
 - save_candidates: 거래 후보를 저장한다(dedup_hash 중복은 건너뜀). save_transactions 블록과
   POST /transactions/confirm이 같은 로직을 쓰도록 여기에 둔다.
@@ -6,18 +6,9 @@
 - learn_category_rule: 사용자가 고친 카테고리를 CategoryRule로 배운다.
 
 모든 조회·수정은 user_id로 범위를 제한한다. 함수는 flush까지만 하고 commit은 호출한 쪽이 한다.
-
-TODO(w8): routers/transactions.py는 담당 밖이라 아직 501이다. 통합 단계에서 연결한다.
-- POST /transactions/confirm → save_candidates(db, user.id, body.candidates)
-  (요청이 후보 전체를 받으므로 사용자가 고친 값 그대로 저장된다. dedup_hash가 없으면 계산한다.)
-  저장 뒤 engine.emit_data_changed(user.id, "transactions")는 라우터가 부른다
-  (블록 안에서 부르면 실행 안에서 다른 실행이 시작되므로 부르지 않는다).
-- PATCH /transactions/{id}에서 category가 바뀌면
-  learn_category_rule(db, user.id, merchant, category)
-- confirm_pending은 id(dedup_hash)만 받는 간단한 확정용이다. 필요하면 별도 엔드포인트로 노출한다.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
@@ -135,17 +126,34 @@ def _pending_from_runs(db: Session, user_id: int) -> dict[str, TransactionCandid
     return found
 
 
-def confirm_pending(db: Session, user_id: int, ids: Sequence[str]) -> ConfirmResult:
+def confirm_pending(
+    db: Session,
+    user_id: int,
+    ids: Sequence[str],
+    *,
+    overrides: Mapping[str, TransactionCandidate] | None = None,
+) -> ConfirmResult:
     """사용자가 확인한 pending 후보를 저장한다.
 
     pending 후보는 거래 테이블에 없고 실행 결과(AgentRun.output_summary["pending"])에만 있다.
     그래서 id는 후보의 dedup_hash(save_transactions가 pending 후보마다 채워 준다)다.
     찾지 못한 id는 not_found에 담고, 이미 저장된 거래와 겹치면 skipped_duplicates로 센다.
-    사용자가 값을 고쳐서 확정하는 경우는 save_candidates를 직접 쓴다.
+    사용자 수정값은 원본 후보의 출처와 해시를 유지한 채 저장한다.
     """
     pending = _pending_from_runs(db, user_id)
     unique_ids = list(dict.fromkeys(ids))
-    candidates = [pending[i] for i in unique_ids if i in pending]
+    candidates = []
+    for candidate_id in unique_ids:
+        original = pending.get(candidate_id)
+        if original is None:
+            continue
+        edited = overrides.get(candidate_id) if overrides is not None else None
+        candidate = (
+            edited.model_copy(update={"dedup_hash": candidate_id, "source": original.source})
+            if edited is not None
+            else original
+        )
+        candidates.append(candidate)
     result = ConfirmResult(not_found=[i for i in unique_ids if i not in pending])
     saved = save_candidates(db, user_id, candidates)
     result.saved = saved.saved
