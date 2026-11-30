@@ -1,0 +1,48 @@
+"""FastAPI 앱 진입점. 실행: `uvicorn app.main:app --reload` (backend/에서)."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.blocks import load_blocks
+from app.routers import (
+    agent_edit,
+    agents,
+    auth,
+    reports,
+    schedule,
+    templates,
+    transactions,
+    usage,
+)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    load_blocks()
+    # TODO(w1): 스케줄러(APScheduler) 시작·종료
+    yield
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="dosirak API", version="0.1.0", lifespan=lifespan)
+
+    @app.get("/health", tags=["health"])
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    app.include_router(auth.router)
+    app.include_router(templates.router)
+    app.include_router(agents.router)
+    app.include_router(agent_edit.router)
+    app.include_router(transactions.router)
+    app.include_router(schedule.courses_router)
+    app.include_router(schedule.assignments_router)
+    app.include_router(schedule.notifications_router)
+    app.include_router(reports.router)
+    app.include_router(usage.router)
+    return app
+
+
+app = create_app()

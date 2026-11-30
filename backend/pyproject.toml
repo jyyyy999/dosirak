@@ -1,0 +1,58 @@
+[project]
+name = "dosirak-backend"
+version = "0.1.0"
+description = "dosirak 서버: 블록 조합형 에이전트 실행, LLM 호출, 데이터 원본"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "sqlalchemy>=2.0,<3",
+    "alembic>=1.13",
+    "pydantic>=2.7,<3",
+    "pydantic-settings>=2.3",
+    "apscheduler>=3.10,<4",
+    "httpx>=0.27",
+    "python-multipart>=0.0.9",
+    "psycopg[binary]>=3.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+"app.templates" = ["*.json"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ANN", "RUF"]
+ignore = [
+    "ANN401", # 블록 data는 dict[str, Any]가 계약이다
+    "RUF001", # 한국어 문구의 전각 문자 허용
+    "RUF002",
+    "RUF003",
+    "B008", # FastAPI Depends 기본값 패턴
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN"]
+"alembic/**" = ["ANN"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

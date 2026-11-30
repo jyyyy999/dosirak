@@ -1,0 +1,15 @@
+{
+  "name": "수업 알림",
+  "triggers": [
+    { "type": "data_changed", "entity": "courses" },
+    { "type": "data_changed", "entity": "assignments" },
+    { "type": "schedule", "cron": "5 0 * * *", "timezone": "Asia/Seoul" }
+  ],
+  "steps": [
+    {
+      "block": "schedule_plan",
+      "config": { "days_ahead": 7, "assignment_remind_before_hours": [24, 1] }
+    }
+  ],
+  "outputs": []
+}
