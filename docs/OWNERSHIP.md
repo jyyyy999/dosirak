@@ -58,7 +58,7 @@
 | `weekly_report` | W5 | `push` | `report`, `push` | `top_merchants: int = 3`, `compare_prev_week: bool = True` (일요일 21시 schedule 출력으로 실행) |
 | `monthly_report` | W5 | `push` | `report`, `push` | `top_merchants: int = 5` |
 | `budget_alert` | W5 | `saved_transaction_ids`, `push` | `push` | `monthly_budget: int` (원), `thresholds_percent: list[int] = [80, 100]` (같은 달 같은 임계값은 한 번만) |
-| `schedule_plan` | W6 | (없음. DB의 courses·assignments를 읽음) | `notifications` | `days_ahead: int = 7`, `assignment_remind_before_hours: list[int] = [24, 1]` (NotificationPlan 테이블을 계획으로 교체) |
+| `schedule_plan` | W6 | (없음. DB의 courses·assignments를 읽음) | `notifications` | `days_ahead: int = 7`, `assignment_remind_before_hours: list[int] = [72, 24, 3]`, `briefing_enabled: bool = True`, `briefing_time: str = "08:00"`, `briefing_on_weekends: bool = False` (NotificationPlan 테이블을 계획으로 교체. 수업 알림은 `Course.notify_before_min`, 최대 180분) |
 | `echo` | W0 | `message` | `echo` | `prefix: str = ""` (예시·테스트용) |
 
 ### 공통 데이터 키 규칙

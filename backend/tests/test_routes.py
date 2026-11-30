@@ -80,6 +80,18 @@ IMPLEMENTED_ROUTES: set[tuple[str, str]] = {
     # W5: app/blocks/ledger_report/tests
     ("GET", "/reports/weekly"),
     ("GET", "/reports/monthly"),
+    # W6: tests/schedule
+    ("GET", "/courses"),
+    ("POST", "/courses"),
+    ("GET", "/courses/1"),
+    ("PATCH", "/courses/1"),
+    ("DELETE", "/courses/1"),
+    ("GET", "/assignments"),
+    ("POST", "/assignments"),
+    ("GET", "/assignments/1"),
+    ("PATCH", "/assignments/1"),
+    ("DELETE", "/assignments/1"),
+    ("GET", "/notifications/plan"),
 }
 UNIMPLEMENTED_ROUTES = [r for r in SKELETON_ROUTES if (r[0], r[1]) not in IMPLEMENTED_ROUTES]
 

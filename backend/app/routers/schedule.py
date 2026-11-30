@@ -1,12 +1,19 @@
-"""수업·과제 CRUD와 알림 계획(W6). 생성·수정·삭제는 data_changed 트리거를 발생시킨다."""
+"""수업·과제 CRUD와 알림 계획(W6). 생성·수정·삭제는 커밋 뒤 data_changed 트리거를 발생시킨다."""
 
+import logging
+from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import AwareDatetime
+from sqlalchemy import select, update
 
+from app.db import utcnow
 from app.deps import CurrentUser, DbSession
-from app.routers._common import NOT_IMPLEMENTED_RESPONSE, not_implemented
+from app.engine import triggers
+from app.engine.block import DataEntity
+from app.models import Assignment, Course, NotificationKind, NotificationPlan
+from app.schemas.data import NotificationPlanItem
 from app.schemas.schedule import (
     AssignmentCreate,
     AssignmentOut,
@@ -17,43 +24,112 @@ from app.schemas.schedule import (
     NotificationPlanOut,
 )
 
-courses_router = APIRouter(prefix="/courses", tags=["courses"], responses=NOT_IMPLEMENTED_RESPONSE)
-assignments_router = APIRouter(
-    prefix="/assignments", tags=["assignments"], responses=NOT_IMPLEMENTED_RESPONSE
-)
-notifications_router = APIRouter(
-    prefix="/notifications", tags=["notifications"], responses=NOT_IMPLEMENTED_RESPONSE
-)
+logger = logging.getLogger(__name__)
+
+courses_router = APIRouter(prefix="/courses", tags=["courses"])
+assignments_router = APIRouter(prefix="/assignments", tags=["assignments"])
+notifications_router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+DEFAULT_PLAN_DAYS = 7
+_COURSE_NOT_NULL = ("name", "weekday", "start_time", "end_time", "notify_before_min")
+_ASSIGNMENT_NOT_NULL = ("title", "due_at", "done")
+
+
+async def _emit_data_changed(user_id: int, entity: DataEntity) -> None:
+    """커밋 뒤에 호출한다. 에이전트 실행이 실패해도 이미 저장된 변경은 되돌리지 않는다."""
+    try:
+        await triggers.emit_data_changed(user_id, entity)
+    except Exception:
+        logger.exception("data_changed(%s) 트리거 실행에 실패했습니다.", entity)
+
+
+def _find_course(db: DbSession, user_id: int, course_id: int) -> Course:
+    course = db.scalar(select(Course).where(Course.id == course_id, Course.user_id == user_id))
+    if course is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "수업을 찾을 수 없습니다.")
+    return course
+
+
+def _find_assignment(db: DbSession, user_id: int, assignment_id: int) -> Assignment:
+    assignment = db.scalar(
+        select(Assignment).where(Assignment.id == assignment_id, Assignment.user_id == user_id)
+    )
+    if assignment is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "과제를 찾을 수 없습니다.")
+    return assignment
+
+
+def _check_course_ref(db: DbSession, user_id: int, course_id: int | None) -> None:
+    owned = course_id is None or db.scalar(
+        select(Course.id).where(Course.id == course_id, Course.user_id == user_id)
+    )
+    if not owned:
+        raise HTTPException(422, "존재하지 않는 수업입니다.")
+
+
+def _reject_null(changes: dict[str, object], fields: tuple[str, ...]) -> None:
+    nulls = [name for name in fields if name in changes and changes[name] is None]
+    if nulls:
+        raise HTTPException(422, f"null로 바꿀 수 없는 항목입니다: {nulls}")
 
 
 # --- courses ----------------------------------------------------------------
 
 
 @courses_router.get("", response_model=list[CourseOut])
-def list_courses(user: CurrentUser, db: DbSession) -> list[CourseOut]:
-    not_implemented("W6")
+def list_courses(user: CurrentUser, db: DbSession) -> list[Course]:
+    query = (
+        select(Course)
+        .where(Course.user_id == user.id)
+        .order_by(Course.weekday, Course.start_time, Course.id)
+    )
+    return list(db.scalars(query))
 
 
 @courses_router.post("", response_model=CourseOut, status_code=status.HTTP_201_CREATED)
-def create_course(body: CourseCreate, user: CurrentUser, db: DbSession) -> CourseOut:
-    not_implemented("W6")
+async def create_course(body: CourseCreate, user: CurrentUser, db: DbSession) -> Course:
+    course = Course(user_id=user.id, **body.model_dump())
+    db.add(course)
+    db.commit()
+    await _emit_data_changed(user.id, "courses")
+    return course
 
 
 @courses_router.get("/{course_id}", response_model=CourseOut)
-def get_course(course_id: int, user: CurrentUser, db: DbSession) -> CourseOut:
-    not_implemented("W6")
+def get_course(course_id: int, user: CurrentUser, db: DbSession) -> Course:
+    return _find_course(db, user.id, course_id)
 
 
 @courses_router.patch("/{course_id}", response_model=CourseOut)
-def update_course(
+async def update_course(
     course_id: int, body: CourseUpdate, user: CurrentUser, db: DbSession
-) -> CourseOut:
-    not_implemented("W6")
+) -> Course:
+    course = _find_course(db, user.id, course_id)
+    changes = body.model_dump(exclude_unset=True)
+    _reject_null(changes, _COURSE_NOT_NULL)
+    start = changes.get("start_time", course.start_time)
+    end = changes.get("end_time", course.end_time)
+    if end <= start:
+        raise HTTPException(422, "end_time은 start_time보다 늦어야 합니다.")
+    for name, value in changes.items():
+        setattr(course, name, value)
+    db.commit()
+    await _emit_data_changed(user.id, "courses")
+    return course
 
 
 @courses_router.delete("/{course_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_course(course_id: int, user: CurrentUser, db: DbSession) -> None:
-    not_implemented("W6")
+async def delete_course(course_id: int, user: CurrentUser, db: DbSession) -> None:
+    course = _find_course(db, user.id, course_id)
+    # SQLite는 FK 제약(ON DELETE SET NULL)을 기본으로 켜지 않아서 직접 끊는다.
+    db.execute(
+        update(Assignment)
+        .where(Assignment.user_id == user.id, Assignment.course_id == course.id)
+        .values(course_id=None)
+    )
+    db.delete(course)
+    db.commit()
+    await _emit_data_changed(user.id, "courses")
 
 
 # --- assignments ------------------------------------------------------------
@@ -65,31 +141,53 @@ def list_assignments(
     db: DbSession,
     course_id: Annotated[int | None, Query()] = None,
     done: Annotated[bool | None, Query()] = None,
-) -> list[AssignmentOut]:
+) -> list[Assignment]:
     """due_at 오름차순."""
-    not_implemented("W6")
+    query = select(Assignment).where(Assignment.user_id == user.id)
+    if course_id is not None:
+        query = query.where(Assignment.course_id == course_id)
+    if done is not None:
+        query = query.where(Assignment.done.is_(done))
+    return list(db.scalars(query.order_by(Assignment.due_at, Assignment.id)))
 
 
 @assignments_router.post("", response_model=AssignmentOut, status_code=status.HTTP_201_CREATED)
-def create_assignment(body: AssignmentCreate, user: CurrentUser, db: DbSession) -> AssignmentOut:
-    not_implemented("W6")
+async def create_assignment(body: AssignmentCreate, user: CurrentUser, db: DbSession) -> Assignment:
+    _check_course_ref(db, user.id, body.course_id)
+    assignment = Assignment(user_id=user.id, **body.model_dump())
+    db.add(assignment)
+    db.commit()
+    await _emit_data_changed(user.id, "assignments")
+    return assignment
 
 
 @assignments_router.get("/{assignment_id}", response_model=AssignmentOut)
-def get_assignment(assignment_id: int, user: CurrentUser, db: DbSession) -> AssignmentOut:
-    not_implemented("W6")
+def get_assignment(assignment_id: int, user: CurrentUser, db: DbSession) -> Assignment:
+    return _find_assignment(db, user.id, assignment_id)
 
 
 @assignments_router.patch("/{assignment_id}", response_model=AssignmentOut)
-def update_assignment(
+async def update_assignment(
     assignment_id: int, body: AssignmentUpdate, user: CurrentUser, db: DbSession
-) -> AssignmentOut:
-    not_implemented("W6")
+) -> Assignment:
+    """done을 true/false로 보내면 완료 처리·취소가 된다."""
+    assignment = _find_assignment(db, user.id, assignment_id)
+    changes = body.model_dump(exclude_unset=True)
+    _reject_null(changes, _ASSIGNMENT_NOT_NULL)
+    if "course_id" in changes:
+        _check_course_ref(db, user.id, changes["course_id"])
+    for name, value in changes.items():
+        setattr(assignment, name, value)
+    db.commit()
+    await _emit_data_changed(user.id, "assignments")
+    return assignment
 
 
 @assignments_router.delete("/{assignment_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_assignment(assignment_id: int, user: CurrentUser, db: DbSession) -> None:
-    not_implemented("W6")
+async def delete_assignment(assignment_id: int, user: CurrentUser, db: DbSession) -> None:
+    db.delete(_find_assignment(db, user.id, assignment_id))
+    db.commit()
+    await _emit_data_changed(user.id, "assignments")
 
 
 # --- notifications ----------------------------------------------------------
@@ -103,4 +201,31 @@ def get_notification_plan(
     to: Annotated[AwareDatetime | None, Query()] = None,
 ) -> NotificationPlanOut:
     """fire_at이 [from, to) 안인 알림 계획. 기본은 지금부터 7일."""
-    not_implemented("W6")
+    now = utcnow()
+    start = from_ or now
+    end = to or start + timedelta(days=DEFAULT_PLAN_DAYS)
+    if end <= start:
+        raise HTTPException(422, "to는 from보다 늦어야 합니다.")
+    rows = db.scalars(
+        select(NotificationPlan)
+        .where(
+            NotificationPlan.user_id == user.id,
+            NotificationPlan.fire_at >= start,
+            NotificationPlan.fire_at < end,
+        )
+        .order_by(NotificationPlan.fire_at, NotificationPlan.id)
+    )
+    return NotificationPlanOut(
+        generated_at=now,
+        items=[
+            NotificationPlanItem(
+                plan_id=row.plan_id,
+                fire_at=row.fire_at,
+                title=row.title,
+                body=row.body,
+                deeplink=row.deeplink,
+                kind=NotificationKind(row.kind),
+            )
+            for row in rows
+        ],
+    )
