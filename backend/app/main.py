@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.blocks import load_blocks
+from app.engine import triggers
 from app.routers import (
     agent_edit,
     agents,
@@ -21,8 +22,8 @@ from app.routers import (
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     load_blocks()
-    # TODO(w1): 스케줄러(APScheduler) 시작·종료
-    yield
+    async with triggers.lifespan(app):
+        yield
 
 
 def create_app() -> FastAPI:
