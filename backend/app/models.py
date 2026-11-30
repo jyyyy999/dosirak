@@ -1,0 +1,216 @@
+"""SQLAlchemy 모델. 공용 인터페이스이므로 W0 이후 임의 변경 금지(AGENTS.md).
+
+규칙
+- 모든 사용자 데이터 테이블은 user_id를 가진다. 조회·수정은 항상 user_id로 범위를 제한한다.
+- 시각 컬럼은 UTCDateTime(UTC aware). 예외: Course.start_time/end_time은 반복되는 벽시계 시각이라
+  Asia/Seoul 기준 time으로 저장한다.
+- 금액은 원 단위 정수(BigInteger). 취소·환불은 음수.
+- 열거형 값은 DB enum 대신 String으로 저장하고 아래 StrEnum으로 검증한다(마이그레이션 단순화).
+"""
+
+from datetime import datetime, time
+from enum import StrEnum
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    Time,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base, UTCDateTime, utcnow
+
+
+class TransactionSource(StrEnum):
+    SMS = "sms"
+    CSV = "csv"
+    RECEIPT = "receipt"
+    MANUAL = "manual"
+
+
+class RunTrigger(StrEnum):
+    MANUAL_INPUT = "manual_input"
+    SCHEDULE = "schedule"
+    DATA_CHANGED = "data_changed"
+
+
+class RunStatus(StrEnum):
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+class NotificationKind(StrEnum):
+    CLASS = "class"  # 수업 시작 전 알림
+    ASSIGNMENT = "assignment"  # 과제 마감 알림
+    OTHER = "other"
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # 익명 기기 토큰의 SHA-256 해시(hex). 원문 토큰은 저장하지 않는다.
+    device_token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expo_push_token: Mapped[str | None] = mapped_column(String(255), default=None)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class Agent(Base):
+    __tablename__ = "agents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    # 만든 템플릿 키(ledger, class_alarm). 템플릿 없이 만들면 None.
+    template_key: Mapped[str | None] = mapped_column(String(50), default=None)
+    # 순환 참조라 FK 제약은 걸지 않는다. agent_versions.id를 가리킨다.
+    current_version_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class AgentVersion(Base):
+    """에이전트 설정의 불변 스냅샷. 수정·롤백은 항상 새 버전을 추가한다."""
+
+    __tablename__ = "agent_versions"
+    __table_args__ = (UniqueConstraint("agent_id", "version"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    agent_id: Mapped[int] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)  # 에이전트별 1부터 증가
+    config_json: Mapped[dict[str, Any]] = mapped_column(JSON)  # AgentConfig.model_dump(mode="json")
+    change_summary: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    agent_id: Mapped[int] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("agent_versions.id"))
+    trigger: Mapped[str] = mapped_column(String(20))  # RunTrigger
+    status: Mapped[str] = mapped_column(String(20), default=RunStatus.RUNNING)  # RunStatus
+    # 사람이 읽는 입력 요약(예: "결제 문자 3건"). 원문 전체를 넣지 않는다.
+    input_summary: Mapped[str] = mapped_column(Text, default="")
+    # JSON 직렬화 가능한 결과 요약(예: {"saved": 3, "pending": [...], "push": [...]}).
+    output_summary: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
+    error: Mapped[str | None] = mapped_column(Text, default=None)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), default=None)
+
+
+class LLMUsage(Base):
+    __tablename__ = "llm_usage"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # 설정 편집기처럼 실행과 무관한 호출도 에이전트가 있으면 채운다.
+    agent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="SET NULL"), default=None
+    )
+    block: Mapped[str] = mapped_column(String(50))  # 블록 이름 또는 "editor"
+    model: Mapped[str] = mapped_column(String(100))
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_krw: Mapped[int] = mapped_column(Integer, default=0)  # 원 단위 정수(반올림)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class FeatureRequest(Base):
+    """편집기가 블록 조합으로 해결할 수 없는 요청을 기록한다(블록 추가 후보)."""
+
+    __tablename__ = "feature_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="SET NULL"), default=None
+    )
+    message: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class Transaction(Base):
+    __tablename__ = "transactions"
+    # 같은 사용자 안에서 중복 저장 방지. 해시 계산 규칙은 save_transactions(W4)가 정한다.
+    __table_args__ = (UniqueConstraint("user_id", "dedup_hash"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    amount: Mapped[int] = mapped_column(BigInteger)  # 원 단위. 결제 양수, 취소·환불 음수
+    merchant: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str | None] = mapped_column(String(50), default=None)
+    payment_method: Mapped[str | None] = mapped_column(String(100), default=None)
+    source: Mapped[str] = mapped_column(String(20))  # TransactionSource
+    memo: Mapped[str | None] = mapped_column(Text, default=None)
+    dedup_hash: Mapped[str | None] = mapped_column(String(64), default=None)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class CategoryRule(Base):
+    """가맹점명에 keyword가 포함되면 category로 분류한다(LLM보다 우선)."""
+
+    __tablename__ = "category_rules"
+    __table_args__ = (UniqueConstraint("user_id", "keyword"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    keyword: Mapped[str] = mapped_column(String(100))
+    category: Mapped[str] = mapped_column(String(50))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class Course(Base):
+    __tablename__ = "courses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    weekday: Mapped[int] = mapped_column(Integer)  # 0=월 ... 6=일 (Python weekday())
+    start_time: Mapped[time] = mapped_column(Time)  # Asia/Seoul 벽시계 시각
+    end_time: Mapped[time] = mapped_column(Time)  # Asia/Seoul 벽시계 시각
+    room: Mapped[str | None] = mapped_column(String(100), default=None)
+    notify_before_min: Mapped[int] = mapped_column(Integer, default=10)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class Assignment(Base):
+    __tablename__ = "assignments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[int | None] = mapped_column(
+        ForeignKey("courses.id", ondelete="SET NULL"), default=None
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    due_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class NotificationPlan(Base):
+    """폰이 로컬 알림으로 예약할 계획. schedule_plan(W6)이 만들고 폰이 동기화한다."""
+
+    __tablename__ = "notification_plans"
+    __table_args__ = (UniqueConstraint("user_id", "plan_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # 안정적인 식별자. 같은 알림은 재계산해도 같은 plan_id(예: "class:3:2026-12-01").
+    plan_id: Mapped[str] = mapped_column(String(100))
+    fire_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text, default="")
+    deeplink: Mapped[str | None] = mapped_column(String(300), default=None)
+    kind: Mapped[str] = mapped_column(String(20))  # NotificationKind
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

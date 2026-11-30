@@ -1,0 +1,27 @@
+{
+  "name": "가계부",
+  "triggers": [
+    {
+      "type": "manual_input",
+      "accepts": ["sms_text", "statement_file", "receipt_image"]
+    }
+  ],
+  "steps": [
+    { "block": "sms_parse", "config": {} },
+    { "block": "csv_parse", "config": {} },
+    { "block": "receipt_extract", "config": {} },
+    { "block": "categorize", "config": { "use_llm": true } },
+    { "block": "save_transactions", "config": { "min_confidence": 0.7 } }
+  ],
+  "outputs": [
+    {
+      "block": "weekly_report",
+      "config": {},
+      "trigger": { "type": "schedule", "cron": "0 21 * * sun", "timezone": "Asia/Seoul" }
+    },
+    {
+      "block": "budget_alert",
+      "config": { "monthly_budget": 500000, "thresholds_percent": [80, 100] }
+    }
+  ]
+}
