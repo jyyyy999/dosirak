@@ -7,9 +7,10 @@ from threading import Barrier
 from unittest.mock import AsyncMock
 
 import pytest
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.blocks.ledger_report.budget import BudgetAlertBlock, BudgetAlertConfig
 from app.blocks.ledger_report.reports import (
@@ -23,7 +24,8 @@ from app.blocks.ledger_report.service import month_period, previous_period, summ
 from app.blocks.ledger_report.storage import claim_budget_thresholds
 from app.db import Base, get_db
 from app.deps import hash_token
-from app.engine.block import RunContext
+from app.engine import triggers
+from app.engine.block import SEOUL, RunContext
 from app.engine.runner import run_agent
 from app.llm import LLMUnavailable
 from app.main import create_app
@@ -66,11 +68,16 @@ def db(report_engine: Engine) -> Iterator[Session]:
 
 
 @pytest.fixture
-def client(report_engine: Engine, db: Session) -> Iterator[TestClient]:
+def client(
+    report_engine: Engine, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
     app = create_app()
+    session_factory = sessionmaker(bind=report_engine, autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr(triggers, "SessionLocal", session_factory)
+    monkeypatch.setattr(triggers, "scheduler", AsyncIOScheduler(timezone=SEOUL))
 
     def get_test_db() -> Iterator[Session]:
-        with Session(report_engine, autoflush=False) as session:
+        with session_factory() as session:
             yield session
 
     app.dependency_overrides[get_db] = get_test_db
