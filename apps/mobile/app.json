@@ -23,7 +23,24 @@
       "bundler": "metro",
       "favicon": "./assets/favicon.png"
     },
-    "plugins": ["expo-router", "expo-secure-store"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "영수증 사진을 가계부에 추가하려면 사진 접근 권한이 필요해요.",
+          "cameraPermission": "영수증을 촬영하려면 카메라 권한이 필요해요."
+        }
+      ],
+      [
+        "expo-share-intent",
+        {
+          "androidIntentFilters": ["text/*"],
+          "disableIOS": true
+        }
+      ]
+    ],
     "experiments": {
       "typedRoutes": true
     }

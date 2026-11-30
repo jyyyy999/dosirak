@@ -209,7 +209,7 @@ export interface paths {
         put?: never;
         /**
          * Propose Edit
-         * @description 자연어 요청으로 설정 수정안과 diff를 만든다. 저장하지 않는다.
+         * @description 자연어 요청으로 설정 수정안과 diff 요약을 만든다. 버전은 아직 저장하지 않는다.
          */
         post: operations["propose_edit_agents__agent_id__edit_propose_post"];
         delete?: never;
@@ -229,7 +229,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm Edit
-         * @description 수정안을 strict 검증 후 새 버전으로 저장한다. 기준 버전이 현재와 다르면 409.
+         * @description 수정안을 새 버전으로 저장하고 현재 버전으로 지정한다.
          */
         post: operations["confirm_edit_agents__agent_id__edit_confirm_post"];
         delete?: never;
@@ -414,7 +414,10 @@ export interface paths {
         delete: operations["delete_assignment_assignments__assignment_id__delete"];
         options?: never;
         head?: never;
-        /** Update Assignment */
+        /**
+         * Update Assignment
+         * @description done을 true/false로 보내면 완료 처리·취소가 된다.
+         */
         patch: operations["update_assignment_assignments__assignment_id__patch"];
         trace?: never;
     };
@@ -479,7 +482,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Usage Summary */
+        /**
+         * Usage Summary
+         * @description 그 달(Asia/Seoul) LLM 비용(원)·토큰·호출 수. 총합과 에이전트별·모델별·블록별.
+         */
         get: operations["usage_summary_usage_summary_get"];
         put?: never;
         post?: never;
@@ -657,23 +663,6 @@ export interface components {
             /** Count */
             count: number;
         };
-        /**
-         * ConfigDiffEntry
-         * @description 설정 diff 한 줄. path는 JSON Pointer(예: /outputs/1/config/monthly_budget).
-         */
-        ConfigDiffEntry: {
-            /**
-             * Op
-             * @enum {string}
-             */
-            op: "add" | "remove" | "replace";
-            /** Path */
-            path: string;
-            /** Before */
-            before?: unknown;
-            /** After */
-            after?: unknown;
-        };
         /** CourseCreate */
         CourseCreate: {
             /** Name */
@@ -779,37 +768,56 @@ export interface components {
         };
         /**
          * EditConfirmRequest
-         * @description 수정안 확정. 서버는 config를 다시 검증하고, base_version_id가 현재 버전과 다르면 409.
+         * @description 수정안 확정. 기준 버전이 현재 버전과 다르면 409, 만료됐으면 410.
          */
         EditConfirmRequest: {
-            /** Base Version Id */
-            base_version_id: number;
-            config: components["schemas"]["AgentConfig"];
-            /** Change Summary */
-            change_summary: string;
+            /** Proposal Id */
+            proposal_id: string;
         };
         /**
          * EditProposal
-         * @description 편집기 수정안. 저장되지 않는다. 사용자가 확인하면 edit/confirm으로 보낸다.
-         *
-         *     블록 조합으로 불가능한 요청이면 proposed_config는 None이고 FeatureRequest가 기록된다.
+         * @description 설정 수정안. 서버가 30분 동안 보관하고, 사용자가 확인하면 proposal_id로 확정한다.
          */
         EditProposal: {
             /**
+             * Proposal Id
+             * @description edit/confirm에 보낼 id. 바뀌는 것이 없으면(지원 안 되는 요청만 있으면) null
+             */
+            proposal_id: string | null;
+            /**
              * Base Version Id
-             * @description 수정안의 기준 버전. confirm 때 그대로 보낸다.
+             * @description 수정안의 기준 버전 id
              */
             base_version_id: number;
-            proposed_config: components["schemas"]["AgentConfig"] | null;
-            /** Diff */
-            diff?: components["schemas"]["ConfigDiffEntry"][];
             /**
-             * Change Summary
-             * @description 사용자에게 보여줄 한국어 변경 요약
+             * Base Version
+             * @description 수정안의 기준 버전 번호
              */
-            change_summary: string;
-            /** Feature Request Id */
-            feature_request_id?: number | null;
+            base_version: number;
+            /**
+             * Patch
+             * @description 현재 설정에 적용한 JSON Patch(RFC 6902)
+             */
+            patch: {
+                [key: string]: unknown;
+            }[];
+            /** @description 패치를 적용하고 검증한 새 설정 */
+            new_config: components["schemas"]["AgentConfig"];
+            /**
+             * Diff Summary
+             * @description 사람이 읽는 한국어 변경 요약. 예: '주간 리포트: 일요일 21시 → 매일 21시'
+             */
+            diff_summary: string[];
+            /**
+             * Unsupported
+             * @description 지원하는 블록이 없어 반영하지 못한 요청(FeatureRequest로 기록됨)
+             */
+            unsupported: string[];
+            /**
+             * Expires At
+             * @description 이 시각이 지나면 확정할 수 없다
+             */
+            expires_at: string | null;
         };
         /** EditProposeRequest */
         EditProposeRequest: {
@@ -948,8 +956,11 @@ export interface components {
          * @description 대상 버전의 설정을 복사한 새 버전을 만든다(이력은 지우지 않는다).
          */
         RollbackRequest: {
-            /** Version Id */
-            version_id: number;
+            /**
+             * Version
+             * @description 되돌릴 버전 번호(1부터)
+             */
+            version: number;
         };
         /** RunOut */
         RunOut: {
@@ -993,7 +1004,7 @@ export interface components {
          * RunStatus
          * @enum {string}
          */
-        RunStatus: "running" | "succeeded" | "failed";
+        RunStatus: "running" | "succeeded" | "failed" | "skipped_llm";
         /**
          * RunTrigger
          * @enum {string}
@@ -1703,17 +1714,43 @@ export interface operations {
                     "application/json": components["schemas"]["EditProposal"];
                 };
             };
-            /** @description Validation Error */
+            /** @description 이미 현재 버전 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 에이전트·버전·수정안이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 수정안 기준 버전이 현재 버전과 다름 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 수정안 만료(30분) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 수정안·설정 검증 실패 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
+            /** @description LLM을 쓸 수 없음(키 없음, 장애) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1745,17 +1782,43 @@ export interface operations {
                     "application/json": components["schemas"]["AgentVersionOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description 이미 현재 버전 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 에이전트·버전·수정안이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 수정안 기준 버전이 현재 버전과 다름 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 수정안 만료(30분) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 수정안·설정 검증 실패 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
+            /** @description LLM을 쓸 수 없음(키 없음, 장애) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1783,17 +1846,43 @@ export interface operations {
                     "application/json": components["schemas"]["AgentVersionOut"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description 이미 현재 버전 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 에이전트·버전·수정안이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 수정안 기준 버전이 현재 버전과 다름 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 수정안 만료(30분) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 수정안·설정 검증 실패 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
+            /** @description LLM을 쓸 수 없음(키 없음, 장애) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1825,17 +1914,43 @@ export interface operations {
                     "application/json": components["schemas"]["AgentVersionOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description 이미 현재 버전 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 에이전트·버전·수정안이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 수정안 기준 버전이 현재 버전과 다름 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 수정안 만료(30분) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 수정안·설정 검증 실패 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
+            /** @description LLM을 쓸 수 없음(키 없음, 장애) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1876,13 +1991,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     create_transaction_transactions_post: {
@@ -1915,13 +2023,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -1956,13 +2057,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     get_transaction_transactions__transaction_id__get: {
@@ -1994,13 +2088,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     delete_transaction_transactions__transaction_id__delete: {
@@ -2029,13 +2116,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -2072,13 +2152,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     list_courses_courses_get: {
@@ -2098,13 +2171,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CourseOut"][];
                 };
-            };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -2139,13 +2205,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     get_course_courses__course_id__get: {
@@ -2177,13 +2236,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     delete_course_courses__course_id__delete: {
@@ -2212,13 +2264,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -2255,13 +2300,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     list_assignments_assignments_get: {
@@ -2293,13 +2331,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -2334,13 +2365,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     get_assignment_assignments__assignment_id__get: {
@@ -2372,13 +2396,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     delete_assignment_assignments__assignment_id__delete: {
@@ -2407,13 +2424,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -2450,13 +2460,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     get_notification_plan_notifications_plan_get: {
@@ -2488,13 +2491,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -2528,13 +2524,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     monthly_report_reports_monthly_get: {
@@ -2567,13 +2556,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     usage_summary_usage_summary_get: {
@@ -2605,13 +2587,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
