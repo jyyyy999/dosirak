@@ -5,42 +5,50 @@ on:
   push:
     branches: [main]
 
+# hashFiles는 job 레벨 if에서 쓸 수 없어서 step 레벨 조건을 사용한다.
+# 대상 파일이 없으면 각 step이 건너뛰어져 job은 초록불로 끝난다.
 jobs:
   backend:
-    # backend/pyproject.toml이 없으면 job 전체를 건너뛴다(성공으로 처리됨).
-    if: ${{ hashFiles('backend/pyproject.toml') != '' }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - if: ${{ hashFiles('backend/pyproject.toml') != '' }}
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: 의존성 설치
+      - if: ${{ hashFiles('backend/pyproject.toml') != '' }}
+        name: 의존성 설치
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
-      - run: ruff check .
-      - run: ruff format --check .
-      - run: pytest
+      - if: ${{ hashFiles('backend/pyproject.toml') != '' }}
+        run: ruff check .
+      - if: ${{ hashFiles('backend/pyproject.toml') != '' }}
+        run: ruff format --check .
+      - if: ${{ hashFiles('backend/pyproject.toml') != '' }}
+        run: pytest
 
   mobile:
-    # apps/mobile/package.json이 없으면 job 전체를 건너뛴다(성공으로 처리됨).
-    if: ${{ hashFiles('apps/mobile/package.json') != '' }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: apps/mobile
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - if: ${{ hashFiles('apps/mobile/package.json') != '' }}
+        uses: actions/setup-node@v4
         with:
           node-version: lts/*
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
-      - run: npm ci
-      - run: npx tsc --noEmit
-      - run: npx eslint .
-      - run: npx jest
+      - if: ${{ hashFiles('apps/mobile/package.json') != '' }}
+        run: npm ci
+      - if: ${{ hashFiles('apps/mobile/package.json') != '' }}
+        run: npx tsc --noEmit
+      - if: ${{ hashFiles('apps/mobile/package.json') != '' }}
+        run: npx eslint .
+      - if: ${{ hashFiles('apps/mobile/package.json') != '' }}
+        run: npx jest
