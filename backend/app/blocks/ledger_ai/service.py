@@ -10,8 +10,10 @@
 TODO(w8): routers/transactions.py는 담당 밖이라 아직 501이다. 통합 단계에서 연결한다.
 - POST /transactions/confirm → save_candidates(db, user.id, body.candidates)
   (요청이 후보 전체를 받으므로 사용자가 고친 값 그대로 저장된다. dedup_hash가 없으면 계산한다.)
-  저장 뒤 engine.emit_data_changed(user.id, "transactions")는 라우터가 부른다(블록 안에서는 안 부름).
-- PATCH /transactions/{id}에서 category가 바뀌면 learn_category_rule(db, user.id, merchant, category)
+  저장 뒤 engine.emit_data_changed(user.id, "transactions")는 라우터가 부른다
+  (블록 안에서 부르면 실행 안에서 다른 실행이 시작되므로 부르지 않는다).
+- PATCH /transactions/{id}에서 category가 바뀌면
+  learn_category_rule(db, user.id, merchant, category)
 - confirm_pending은 id(dedup_hash)만 받는 간단한 확정용이다. 필요하면 별도 엔드포인트로 노출한다.
 """
 
