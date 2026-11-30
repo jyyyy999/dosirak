@@ -120,7 +120,7 @@ async def run_agent(
         db.commit()
     except Exception as exc:
         db.rollback()
-        run.status = "skipped_llm" if isinstance(exc, LLMUnavailable) else RunStatus.FAILED
+        run.status = RunStatus.SKIPPED_LLM if isinstance(exc, LLMUnavailable) else RunStatus.FAILED
         run.error = f"{stage}: {str(exc) or type(exc).__name__}"
     else:
         summary["push"] = await send_push(token, items)

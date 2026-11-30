@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 
 import pytest
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -8,6 +9,8 @@ from sqlalchemy.pool import StaticPool
 
 from app import models  # noqa: F401
 from app.db import Base, get_db
+from app.engine import triggers
+from app.engine.block import SEOUL
 from app.main import create_app
 
 
@@ -29,11 +32,27 @@ def db(engine: Engine) -> Iterator[Session]:
 
 
 @pytest.fixture
-def client(engine: Engine) -> Iterator[TestClient]:
-    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+def session_factory(engine: Engine) -> sessionmaker[Session]:
+    return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+@pytest.fixture
+def scheduler(
+    session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> AsyncIOScheduler:
+    scheduler = AsyncIOScheduler(timezone=SEOUL)
+    monkeypatch.setattr(triggers, "SessionLocal", session_factory)
+    monkeypatch.setattr(triggers, "scheduler", scheduler)
+    return scheduler
+
+
+@pytest.fixture
+def client(
+    session_factory: sessionmaker[Session], scheduler: AsyncIOScheduler
+) -> Iterator[TestClient]:
 
     def override_get_db() -> Iterator[Session]:
-        session = factory()
+        session = session_factory()
         try:
             yield session
         finally:

@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -14,9 +15,14 @@ from app.db import Base, get_db
 from app.deps import hash_token
 from app.engine import runner, triggers
 from app.engine.api import app
-from app.engine.block import BLOCK_REGISTRY, Block, EmptyConfig, RunContext
+from app.engine.block import BLOCK_REGISTRY, SEOUL, Block, EmptyConfig, RunContext
 from app.llm import LLMUnavailable
-from app.models import Agent, AgentRun, AgentVersion, RunTrigger, User
+from app.models import Agent, AgentRun, AgentVersion, RunStatus, RunTrigger, User
+
+
+@pytest.fixture(autouse=True)
+def isolated_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(triggers, "scheduler", AsyncIOScheduler(timezone=SEOUL))
 
 
 @pytest.fixture
@@ -213,3 +219,21 @@ def test_api(sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch) -
         assert len(client.get(path + "s").json()) == 2
         assert client.get(f"/agents/{foreign}/runs").status_code == 404
         assert client.post(f"/agents/{foreign}/run", json={}).status_code == 404
+
+
+def test_api_skipped_llm(sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch) -> None:
+    aid = seed(sessions, [{"block": "fake"}])
+
+    def dependency() -> Iterator[Session]:
+        with sessions() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, dependency)
+    monkeypatch.setattr(Fake, "run", AsyncMock(side_effect=LLMUnavailable("offline")))
+    with TestClient(app, headers={"Authorization": "Bearer device-0"}) as client:
+        response = client.post(f"/agents/{aid}/run", json={"input": {"count": 0}})
+        assert response.status_code == 200
+        assert response.json()["status"] == RunStatus.SKIPPED_LLM
+        history = client.get(f"/agents/{aid}/runs")
+        assert history.status_code == 200
+        assert [run["status"] for run in history.json()] == [RunStatus.SKIPPED_LLM]

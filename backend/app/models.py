@@ -45,6 +45,7 @@ class RunStatus(StrEnum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    SKIPPED_LLM = "skipped_llm"
 
 
 class NotificationKind(StrEnum):

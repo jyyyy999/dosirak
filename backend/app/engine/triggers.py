@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -8,7 +9,6 @@ from fastapi import FastAPI
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from app.blocks import load_blocks
 from app.db import SessionLocal
 from app.engine.block import SEOUL, AgentConfig, DataChangedTrigger, DataEntity, ScheduleTrigger
 from app.engine.runner import AgentUnavailable, run_agent
@@ -90,7 +90,6 @@ def reschedule_agent(agent_id: int) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    load_blocks()
     scheduler.start(paused=True)
     try:
         for row in _active_configs():
@@ -99,6 +98,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         scheduler.shutdown(wait=False)
+        # AsyncIOScheduler는 종료를 이벤트 루프에 예약한다.
+        await asyncio.sleep(0)
 
 
 async def emit_data_changed(user_id: int, entity: DataEntity) -> list[AgentRun]:

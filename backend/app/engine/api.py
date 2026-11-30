@@ -1,5 +1,7 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from io import BytesIO
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 from zipfile import BadZipFile, ZipFile
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
@@ -7,21 +9,16 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from starlette.datastructures import UploadFile
 
+from app.blocks import load_blocks
 from app.config import get_settings
 from app.deps import CurrentUser, DbSession
+from app.engine import triggers
 from app.engine.runner import AgentUnavailable, run_agent
-from app.engine.triggers import lifespan
-from app.models import Agent, AgentRun, RunStatus, RunTrigger
+from app.models import Agent, AgentRun, RunTrigger
 from app.schemas.agents import RunOut, RunRequest
 from app.schemas.data import InputFile
 
-
-class EngineRunOut(RunOut):
-    # TODO(w0): 공용 RunStatus에 skipped_llm을 추가한다.
-    status: RunStatus | Literal["skipped_llm"]
-
-
-router = APIRouter(prefix="/agents", tags=["agents"], lifespan=lifespan)
+router = APIRouter(prefix="/agents", tags=["agents"])
 
 
 def _valid_file(kind: str, mime: str, content: bytes) -> bool:
@@ -77,8 +74,8 @@ async def _input(request: Request) -> dict[str, Any]:
     return data
 
 
-@router.post("/{agent_id}/run", response_model=EngineRunOut)
-@router.post("/{agent_id}/run/upload", response_model=EngineRunOut)
+@router.post("/{agent_id}/run", response_model=RunOut)
+@router.post("/{agent_id}/run/upload", response_model=RunOut)
 async def manual_run(agent_id: int, request: Request, user: CurrentUser, db: DbSession) -> AgentRun:
     try:
         return await run_agent(
@@ -88,7 +85,7 @@ async def manual_run(agent_id: int, request: Request, user: CurrentUser, db: DbS
         raise HTTPException(404, str(exc)) from exc
 
 
-@router.get("/{agent_id}/runs", response_model=list[EngineRunOut])
+@router.get("/{agent_id}/runs", response_model=list[RunOut])
 def list_runs(
     agent_id: int, user: CurrentUser, db: DbSession, limit: Annotated[int, Query(ge=1, le=100)] = 20
 ) -> list[AgentRun]:
@@ -105,5 +102,12 @@ def list_runs(
     )
 
 
-app = FastAPI(title="dosirak 실행 엔진")
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    load_blocks()
+    async with triggers.lifespan(app):
+        yield
+
+
+app = FastAPI(title="dosirak 실행 엔진", lifespan=lifespan)
 app.include_router(router)
