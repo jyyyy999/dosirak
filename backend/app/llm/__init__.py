@@ -100,5 +100,7 @@ async def call_llm(
     Raises:
         LLMUnavailable: LLM을 쓸 수 없을 때.
     """
-    # TODO(w2): 프로바이더 호출, 재시도, LLMUsage 기록 구현
-    raise NotImplementedError("call_llm은 W2에서 구현합니다.")
+    # 구현은 app/llm/service.py. 이 모듈의 타입을 쓰므로 순환 import를 피하려고 여기서 불러온다.
+    from app.llm.service import call_llm_impl
+
+    return await call_llm_impl(ctx, block, messages, model_tier, response_schema)

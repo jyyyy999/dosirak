@@ -10,13 +10,23 @@ from app.llm import LLMUnavailable, call_llm
 from app.schemas.data import NotificationPlanItem, TransactionCandidate
 
 
-async def test_call_llm_not_implemented_yet() -> None:
+async def test_call_llm_without_key_raises_llm_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 구현(W2) 이후: 키가 없으면 LLMUnavailable. 자세한 테스트는 tests/llm/.
+    from app.llm import service
+    from app.llm.settings import LLMSettings
+
+    monkeypatch.setattr(
+        service, "get_llm_settings", lambda: LLMSettings(_env_file=None, anthropic_api_key=None)
+    )
+
     class Ctx:
         user_id = 1
         agent_id = None
         db = None
 
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(LLMUnavailable):
         await call_llm(Ctx(), "categorize", [{"role": "user", "content": "x"}], "small")  # type: ignore[arg-type]
 
 
