@@ -3,13 +3,22 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
+from app.blocks.ledger_report.budget import configured_monthly_budget
+from app.blocks.ledger_report.reports import monthly_response, weekly_response
+from app.blocks.ledger_report.service import (
+    month_period,
+    previous_period,
+    summarize_spending,
+    week_period,
+)
+from app.db import utcnow
 from app.deps import CurrentUser, DbSession
-from app.routers._common import NOT_IMPLEMENTED_RESPONSE, not_implemented
+from app.engine.block import SEOUL
 from app.schemas.reports import MonthlyReport, WeeklyReport
 
-router = APIRouter(prefix="/reports", tags=["reports"], responses=NOT_IMPLEMENTED_RESPONSE)
+router = APIRouter(prefix="/reports", tags=["reports"])
 
 
 @router.get("/weekly", response_model=WeeklyReport)
@@ -18,7 +27,15 @@ def weekly_report(
     db: DbSession,
     week_start: Annotated[date | None, Query(description="월요일. 없으면 이번 주")] = None,
 ) -> WeeklyReport:
-    not_implemented("W5")
+    if week_start is not None and week_start.weekday() != 0:
+        raise HTTPException(422, "week_start는 월요일이어야 합니다.")
+    try:
+        period = week_period(week_start or utcnow().astimezone(SEOUL).date())
+        previous = previous_period(period, monthly=False)
+        summary = summarize_spending(db, user_id=user.id, period=period, previous=previous)
+    except OverflowError:
+        raise HTTPException(422, "조회할 수 없는 주입니다.") from None
+    return weekly_response(period, summary)
 
 
 @router.get("/monthly", response_model=MonthlyReport)
@@ -29,4 +46,11 @@ def monthly_report(
         str | None, Query(pattern=r"^\d{4}-\d{2}$", description="YYYY-MM. 없으면 이번 달")
     ] = None,
 ) -> MonthlyReport:
-    not_implemented("W5")
+    try:
+        day = date.fromisoformat(f"{month}-01") if month else utcnow().astimezone(SEOUL).date()
+        period = month_period(day)
+        summary = summarize_spending(db, user_id=user.id, period=period, previous=None)
+    except (ValueError, OverflowError):
+        raise HTTPException(422, "조회할 수 없는 달입니다.") from None
+    budget = configured_monthly_budget(db, user_id=user.id)
+    return monthly_response(period, summary, budget)
