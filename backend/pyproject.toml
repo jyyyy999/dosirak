@@ -17,6 +17,9 @@ dependencies = [
     # LLM SDK. 직접 호출은 app/llm/providers.py에서만 한다(AGENTS.md).
     "anthropic>=2.14,<3",
     "openai>=3.60,<4",
+    # 영수증 사진 검증·리사이즈·HEIC→JPEG 변환(blocks/ledger_ai).
+    "pillow>=11.0",
+    "pillow-heif>=0.21",
 ]
 
 [project.optional-dependencies]
