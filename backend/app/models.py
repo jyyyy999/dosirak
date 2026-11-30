@@ -16,9 +16,11 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    Column,
     ForeignKey,
     Integer,
     String,
+    Table,
     Text,
     Time,
     UniqueConstraint,
@@ -169,6 +171,16 @@ class CategoryRule(Base):
     keyword: Mapped[str] = mapped_column(String(100))
     category: Mapped[str] = mapped_column(String(50))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+budget_alert_claims = Table(
+    "ledger_budget_alert_claims",
+    Base.metadata,
+    Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("month", String(7), primary_key=True),
+    Column("category", String(50), primary_key=True),
+    Column("threshold", Integer, primary_key=True),
+)
 
 
 class Course(Base):
