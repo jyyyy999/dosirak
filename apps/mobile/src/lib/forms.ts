@@ -5,6 +5,9 @@ import { parseWonInput, seoulToIso } from './format';
 
 export type FormResult<T> = { ok: true; value: T } | { ok: false; errors: Record<string, string> };
 
+/** schedule_plan 블록이 수업 알림을 최대 3시간 전까지만 만든다(backend/app/blocks/schedule/config.py). */
+export const MAX_CLASS_NOTIFY_MIN = 180;
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CLOCK_RE = /^([01]?\d|2[0-3]):[0-5]\d$/;
 
@@ -91,8 +94,8 @@ export function validateCourse(form: CourseForm): FormResult<CourseCreate> {
     errors.end = '끝나는 시간이 시작보다 늦어야 해요';
   }
   const notify = Number.parseInt(form.notifyBeforeMin || '0', 10);
-  if (Number.isNaN(notify) || notify < 0 || notify > 24 * 60) {
-    errors.notifyBeforeMin = '0~1440분 사이로 입력해 주세요';
+  if (Number.isNaN(notify) || notify < 0 || notify > MAX_CLASS_NOTIFY_MIN) {
+    errors.notifyBeforeMin = `수업 알림은 0~${MAX_CLASS_NOTIFY_MIN}분 전까지 설정할 수 있어요`;
   }
   if (form.weekday < 0 || form.weekday > 6) {
     errors.weekday = '요일을 골라 주세요';

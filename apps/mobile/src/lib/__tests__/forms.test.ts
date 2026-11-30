@@ -56,6 +56,20 @@ describe('validateCourse', () => {
     expect(!result.ok && result.errors.end).toBe('끝나는 시간이 시작보다 늦어야 해요');
   });
 
+  it('수업 알림은 180분 전까지만', () => {
+    const result = validateCourse({
+      name: '자료구조',
+      weekday: 0,
+      start: '09:00',
+      end: '10:00',
+      room: '',
+      notifyBeforeMin: '240',
+    });
+    expect(!result.ok && result.errors.notifyBeforeMin).toBe(
+      '수업 알림은 0~180분 전까지 설정할 수 있어요',
+    );
+  });
+
   it('서버 형식(HH:MM:SS)으로 바꾼다', () => {
     const result = validateCourse({
       name: '자료구조',

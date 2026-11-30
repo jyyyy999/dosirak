@@ -8,7 +8,7 @@ import { useCourses, useDeleteCourse, useSaveCourse } from '@/features/queries';
 import { formatClock, WEEKDAY_KO } from '@/lib/format';
 import { validateCourse, type CourseForm } from '@/lib/forms';
 
-const NOTIFY_PRESETS = [0, 5, 10, 15, 30, 60];
+const NOTIFY_PRESETS = [0, 5, 10, 15, 30, 60, 120, 180];
 
 export default function CourseEditScreen() {
   const router = useRouter();

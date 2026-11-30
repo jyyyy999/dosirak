@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ensureDeviceToken } from '@/api/client';
 import { queryClient } from '@/api/queryClient';
 import { colors } from '@/components/theme';
+import { useNotificationSync, useNotificationTapRouting } from '@/notifications';
 import { OfflineSync } from '@/offline/OfflineSync';
 import { ShareIntentRoot } from '@/share/ShareIntent';
 
@@ -16,12 +17,20 @@ function DeviceAuth() {
   return null;
 }
 
+/** W6 알림 모듈: 앱 시작·복귀 때 로컬 알림을 서버 계획에 맞추고, 알림을 탭하면 해당 화면으로 간다. */
+function NotificationBridge() {
+  useNotificationSync();
+  useNotificationTapRouting();
+  return null;
+}
+
 export default function RootLayout() {
   return (
     <ShareIntentRoot>
       <QueryClientProvider client={queryClient}>
         <DeviceAuth />
         <OfflineSync />
+        <NotificationBridge />
         <Stack
           screenOptions={{
             headerShadowVisible: false,
@@ -42,7 +51,8 @@ export default function RootLayout() {
           <Stack.Screen name="ledger/manual" options={{ title: '직접 입력' }} />
           <Stack.Screen name="ledger/paste" options={{ title: '결제 문자 붙여넣기' }} />
           <Stack.Screen name="ledger/pending" options={{ title: '확인하고 저장하기' }} />
-          <Stack.Screen name="ledger/report" options={{ title: '리포트' }} />
+          <Stack.Screen name="ledger/report/index" options={{ title: '리포트' }} />
+          <Stack.Screen name="ledger/report/[period]" options={{ title: '리포트' }} />
           <Stack.Screen
             name="timetable/course"
             options={{ title: '수업', presentation: 'modal' }}

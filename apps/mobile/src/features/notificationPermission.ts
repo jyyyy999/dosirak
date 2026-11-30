@@ -1,27 +1,24 @@
 /**
- * 알림 권한 상태(설정 화면 표시용).
- * TODO(w8): W6 알림 모듈(src/notifications)이 권한 헬퍼를 내보내면 그것으로 바꾼다.
+ * 알림 권한 상태(설정 화면 표시용). 요청·설정 안내는 W6 알림 모듈의 requestNotificationPermission을 쓴다.
  */
 import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking } from 'react-native';
+import { AppState } from 'react-native';
 
-export type PermissionState = 'granted' | 'denied' | 'undetermined' | 'unknown';
+import { decidePermissionAction, requestNotificationPermission } from '@/notifications';
+
+export type PermissionState = 'granted' | 'ask' | 'open-settings' | 'unknown';
 
 export const PERMISSION_LABEL: Record<PermissionState, string> = {
   granted: '허용됨',
-  denied: '거부됨',
-  undetermined: '아직 묻지 않음',
+  ask: '꺼짐',
+  'open-settings': '거부됨',
   unknown: '확인 중',
 };
 
 async function readPermission(): Promise<PermissionState> {
   try {
-    const result = await Notifications.getPermissionsAsync();
-    if (result.granted) {
-      return 'granted';
-    }
-    return result.status === 'denied' ? 'denied' : 'undetermined';
+    return decidePermissionAction(await Notifications.getPermissionsAsync());
   } catch {
     return 'unknown';
   }
@@ -44,16 +41,12 @@ export function useNotificationPermission() {
   }, [refresh]);
 
   const request = useCallback(async () => {
-    if (state === 'denied') {
-      await Linking.openSettings();
-      return;
-    }
     try {
-      await Notifications.requestPermissionsAsync();
+      await requestNotificationPermission();
     } finally {
       await refresh();
     }
-  }, [state, refresh]);
+  }, [refresh]);
 
   return { state, request, refresh };
 }

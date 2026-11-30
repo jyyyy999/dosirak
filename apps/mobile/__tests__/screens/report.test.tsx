@@ -1,7 +1,9 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 
-import ReportScreen from '@/../app/ledger/report';
+import ReportScreen from '@/../app/ledger/report/[period]';
 import { mockApi, renderScreen } from '@/testing/render';
+
+jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({}) }));
 
 const weekly = {
   week_start: '2026-11-30',

@@ -78,7 +78,7 @@ export default function SettingsScreen() {
               tone={
                 permission.state === 'granted'
                   ? 'green'
-                  : permission.state === 'denied'
+                  : permission.state === 'open-settings'
                     ? 'red'
                     : 'gray'
               }
@@ -87,7 +87,7 @@ export default function SettingsScreen() {
         />
         {permission.state !== 'granted' && permission.state !== 'unknown' ? (
           <Button
-            label={permission.state === 'denied' ? '설정에서 허용하기' : '알림 허용하기'}
+            label={permission.state === 'open-settings' ? '설정에서 허용하기' : '알림 허용하기'}
             small
             onPress={() => void permission.request()}
           />

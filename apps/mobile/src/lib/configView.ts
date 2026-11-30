@@ -88,6 +88,9 @@ export const BLOCK_META: Record<string, BlockMeta> = {
     fields: {
       days_ahead: { label: '미리 계획할 기간', unit: '일' },
       assignment_remind_before_hours: { label: '과제 마감 알림', unit: '시간 전' },
+      briefing_enabled: { label: '아침 브리핑' },
+      briefing_time: { label: '브리핑 시각' },
+      briefing_on_weekends: { label: '주말에도 브리핑' },
     },
   },
   echo: {

@@ -11,9 +11,15 @@ import { mockApi, renderScreen } from '@/testing/render';
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
 }));
-jest.mock('@/notifications', () => ({ syncNotifications: jest.fn(() => Promise.resolve()) }));
+jest.mock('@/notifications', () => ({
+  ...jest.requireActual('@/notifications/permission'),
+  syncNotifications: jest.fn(() => Promise.resolve()),
+  requestNotificationPermission: jest.fn(() => Promise.resolve(false)),
+}));
 jest.mock('expo-notifications', () => ({
-  getPermissionsAsync: jest.fn(() => Promise.resolve({ granted: false, status: 'denied' })),
+  getPermissionsAsync: jest.fn(() =>
+    Promise.resolve({ granted: false, status: 'denied', canAskAgain: false }),
+  ),
   requestPermissionsAsync: jest.fn(() => Promise.resolve({ granted: true, status: 'granted' })),
 }));
 

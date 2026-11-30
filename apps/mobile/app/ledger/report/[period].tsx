@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -137,8 +138,13 @@ function MonthlyView() {
   );
 }
 
+/**
+ * 리포트. /ledger/report 는 주간부터, /ledger/report/monthly 는 월간부터 연다.
+ * 리포트 푸시의 deeplink(dosirak://ledger/report/weekly|monthly)가 이 경로로 들어온다.
+ */
 export default function ReportScreen() {
-  const [period, setPeriod] = useState<Period>('weekly');
+  const params = useLocalSearchParams<{ period?: string }>();
+  const [period, setPeriod] = useState<Period>(params.period === 'monthly' ? 'monthly' : 'weekly');
   return (
     <Screen edges={['bottom']}>
       <Segmented<Period>
