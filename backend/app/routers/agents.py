@@ -2,9 +2,10 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, Query, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 
 from app.deps import CurrentUser, DbSession
+from app.editor import service as editor_service
 from app.routers._common import NOT_IMPLEMENTED_RESPONSE, not_implemented
 from app.schemas.agents import (
     AgentCreate,
@@ -25,9 +26,13 @@ def list_agents(user: CurrentUser, db: DbSession) -> list[AgentOut]:
 
 
 @router.post("", response_model=AgentDetail, status_code=status.HTTP_201_CREATED)
-def create_agent(body: AgentCreate, user: CurrentUser, db: DbSession) -> AgentDetail:
+async def create_agent(body: AgentCreate, user: CurrentUser, db: DbSession) -> AgentDetail:
     """템플릿 또는 설정으로 에이전트를 만들고 버전 1을 저장한다(strict 검증)."""
-    not_implemented("W1")
+    # W2가 구현(버전 관리와 같은 코드 경로). 본문은 app.editor.service.create_agent.
+    try:
+        return await editor_service.create_agent(db, user_id=user.id, body=body)
+    except editor_service.EditorError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from None
 
 
 @router.get("/{agent_id}", response_model=AgentDetail)
