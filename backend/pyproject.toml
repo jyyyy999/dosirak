@@ -14,6 +14,9 @@ dependencies = [
     "httpx>=0.27",
     "python-multipart>=0.0.9",
     "psycopg[binary]>=3.2",
+    # LLM SDK. 직접 호출은 app/llm/providers.py에서만 한다(AGENTS.md).
+    "anthropic>=2.14,<3",
+    "openai>=3.60,<4",
 ]
 
 [project.optional-dependencies]
@@ -32,6 +35,7 @@ include = ["app*"]
 
 [tool.setuptools.package-data]
 "app.templates" = ["*.json"]
+"app.llm" = ["*.toml"]
 
 [tool.ruff]
 line-length = 100

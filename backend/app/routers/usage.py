@@ -2,13 +2,14 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query, status
 
+from app.db import utcnow
 from app.deps import CurrentUser, DbSession
-from app.routers._common import NOT_IMPLEMENTED_RESPONSE, not_implemented
+from app.llm.usage import current_month, summarize_usage
 from app.schemas.reports import UsageSummary
 
-router = APIRouter(prefix="/usage", tags=["usage"], responses=NOT_IMPLEMENTED_RESPONSE)
+router = APIRouter(prefix="/usage", tags=["usage"])
 
 
 @router.get("/summary", response_model=UsageSummary)
@@ -19,4 +20,8 @@ def usage_summary(
         str | None, Query(pattern=r"^\d{4}-\d{2}$", description="YYYY-MM. 없으면 이번 달")
     ] = None,
 ) -> UsageSummary:
-    not_implemented("W2")
+    """그 달(Asia/Seoul) LLM 비용(원)·토큰·호출 수. 총합과 에이전트별·모델별·블록별."""
+    try:
+        return summarize_usage(db, user_id=user.id, month=month or current_month(utcnow()))
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None

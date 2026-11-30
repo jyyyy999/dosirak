@@ -22,13 +22,9 @@ SKELETON_ROUTES: list[tuple[str, str, dict[str, Any] | None]] = [
     ("POST", "/agents/1/run", {"input": {"sms_text": "[Web발신] 테스트"}}),
     ("GET", "/agents/1/runs", None),
     ("POST", "/agents/1/edit/propose", {"message": "예산을 40만원으로"}),
-    (
-        "POST",
-        "/agents/1/edit/confirm",
-        {"base_version_id": 1, "config": {"name": "x"}, "change_summary": "이름 변경"},
-    ),
+    ("POST", "/agents/1/edit/confirm", {"proposal_id": "p1"}),
     ("GET", "/agents/1/versions", None),
-    ("POST", "/agents/1/rollback", {"version_id": 1}),
+    ("POST", "/agents/1/rollback", {"version": 1}),
     ("GET", "/transactions", None),
     ("POST", "/transactions", TX),
     ("GET", "/transactions/1", None),
@@ -59,7 +55,20 @@ def test_skeleton_routes_require_auth(
     assert client.request(method, path, json=body).status_code == 401
 
 
-@pytest.mark.parametrize(("method", "path", "body"), SKELETON_ROUTES)
+# 구현이 끝난 엔드포인트는 501 검사에서 뺀다(동작 테스트는 각 담당 테스트에 있다).
+IMPLEMENTED_ROUTES: set[tuple[str, str]] = {
+    # W2: tests/editor, tests/llm
+    ("POST", "/agents"),
+    ("POST", "/agents/1/edit/propose"),
+    ("POST", "/agents/1/edit/confirm"),
+    ("GET", "/agents/1/versions"),
+    ("POST", "/agents/1/rollback"),
+    ("GET", "/usage/summary"),
+}
+UNIMPLEMENTED_ROUTES = [r for r in SKELETON_ROUTES if (r[0], r[1]) not in IMPLEMENTED_ROUTES]
+
+
+@pytest.mark.parametrize(("method", "path", "body"), UNIMPLEMENTED_ROUTES)
 def test_skeleton_routes_return_501(
     client: TestClient,
     auth_headers: dict[str, str],

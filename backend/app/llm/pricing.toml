@@ -1,0 +1,41 @@
+# LLM 단가표. call_llm이 호출마다 LLMUsage.cost_krw(원 단위 정수)를 계산할 때 쓴다.
+#
+# - 단가 단위: USD / 100만 토큰(프로바이더 공개 단가 그대로).
+# - 원화 비용 = (입력 토큰 × input + 출력 토큰 × output) / 1,000,000 × usd_krw, 원 단위 반올림.
+#   계산은 Decimal로 한다(float 금지).
+# - 응답의 모델 이름이 날짜 접미사를 달고 오면(예: gpt-5.5-2026-08-01) 가장 긴 접두사로 찾는다.
+# - 표에 없는 모델은 비용 0으로 기록하고 경고 로그를 남긴다. 모델을 바꾸면 여기에 추가한다.
+#
+# 확인일 2026-11-30. 환율은 대략값이라 정산이 필요하면 갱신한다.
+
+usd_krw = 1450
+
+# --- Anthropic ---
+[models."claude-opus-5-5"]
+input = 4.00
+output = 20.00
+
+[models."claude-sonnet-5-5"]
+input = 2.00
+output = 10.00
+
+[models."claude-haiku-5-5"]
+input = 0.10
+output = 0.50
+
+[models."claude-opus-4-8"]
+input = 5.00
+output = 25.00
+
+# --- OpenAI ---
+[models."gpt-5.5"]
+input = 5.00
+output = 30.00
+
+[models."gpt-5.4"]
+input = 2.50
+output = 15.00
+
+[models."gpt-5.4-mini"]
+input = 0.75
+output = 4.50
