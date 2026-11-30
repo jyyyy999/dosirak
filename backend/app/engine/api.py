@@ -1,0 +1,109 @@
+from io import BytesIO
+from typing import Annotated, Any, Literal
+from zipfile import BadZipFile, ZipFile
+
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
+from pydantic import ValidationError
+from sqlalchemy import select
+from starlette.datastructures import UploadFile
+
+from app.config import get_settings
+from app.deps import CurrentUser, DbSession
+from app.engine.runner import AgentUnavailable, run_agent
+from app.engine.triggers import lifespan
+from app.models import Agent, AgentRun, RunStatus, RunTrigger
+from app.schemas.agents import RunOut, RunRequest
+from app.schemas.data import InputFile
+
+
+class EngineRunOut(RunOut):
+    # TODO(w0): 공용 RunStatus에 skipped_llm을 추가한다.
+    status: RunStatus | Literal["skipped_llm"]
+
+
+router = APIRouter(prefix="/agents", tags=["agents"], lifespan=lifespan)
+
+
+def _valid_file(kind: str, mime: str, content: bytes) -> bool:
+    if not content:
+        return False
+    if kind == "receipt_image":
+        return (
+            (mime == "image/png" and content.startswith(bytes.fromhex("89504e470d0a1a0a")))
+            or (mime == "image/jpeg" and content.startswith(bytes.fromhex("ffd8ff")))
+            or (mime == "image/webp" and content.startswith(b"RIFF") and content[8:12] == b"WEBP")
+            or (mime == "image/heic" and content[4:12] in (b"ftypheic", b"ftypheix"))
+        )
+    if kind != "statement_file":
+        return False
+    if mime == "text/csv":
+        return b"\0" not in content
+    if mime == "application/vnd.ms-excel":
+        return content.startswith(bytes.fromhex("d0cf11e0a1b11ae1"))
+    if mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+        try:
+            with ZipFile(BytesIO(content)) as archive:
+                return "xl/workbook.xml" in archive.namelist()
+        except BadZipFile:
+            return False
+    return False
+
+
+async def _input(request: Request) -> dict[str, Any]:
+    mime = request.headers.get("content-type", "").partition(";")[0].lower()
+    if mime == "multipart/form-data":
+        async with request.form(max_files=1, max_fields=1) as form:
+            kind, file = form.get("kind"), form.get("file")
+            if not isinstance(kind, str) or not isinstance(file, UploadFile):
+                raise HTTPException(422, "kind와 file이 필요합니다.")
+            limit = get_settings().max_upload_bytes
+            content = await file.read(limit + 1)
+            if len(content) > limit:
+                raise HTTPException(413, "파일 크기 제한을 초과했습니다.")
+            mime = file.content_type or ""
+            if not _valid_file(kind, mime, content):
+                raise HTTPException(422, "지원하지 않는 파일 형식입니다.")
+            return {
+                kind: InputFile(filename=file.filename or "", content_type=mime, content=content)
+            }
+    if mime != "application/json":
+        raise HTTPException(415, "JSON 또는 multipart 파일을 보내 주세요.")
+    try:
+        data = RunRequest.model_validate(await request.json()).input
+    except (ValueError, ValidationError) as exc:
+        raise HTTPException(422, "입력 JSON이 올바르지 않습니다.") from exc
+    if {"statement_file", "receipt_image", "push", "notifications"} & data.keys():
+        raise HTTPException(422, "파일은 multipart로 보내고 출력 키는 생략해 주세요.")
+    return data
+
+
+@router.post("/{agent_id}/run", response_model=EngineRunOut)
+@router.post("/{agent_id}/run/upload", response_model=EngineRunOut)
+async def manual_run(agent_id: int, request: Request, user: CurrentUser, db: DbSession) -> AgentRun:
+    try:
+        return await run_agent(
+            agent_id, RunTrigger.MANUAL_INPUT, await _input(request), user_id=user.id, db=db
+        )
+    except AgentUnavailable as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.get("/{agent_id}/runs", response_model=list[EngineRunOut])
+def list_runs(
+    agent_id: int, user: CurrentUser, db: DbSession, limit: Annotated[int, Query(ge=1, le=100)] = 20
+) -> list[AgentRun]:
+    owned = select(Agent.id).where(Agent.user_id == user.id, Agent.id == agent_id)
+    if db.scalar(owned) is None:
+        raise HTTPException(404, "에이전트를 찾을 수 없습니다.")
+    return list(
+        db.scalars(
+            select(AgentRun)
+            .where(AgentRun.agent_id.in_(owned))
+            .order_by(AgentRun.started_at.desc(), AgentRun.id.desc())
+            .limit(limit)
+        )
+    )
+
+
+app = FastAPI(title="dosirak 실행 엔진")
+app.include_router(router)

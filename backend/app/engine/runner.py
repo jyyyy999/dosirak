@@ -1,0 +1,132 @@
+import asyncio
+from typing import Any
+
+from fastapi.encoders import jsonable_encoder
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db import SessionLocal, utcnow
+from app.engine.block import RunContext, get_block, merge_step_output, validate_agent_config
+from app.engine.push import send_push
+from app.llm import LLMUnavailable
+from app.models import Agent, AgentRun, AgentVersion, RunStatus, RunTrigger, User
+from app.schemas.data import DataKey, PushItem
+
+
+class AgentUnavailable(LookupError):
+    """현재 버전이 있는 활성 에이전트가 없음."""
+
+
+async def run_agent(
+    agent_id: int,
+    trigger: RunTrigger,
+    input_data: dict[str, Any],
+    *,
+    user_id: int | None = None,
+    timeout: float = 60,
+    db: Session | None = None,
+    version_id: int | None = None,
+    output_index: int | None = None,
+) -> AgentRun:
+    if db is None:
+        with SessionLocal() as session:
+            return await run_agent(
+                agent_id,
+                trigger,
+                input_data,
+                user_id=user_id,
+                timeout=timeout,
+                db=session,
+                version_id=version_id,
+                output_index=output_index,
+            )
+    query = (
+        select(Agent.user_id, AgentVersion.id, AgentVersion.config_json)
+        .join(
+            AgentVersion,
+            (Agent.current_version_id == AgentVersion.id) & (Agent.id == AgentVersion.agent_id),
+        )
+        .where(Agent.id == agent_id, Agent.enabled.is_(True))
+    )
+    if user_id is not None:
+        query = query.where(Agent.user_id == user_id)
+    if version_id is not None:
+        query = query.where(AgentVersion.id == version_id)
+    snapshot = db.execute(query).one_or_none()
+    if snapshot is None:
+        raise AgentUnavailable("실행 가능한 에이전트를 찾을 수 없습니다.")
+    owner, pinned_id, raw = snapshot
+    run = AgentRun(
+        agent_id=agent_id,
+        version_id=pinned_id,
+        trigger=trigger,
+        input_summary=f"입력 항목 {len(input_data)}개",
+        started_at=utcnow(),
+    )
+    db.add(run)
+    db.commit()
+    ctx = RunContext(owner, db, agent_id, run.started_at, run.id)
+    data = dict(input_data)
+    for key in (DataKey.TRANSACTIONS, DataKey.PUSH, DataKey.NOTIFICATIONS):
+        data.setdefault(key, [])
+    stage = "설정"
+    try:
+        config = validate_agent_config(raw)
+        steps = (
+            [*config.steps, *(s for s in config.outputs if s.trigger is None)]
+            if output_index is None
+            else [config.outputs[output_index]]
+        )
+        for step in steps:
+            stage = step.block
+            block = get_block(stage)
+            settings = block.parse_config(step.config)
+            # 템플릿의 입력 블록은 해당 종류의 파일·문자가 있는 경우에만 실행한다.
+            source = {
+                "sms_parse": DataKey.SMS_TEXT,
+                "csv_parse": DataKey.STATEMENT_FILE,
+                "receipt_extract": DataKey.RECEIPT_IMAGE,
+            }.get(stage)
+            if source is not None and source not in data:
+                continue
+            missing = set(block.input_keys).difference(data)
+            if missing:
+                raise ValueError(f"입력 키 누락: {sorted(missing)}")
+            async with asyncio.timeout(timeout):
+                output = await block.run(ctx, data, settings)
+            merged = merge_step_output(block, data, output)
+            for key in (DataKey.PUSH, DataKey.NOTIFICATIONS):
+                if key in output:
+                    prior = data.get(key, [])
+                    # W0 블록은 누적된 전체 목록을 반환할 수도 있다.
+                    if key not in block.input_keys or output[key][: len(prior)] != prior:
+                        merged[key] = [*prior, *output[key]]
+            data = merged
+        stage = "출력"
+        items = [PushItem.model_validate(item) for item in data.get(DataKey.PUSH, [])]
+        token = db.scalar(select(User.expo_push_token).where(User.id == owner))
+        summary = jsonable_encoder(
+            {
+                k: data[k]
+                for k in (
+                    DataKey.NOTIFICATIONS,
+                    DataKey.SAVED_TRANSACTION_IDS,
+                    DataKey.REPORT,
+                    DataKey.PENDING,
+                )
+                if k in data
+            }
+        )
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        run.status = "skipped_llm" if isinstance(exc, LLMUnavailable) else RunStatus.FAILED
+        run.error = f"{stage}: {str(exc) or type(exc).__name__}"
+    else:
+        summary["push"] = await send_push(token, items)
+        run.output_summary = summary
+        run.status = RunStatus.SUCCEEDED
+    run.finished_at = utcnow()
+    db.commit()
+    db.refresh(run)
+    return run
