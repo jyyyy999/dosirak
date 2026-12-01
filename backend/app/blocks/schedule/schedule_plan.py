@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.blocks.schedule.config import SchedulePlanConfig
 from app.blocks.schedule.plan import PlanAssignment, PlanCourse, build_plan
 from app.engine.block import Block, RunContext, register_block
-from app.models import Assignment, Course, NotificationPlan
+from app.models import Assignment, Course, NotificationKind, NotificationPlan
 from app.schemas.data import DataKey, NotificationPlanItem
 
 
@@ -32,10 +32,16 @@ def replace_plan(db: Session, user_id: int, items: list[NotificationPlanItem]) -
     """사용자의 NotificationPlan을 items로 교체한다(flush까지만, commit은 엔진 몫).
 
     plan_id가 내용 해시라 같은 id의 행은 바꿀 것이 없다. 사라진 id만 지우고 새 id만 넣는다.
+    에이전트의 반복 알림(kind=reminder, recurring_reminder 블록이 관리)은 교체 대상이 아니다.
     """
     existing = {
         row.plan_id: row
-        for row in db.scalars(select(NotificationPlan).where(NotificationPlan.user_id == user_id))
+        for row in db.scalars(
+            select(NotificationPlan).where(
+                NotificationPlan.user_id == user_id,
+                NotificationPlan.kind != NotificationKind.REMINDER,
+            )
+        )
     }
     wanted = {item.plan_id for item in items}
     for plan_id, row in existing.items():

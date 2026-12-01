@@ -7,15 +7,28 @@ describe('channelForKind', () => {
     expect(channelForKind('class')).toBe('class');
     expect(channelForKind('assignment')).toBe('assignment');
     expect(channelForKind('briefing')).toBe('briefing');
+    expect(channelForKind('reminder')).toBe('reminder');
   });
 
   it('서버가 브리핑을 other로 보내도 브리핑 채널을 쓴다', () => {
     expect(channelForKind('other')).toBe('briefing');
   });
 
-  it('채널은 수업/과제/브리핑/리포트 네 개다', () => {
-    expect(CHANNELS.map((c) => c.id)).toEqual(['class', 'assignment', 'briefing', 'report']);
-    expect(CHANNELS.map((c) => c.name)).toEqual(['수업', '과제', '아침 브리핑', '리포트']);
+  it('채널은 수업/과제/브리핑/반복 알림/리포트 다섯 개다', () => {
+    expect(CHANNELS.map((c) => c.id)).toEqual([
+      'class',
+      'assignment',
+      'briefing',
+      'reminder',
+      'report',
+    ]);
+    expect(CHANNELS.map((c) => c.name)).toEqual([
+      '수업',
+      '과제',
+      '아침 브리핑',
+      '반복 알림',
+      '리포트',
+    ]);
   });
 });
 

@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 
 import * as api from '@/features/api';
 import { addPendingBatch, batchFromRun } from '@/features/pendingStore';
+import { sendNotificationAction } from '@/notifications/sendAction';
 
 import { flushQueue, loadQueue, type QueuedOp } from './queue';
 
@@ -21,6 +22,8 @@ export async function executeQueuedOp(op: QueuedOp): Promise<unknown> {
       }
       return run;
     }
+    case 'notificationAction':
+      return sendNotificationAction(op.planId, op.actionId, op.actedAt);
   }
 }
 
@@ -39,6 +42,7 @@ export function OfflineSync() {
         void qc.invalidateQueries({ queryKey: ['transactions'] });
         void qc.invalidateQueries({ queryKey: ['reports'] });
         void qc.invalidateQueries({ queryKey: ['runs'] });
+        void qc.invalidateQueries({ queryKey: ['collections'] });
       }
     };
     void loadQueue().then(flush);

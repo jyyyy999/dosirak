@@ -60,6 +60,7 @@ class RunStatus(StrEnum):
 class NotificationKind(StrEnum):
     CLASS = "class"  # 수업 시작 전 알림
     ASSIGNMENT = "assignment"  # 과제 마감 알림
+    REMINDER = "reminder"  # 에이전트(recurring_reminder)가 만든 반복 알림
     OTHER = "other"
 
 
@@ -233,6 +234,27 @@ class NotificationPlan(Base):
     body: Mapped[str] = mapped_column(Text, default="")
     deeplink: Mapped[str | None] = mapped_column(String(300), default=None)
     kind: Mapped[str] = mapped_column(String(20))  # NotificationKind
+    # kind=reminder 계획의 주인 에이전트. schedule_plan 계획은 NULL. 에이전트별로 교체한다.
+    agent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="CASCADE"), index=True, default=None
+    )
+    # 알림 버튼 목록(NotificationAction dump). 없으면 NULL.
+    actions: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, default=None)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class NotificationActionClaim(Base):
+    """알림 버튼(plan_id + action_id)을 이미 처리했다는 표식. 같은 버튼은 한 번만 기록한다."""
+
+    __tablename__ = "notification_action_claims"
+    __table_args__ = (UniqueConstraint("user_id", "plan_id", "action_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    plan_id: Mapped[str] = mapped_column(String(100))
+    action_id: Mapped[str] = mapped_column(String(30))
+    # 이 버튼으로 저장된 기록 id. 기록이 없는 버튼이거나 기록이 지워졌으면 NULL.
+    record_id: Mapped[int | None] = mapped_column(Integer, default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
