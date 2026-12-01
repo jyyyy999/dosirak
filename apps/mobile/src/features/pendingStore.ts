@@ -4,14 +4,14 @@
  */
 import { useSyncExternalStore } from 'react';
 
-import type { RunOut, RunOutputSummary, TransactionCandidate } from './types';
+import type { ParseFailure, RunOut, TransactionCandidate } from './types';
 
 export type PendingBatch = {
   runId: number;
   agentId: number;
   candidates: TransactionCandidate[];
   savedCount: number;
-  failures: { message_index: number; reason: string }[];
+  failures: ParseFailure[];
   createdAt: string;
 };
 
@@ -33,7 +33,7 @@ export function getPendingBatches(): PendingBatch[] {
 
 /** 실행 결과에서 pending·저장 수·읽기 실패를 꺼낸다. */
 export function batchFromRun(run: RunOut): PendingBatch {
-  const summary = (run.output_summary ?? {}) as RunOutputSummary;
+  const summary = run.output_summary ?? {};
   return {
     runId: run.id,
     agentId: run.agent_id,

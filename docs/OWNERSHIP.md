@@ -27,15 +27,17 @@
 
 바꿔야 하면 코드는 그대로 두고 PR 본문 "인터페이스 변경 요청"에 적는다.
 
-## 라우터 구현 담당 (W0 제안)
+## 라우터 구현 담당
 
-라우터 파일은 위 담당 경로 표에 없어서 W0이 제안한다. 요청/응답 스키마는 확정, 본문은 501.
+W8에서 아래 라우터를 전체 FastAPI 앱에 연결하고 HTTP 통합 테스트로 검증한다.
 
 | 파일 | 엔드포인트 | 담당 |
 |---|---|---|
 | `routers/auth.py` | `POST /auth/device`, `PUT /auth/push-token` | W0 (구현 완료) |
 | `routers/templates.py` | `GET /templates`, `GET /templates/{key}` | W0 (구현 완료) |
-| `routers/agents.py` | `/agents` CRUD, `/agents/{id}/run`, `/agents/{id}/run/upload`, `/agents/{id}/runs` | W1 |
+| `routers/agents.py` | `/agents` CRUD | W1·W8 |
+| `engine/api.py` | `/agents/{id}/run`, `/agents/{id}/run/upload`, `/agents/{id}/runs` | W1·W8 |
+| `routers/blocks.py` | `GET /blocks` 블록 이름·한국어 설명·설정 JSON Schema | W8 |
 | `routers/agent_edit.py` | `/agents/{id}/edit/propose`, `/edit/confirm`, `/versions`, `/rollback` | W2 |
 | `routers/usage.py` | `GET /usage/summary` | W2 |
 | `routers/transactions.py` | `/transactions` CRUD, `POST /transactions/confirm` | W4 |
@@ -71,6 +73,7 @@
 | `statement_file` | `InputFile` | 카드사 CSV·엑셀 (manual_input, `/agents/{id}/run/upload`) |
 | `receipt_image` | `InputFile` | 영수증 사진 (manual_input, `/agents/{id}/run/upload`) |
 | `transactions` | `list[TransactionCandidate]` | 저장 전 거래 후보 목록 |
+| `parse_failures` | `list[ParseFailure]` | 읽지 못한 문자의 순번(1부터)과 사유 |
 | `pending` | `list[TransactionCandidate]` | 사용자 확인이 필요한 후보. 앱이 보여주고 `POST /transactions/confirm`으로 확정 |
 | `saved_transaction_ids` | `list[int]` | 이번 실행에서 저장된 거래 id |
 | `report` | `dict` | 리포트 블록의 구조화된 결과(`WeeklyReport`/`MonthlyReport` 형태) |

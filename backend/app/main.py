@@ -6,11 +6,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.blocks import load_blocks
+from app.engine import api as engine_api
 from app.engine import triggers
 from app.routers import (
     agent_edit,
     agents,
     auth,
+    blocks,
     reports,
     schedule,
     templates,
@@ -36,6 +38,8 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(templates.router)
     app.include_router(agents.router)
+    app.include_router(engine_api.router)
+    app.include_router(blocks.router)
     app.include_router(agent_edit.router)
     app.include_router(transactions.router)
     app.include_router(schedule.courses_router)

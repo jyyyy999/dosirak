@@ -60,6 +60,6 @@ ignore = [
 "alembic/**" = ["ANN"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "app"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

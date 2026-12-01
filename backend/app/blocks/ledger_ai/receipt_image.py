@@ -30,7 +30,7 @@ class PreparedImage:
     data: bytes
     width: int
     height: int
-    original_format: str  # jpeg | png | heic
+    original_format: str  # jpeg | png | heic | webp
 
     def to_base64(self) -> str:
         return base64.b64encode(self.data).decode("ascii")
@@ -42,6 +42,8 @@ def sniff_format(content: bytes) -> str | None:
         return "jpeg"
     if content.startswith(b"\x89PNG\r\n\x1a\n"):
         return "png"
+    if content.startswith(b"RIFF") and content[8:12] == b"WEBP":
+        return "webp"
     if content[4:8] == b"ftyp" and content[8:12] in _HEIC_BRANDS:
         return "heic"
     return None
@@ -72,7 +74,7 @@ def prepare_receipt_image(content: bytes) -> PreparedImage:
         )
     original_format = sniff_format(content)
     if original_format is None:
-        raise InvalidReceiptImage("JPEG, PNG, HEIC 사진만 올릴 수 있어요.")
+        raise InvalidReceiptImage("JPEG, PNG, HEIC, WebP 사진만 올릴 수 있어요.")
 
     try:
         with Image.open(io.BytesIO(content)) as opened:

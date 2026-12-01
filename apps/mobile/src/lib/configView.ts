@@ -1,104 +1,5 @@
-/**
- * 에이전트 설정(JSON)을 사람이 읽는 카드 데이터로 바꾼다.
- *
- * 블록·필드 라벨은 서버 블록 config_schema의 description을 옮겨 둔 것이다
- * (backend/app/editor/summary.py와 같은 규칙: "라벨(단위). 부가 설명").
- * TODO(w8): 블록 메타데이터 API(GET /blocks 등)가 생기면 이 표 대신 서버 값을 쓴다.
- */
-import type { AgentConfig, Trigger } from '@/features/types';
-
+import type { AgentConfig, BlockMetadata, Trigger } from '@/features/types';
 import { formatWon } from './format';
-
-type FieldMeta = { label: string; unit?: string; hint?: string };
-type BlockMeta = { label: string; summary: string; fields: Record<string, FieldMeta> };
-
-export const BLOCK_META: Record<string, BlockMeta> = {
-  sms_parse: {
-    label: '결제 문자 읽기',
-    summary: '카드 승인 문자를 거래로 바꿔요',
-    fields: {
-      ignore_keywords: { label: '무시할 문자 키워드' },
-      default_payment_method: { label: '기본 결제수단' },
-    },
-  },
-  csv_parse: {
-    label: '카드 명세서 읽기',
-    summary: '카드사 CSV·엑셀을 거래로 바꿔요',
-    fields: {
-      card_company: { label: '카드사', hint: '비워 두면 자동 감지' },
-      encoding: { label: '문자 인코딩', hint: '비워 두면 자동 감지' },
-    },
-  },
-  receipt_extract: {
-    label: '영수증 인식',
-    summary: '영수증 사진을 AI로 읽어요',
-    fields: {
-      default_payment_method: { label: '기본 결제수단' },
-    },
-  },
-  categorize: {
-    label: '카테고리 분류',
-    summary: '규칙과 AI로 카테고리를 붙여요',
-    fields: {
-      use_llm: { label: 'AI 분류 사용' },
-      categories: { label: '카테고리 목록' },
-    },
-  },
-  save_transactions: {
-    label: '거래 저장',
-    summary: '거래를 가계부에 저장해요',
-    fields: {
-      min_confidence: { label: '자동 저장 최소 신뢰도' },
-      confirm_before_save: { label: '저장 전 확인' },
-    },
-  },
-  weekly_report: {
-    label: '주간 리포트',
-    summary: '이번 주 지출을 정리해 알려줘요',
-    fields: {
-      top_merchants: { label: '상위 가맹점 수', unit: '곳' },
-      use_comment: { label: 'AI 코멘트' },
-      tone: { label: '말투' },
-      highlight_categories: { label: '먼저 볼 카테고리' },
-      compare_prev_week: { label: '지난주와 비교' },
-    },
-  },
-  monthly_report: {
-    label: '월간 리포트',
-    summary: '이번 달 지출을 정리해 알려줘요',
-    fields: {
-      top_merchants: { label: '상위 가맹점 수', unit: '곳' },
-      use_comment: { label: 'AI 코멘트' },
-      tone: { label: '말투' },
-      highlight_categories: { label: '먼저 볼 카테고리' },
-    },
-  },
-  budget_alert: {
-    label: '예산 알림',
-    summary: '예산을 많이 쓰면 알려줘요',
-    fields: {
-      monthly_budget: { label: '월 예산', unit: '원' },
-      category_budgets: { label: '카테고리별 예산', unit: '원' },
-      thresholds_percent: { label: '알림 기준', unit: '%' },
-    },
-  },
-  schedule_plan: {
-    label: '수업·과제 알림 계획',
-    summary: '시간표와 과제로 알림을 예약해요',
-    fields: {
-      days_ahead: { label: '미리 계획할 기간', unit: '일' },
-      assignment_remind_before_hours: { label: '과제 마감 알림', unit: '시간 전' },
-      briefing_enabled: { label: '아침 브리핑' },
-      briefing_time: { label: '브리핑 시각' },
-      briefing_on_weekends: { label: '주말에도 브리핑' },
-    },
-  },
-  echo: {
-    label: '에코(테스트)',
-    summary: '입력을 그대로 돌려줘요',
-    fields: { prefix: { label: '앞에 붙일 말' } },
-  },
-};
 
 export const INPUT_KIND_LABELS: Record<string, string> = {
   sms_text: '결제 문자',
@@ -106,11 +7,11 @@ export const INPUT_KIND_LABELS: Record<string, string> = {
   receipt_image: '영수증 사진',
 };
 
-const ENTITY_LABELS: Record<string, string> = {
-  transactions: '거래',
-  courses: '수업',
-  assignments: '과제',
-  category_rules: '분류 규칙',
+const CHANGE_SUBJECTS: Record<Extract<Trigger, { type: 'data_changed' }>['entity'], string> = {
+  transactions: '거래가',
+  courses: '수업이',
+  assignments: '과제가',
+  category_rules: '분류 규칙이',
 };
 
 export const TEMPLATE_LABELS: Record<
@@ -129,8 +30,8 @@ export const TEMPLATE_LABELS: Record<
   },
 };
 
-export function blockLabel(block: string): string {
-  return BLOCK_META[block]?.label ?? block;
+export function blockLabel(block: string, blocks: BlockMetadata[]): string {
+  return blocks.find((item) => item.name === block)?.label ?? block;
 }
 
 export function formatValue(value: unknown, unit = ''): string {
@@ -243,7 +144,7 @@ export function describeTrigger(trigger: Trigger | null | undefined): string {
     case 'schedule':
       return `예약 · ${humanizeCron(trigger.cron)}`;
     case 'data_changed':
-      return `${ENTITY_LABELS[trigger.entity] ?? trigger.entity}이 바뀔 때`;
+      return `${CHANGE_SUBJECTS[trigger.entity]} 바뀔 때`;
     default:
       return '알 수 없는 트리거';
   }
@@ -268,46 +169,42 @@ export type ConfigView = {
 };
 
 function blockCard(
+  blocks: BlockMetadata[],
   prefix: string,
   index: number,
   block: string,
   config: Record<string, unknown> | undefined,
 ): ConfigBlockCard {
-  const meta = BLOCK_META[block];
-  const raw = config ?? {};
-  const fields: ConfigField[] = [];
-  // 설정에 적힌 값만 보여준다(나머지는 블록 기본값). 메타 순서를 먼저, 모르는 키는 뒤에.
-  const known = meta ? Object.keys(meta.fields) : [];
-  const keys = [
-    ...known.filter((k) => k in raw),
-    ...Object.keys(raw).filter((k) => !known.includes(k)),
-  ];
-  for (const key of keys) {
-    const fieldMeta = meta?.fields[key];
-    fields.push({
+  const meta = blocks.find((item) => item.name === block);
+  const properties = meta?.config_schema.properties as
+    Record<string, { description?: string }> | undefined;
+  const fields = Object.entries(config ?? {}).map(([key, value]) => {
+    const description = properties?.[key]?.description ?? key;
+    const match = /^([^(.]+?)(?:\s*\(([^)]*)\))?(?:\.|$)/.exec(description);
+    const unit = match?.[2];
+    return {
       key,
-      label: fieldMeta?.label ?? key,
-      value: formatValue(raw[key], fieldMeta?.unit),
-      hint: fieldMeta?.hint,
-    });
-  }
+      label: match?.[1]?.trim() ?? description,
+      value: formatValue(value, unit && !/\d/.test(unit) ? unit : ''),
+    };
+  });
   return {
     key: `${prefix}-${index}`,
     index,
     block,
     label: meta?.label ?? block,
-    summary: meta?.summary ?? '',
+    summary: meta?.description ?? '',
     fields,
   };
 }
 
-export function describeConfig(config: AgentConfig): ConfigView {
+export function describeConfig(config: AgentConfig, blocks: BlockMetadata[]): ConfigView {
   return {
     name: config.name,
     triggers: (config.triggers ?? []).map((t) => describeTrigger(t)),
-    steps: (config.steps ?? []).map((s, i) => blockCard('step', i, s.block, s.config)),
+    steps: (config.steps ?? []).map((s, i) => blockCard(blocks, 'step', i, s.block, s.config)),
     outputs: (config.outputs ?? []).map((o, i) => ({
-      ...blockCard('output', i, o.block, o.config),
+      ...blockCard(blocks, 'output', i, o.block, o.config),
       when: o.trigger ? describeTrigger(o.trigger) : '단계가 끝나면 이어서',
     })),
   };

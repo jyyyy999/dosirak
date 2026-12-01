@@ -23,6 +23,7 @@ class MerchantAmount(BaseModel):
 
 
 class WeeklyReport(BaseModel):
+    comment: str | None = None
     week_start: date = Field(description="월요일(Asia/Seoul)")
     week_end: date = Field(description="일요일(Asia/Seoul)")
     total_spent: int = Field(description="지출 합계(취소 반영 후)")
@@ -34,6 +35,7 @@ class WeeklyReport(BaseModel):
 
 
 class MonthlyReport(BaseModel):
+    comment: str | None = None
     month: str = Field(pattern=r"^\d{4}-\d{2}$", description="YYYY-MM")
     total_spent: int
     transaction_count: int

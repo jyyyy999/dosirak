@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { errorMessage, isNotImplemented } from '@/features/api';
+import { errorMessage } from '@/features/api';
 
 export function Screen({
   children,
@@ -330,9 +330,7 @@ export function Loading({ label = '불러오는 중' }: { label?: string }) {
 export function ErrorView({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   return (
     <View className="items-center py-6">
-      <Text className="text-center text-sm text-gray-500">
-        {isNotImplemented(error) ? '아직 준비 중인 기능이에요' : errorMessage(error)}
-      </Text>
+      <Text className="text-center text-sm text-gray-500">{errorMessage(error)}</Text>
       {onRetry ? (
         <Button label="다시 시도" variant="ghost" small onPress={onRetry} className="mt-2" />
       ) : null}

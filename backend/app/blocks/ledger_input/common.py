@@ -1,8 +1,8 @@
 import re
 from datetime import UTC, datetime
-from hashlib import sha256
 from unicodedata import normalize
 
+from app.blocks.ledger_ai.common import compute_dedup_hash
 from app.engine.block import SEOUL
 from app.models import TransactionSource
 from app.schemas.data import TransactionCandidate
@@ -51,14 +51,13 @@ def transaction(
 ) -> TransactionCandidate:
     occurred_at = occurred_at.astimezone(UTC)
     merchant = " ".join(merchant.split())
-    normalized_merchant = "".join(clean(merchant).casefold().split())
-    minute = occurred_at.replace(second=0, microsecond=0).isoformat(timespec="minutes")
-    return TransactionCandidate(
+    candidate = TransactionCandidate(
         occurred_at=occurred_at,
         amount=amount,
         merchant=merchant,
         source=source,
         payment_method=payment_method,
         memo=memo,
-        dedup_hash=sha256(f"{minute}|{amount}|{normalized_merchant}".encode()).hexdigest(),
     )
+    candidate.dedup_hash = compute_dedup_hash(candidate)
+    return candidate

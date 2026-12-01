@@ -105,10 +105,7 @@ export interface paths {
         /** List Agents */
         get: operations["list_agents_agents_get"];
         put?: never;
-        /**
-         * Create Agent
-         * @description 템플릿 또는 설정으로 에이전트를 만들고 버전 1을 저장한다(strict 검증).
-         */
+        /** Create Agent */
         post: operations["create_agent_agents_post"];
         delete?: never;
         options?: never;
@@ -144,11 +141,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Run Agent
-         * @description manual_input 트리거로 현재 버전을 실행한다. 끝날 때까지 기다린 뒤 결과를 돌려준다.
-         */
-        post: operations["run_agent_agents__agent_id__run_post"];
+        /** Manual Run */
+        post: operations["manual_run_agents__agent_id__run_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -164,14 +158,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Run Agent With File
-         * @description 파일 입력으로 실행한다. 크기(MAX_UPLOAD_BYTES)·형식을 검증한 뒤 data[kind]=InputFile.
-         *
-         *     허용 형식: statement_file = text/csv, .xlsx, .xls / receipt_image = image/jpeg, image/png,
-         *     image/heic, image/webp.
-         */
-        post: operations["run_agent_with_file_agents__agent_id__run_upload_post"];
+        /** Upload Run */
+        post: operations["upload_run_agents__agent_id__run_upload_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -185,11 +173,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Runs
-         * @description 최근 실행 목록(started_at 내림차순).
-         */
+        /** List Runs */
         get: operations["list_runs_agents__agent_id__runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Blocks */
+        get: operations["list_blocks_blocks_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -637,18 +639,27 @@ export interface components {
             /** Done */
             done?: boolean | null;
         };
-        /** Body_run_agent_with_file_agents__agent_id__run_upload_post */
-        Body_run_agent_with_file_agents__agent_id__run_upload_post: {
+        /** BlockMetadata */
+        BlockMetadata: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /** Config Schema */
+            config_schema: {
+                [key: string]: unknown;
+            };
+        };
+        /** Body_upload_run_agents__agent_id__run_upload_post */
+        Body_upload_run_agents__agent_id__run_upload_post: {
             /**
              * Kind
-             * @description statement_file(CSV·엑셀) | receipt_image
              * @enum {string}
              */
             kind: "statement_file" | "receipt_image";
-            /**
-             * File
-             * @description 최대 MAX_UPLOAD_BYTES
-             */
+            /** File */
             file: string;
         };
         /** CategoryAmount */
@@ -859,6 +870,8 @@ export interface components {
         };
         /** MonthlyReport */
         MonthlyReport: {
+            /** Comment */
+            comment?: string | null;
             /**
              * Month
              * @description YYYY-MM
@@ -946,6 +959,13 @@ export interface components {
             };
             trigger?: components["schemas"]["ScheduleTrigger"] | null;
         };
+        /** ParseFailure */
+        ParseFailure: {
+            /** Message Index */
+            message_index: number;
+            /** Reason */
+            reason: string;
+        };
         /** PushTokenUpdate */
         PushTokenUpdate: {
             /** Expo Push Token */
@@ -974,10 +994,7 @@ export interface components {
             status: components["schemas"]["RunStatus"];
             /** Input Summary */
             input_summary: string;
-            /** Output Summary */
-            output_summary: {
-                [key: string]: unknown;
-            } | null;
+            output_summary: components["schemas"]["RunOutputSummary"] | null;
             /** Error */
             error: string | null;
             /**
@@ -988,16 +1005,23 @@ export interface components {
             /** Finished At */
             finished_at: string | null;
         };
-        /**
-         * RunRequest
-         * @description 수동 실행. input은 실행 시작 data가 된다(키 규칙: app.schemas.data.DataKey).
-         *
-         *     텍스트 입력은 여기로(예: {"sms_text": "..."}), 파일은 /agents/{id}/run/upload로 보낸다.
-         */
-        RunRequest: {
-            /** Input */
-            input?: {
+        /** RunOutputSummary */
+        RunOutputSummary: {
+            /** Saved Transaction Ids */
+            saved_transaction_ids?: number[];
+            /** Pending */
+            pending?: components["schemas"]["TransactionCandidate"][];
+            /** Parse Failures */
+            parse_failures?: components["schemas"]["ParseFailure"][];
+            /** Report */
+            report?: {
                 [key: string]: unknown;
+            };
+            /** Notifications */
+            notifications?: components["schemas"]["NotificationPlanItem"][];
+            /** Push */
+            push?: {
+                [key: string]: number;
             };
         };
         /**
@@ -1222,6 +1246,8 @@ export interface components {
         };
         /** WeeklyReport */
         WeeklyReport: {
+            /** Comment */
+            comment?: string | null;
             /**
              * Week Start
              * Format: date
@@ -1401,13 +1427,6 @@ export interface operations {
                     "application/json": components["schemas"]["AgentOut"][];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     create_agent_agents_post: {
@@ -1441,13 +1460,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     get_agent_agents__agent_id__get: {
@@ -1479,13 +1491,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     delete_agent_agents__agent_id__delete: {
@@ -1514,13 +1519,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -1557,16 +1555,9 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
-    run_agent_agents__agent_id__run_post: {
+    manual_run_agents__agent_id__run_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1577,7 +1568,12 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RunRequest"];
+                "application/json": {
+                    /** Input */
+                    input?: {
+                        [key: string]: unknown;
+                    };
+                };
             };
         };
         responses: {
@@ -1599,16 +1595,9 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
-    run_agent_with_file_agents__agent_id__run_upload_post: {
+    upload_run_agents__agent_id__run_upload_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1619,7 +1608,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["Body_run_agent_with_file_agents__agent_id__run_upload_post"];
+                "multipart/form-data": components["schemas"]["Body_upload_run_agents__agent_id__run_upload_post"];
             };
         };
         responses: {
@@ -1640,13 +1629,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-            /** @description 아직 구현되지 않음 */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -1681,12 +1663,25 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 아직 구현되지 않음 */
-            501: {
+        };
+    };
+    list_blocks_blocks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["BlockMetadata"][];
+                };
             };
         };
     };

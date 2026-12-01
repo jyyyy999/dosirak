@@ -91,7 +91,7 @@ describe('확인하고 저장하기', () => {
     await renderScreen(<PendingScreen />);
     expect(await screen.findByText('중복 의심')).toBeOnTheScreen();
     expect(screen.getByText('확인 필요')).toBeOnTheScreen();
-    expect(screen.getByText('3번째 문자: 금액을 찾지 못했어요')).toBeOnTheScreen();
+    expect(screen.getByText('2번째 문자: 금액을 찾지 못했어요')).toBeOnTheScreen();
     expect(screen.getByTestId('pending-save')).toHaveTextContent('1건 저장');
 
     await fireEvent.press(screen.getByTestId('pending-save'));

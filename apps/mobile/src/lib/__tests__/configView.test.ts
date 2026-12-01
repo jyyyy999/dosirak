@@ -1,4 +1,4 @@
-import { SAMPLE_LEDGER_CONFIG } from '@/features/mocks';
+import { blocks, SAMPLE_LEDGER_CONFIG } from '@/testing/ledgerFixture';
 
 import {
   acceptedInputs,
@@ -41,8 +41,11 @@ describe('formatValue', () => {
 
 describe('describeConfig', () => {
   it('블록 순서와 한국어 라벨·주요 값을 카드로 만든다', () => {
-    const view = describeConfig(SAMPLE_LEDGER_CONFIG);
-    expect(view.triggers).toEqual(['직접 입력할 때 (결제 문자, 카드 명세서, 영수증 사진)']);
+    const view = describeConfig(SAMPLE_LEDGER_CONFIG, blocks);
+    expect(view.triggers).toEqual([
+      '직접 입력할 때 (결제 문자, 카드 명세서, 영수증 사진)',
+      '거래가 바뀔 때',
+    ]);
     expect(view.steps.map((s) => s.label)).toEqual([
       '결제 문자 읽기',
       '카드 명세서 읽기',
@@ -61,7 +64,7 @@ describe('describeConfig', () => {
   });
 
   it('모르는 블록은 이름을 그대로 쓴다', () => {
-    const view = describeConfig({ name: 'x', steps: [{ block: 'mystery', config: { a: 1 } }] });
+    const view = describeConfig({ name: 'x', steps: [{ block: 'mystery', config: { a: 1 } }] }, []);
     expect(view.steps[0]?.label).toBe('mystery');
     expect(view.steps[0]?.fields[0]).toMatchObject({ label: 'a', value: '1' });
   });

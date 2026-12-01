@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import models  # noqa: F401
 from app.db import Base, get_db
-from app.engine import triggers
+from app.engine import runner, triggers
 from app.engine.block import SEOUL
 from app.main import create_app
 
@@ -41,6 +41,7 @@ def scheduler(
     session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler(timezone=SEOUL)
+    monkeypatch.setattr(runner, "SessionLocal", session_factory)
     monkeypatch.setattr(triggers, "SessionLocal", session_factory)
     monkeypatch.setattr(triggers, "scheduler", scheduler)
     return scheduler

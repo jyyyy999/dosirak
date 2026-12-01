@@ -32,9 +32,31 @@ def compute_dedup_hash(candidate: TransactionCandidate) -> str:
     결제수단은 넣지 않는다. 시각은 UTC 분 단위, 가맹점은 정규화한 값을 쓴다.
     같은 분에 같은 가맹점에서 같은 금액을 두 번 결제한 건은 중복으로 본다(MVP 한계).
     """
+    return _hash_at_precision(candidate, "minutes")
+
+
+def _hash_at_precision(candidate: TransactionCandidate, precision: str) -> str:
     minute = candidate.occurred_at.astimezone(UTC).replace(second=0, microsecond=0)
-    key = "|".join([minute.isoformat(), str(candidate.amount), normalize_text(candidate.merchant)])
+    key = "|".join(
+        [
+            minute.isoformat(timespec=precision),
+            str(candidate.amount),
+            normalize_text(candidate.merchant),
+        ]
+    )
     return hashlib.sha256(key.encode()).hexdigest()
+
+
+def candidate_hashes(candidate: TransactionCandidate) -> tuple[str, ...]:
+    """첫 값으로 저장한다. 예전 영수증은 같은 분을 초(:00)까지 적어 해시했다."""
+    current = compute_dedup_hash(candidate)
+    legacy = _hash_at_precision(candidate, "seconds")
+    if candidate.dedup_hash == legacy:
+        return legacy, current
+    if candidate.dedup_hash and candidate.dedup_hash != current:
+        # 확인 화면에서 일시·금액 등을 고쳤으면 원래 후보의 식별자를 유지한다.
+        return (candidate.dedup_hash,)
+    return current, legacy
 
 
 def missing_required(candidate: TransactionCandidate) -> str | None:

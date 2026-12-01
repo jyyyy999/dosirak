@@ -14,9 +14,9 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base, get_db
 from app.deps import hash_token
 from app.engine import runner, triggers
-from app.engine.api import app
 from app.engine.block import BLOCK_REGISTRY, SEOUL, Block, EmptyConfig, RunContext
 from app.llm import LLMUnavailable
+from app.main import app
 from app.models import Agent, AgentRun, AgentVersion, RunStatus, RunTrigger, User
 
 

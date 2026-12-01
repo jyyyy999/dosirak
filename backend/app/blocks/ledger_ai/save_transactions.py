@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.blocks.ledger_ai.common import coerce_candidates, compute_dedup_hash, missing_required
+from app.blocks.ledger_ai.common import candidate_hashes, coerce_candidates, missing_required
 from app.blocks.ledger_ai.service import existing_hashes, save_candidates
 from app.engine.block import Block, RunContext, register_block
 from app.schemas.data import DataKey, TransactionCandidate
@@ -72,17 +72,17 @@ class SaveTransactionsBlock(Block[SaveTransactionsConfig]):
         previous_pending = coerce_candidates(data.get(DataKey.PENDING))
         previous_saved: list[int] = list(data.get(DataKey.SAVED_TRANSACTION_IDS) or [])
 
-        hashed = [(c, c.dedup_hash or compute_dedup_hash(c)) for c in candidates]
-        stored = existing_hashes(ctx.db, ctx.user_id, (h for _, h in hashed))
-        seen = stored | {h for c in previous_pending if (h := c.dedup_hash)}
+        hashed = [(c, candidate_hashes(c)) for c in candidates]
+        stored = existing_hashes(ctx.db, ctx.user_id, (h for _, hashes in hashed for h in hashes))
+        seen = stored | {h for c in previous_pending for h in candidate_hashes(c)}
 
         to_save: list[TransactionCandidate] = []
         pending: list[TransactionCandidate] = []
-        for candidate, dedup in hashed:
-            if dedup in seen:
+        for candidate, hashes in hashed:
+            if not seen.isdisjoint(hashes):
                 continue
-            seen.add(dedup)
-            candidate = candidate.model_copy(update={"dedup_hash": dedup})
+            seen.update(hashes)
+            candidate = candidate.model_copy(update={"dedup_hash": hashes[0]})
             reason = _review_reason(candidate, config)
             if reason:
                 pending.append(candidate.model_copy(update={"pending_reason": reason}))
