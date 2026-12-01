@@ -497,6 +497,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Collections */
+        get: operations["list_collections_collections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{collection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Collection */
+        get: operations["get_collection_collections__collection_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{collection_id}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Records
+         * @description occurred_at 내림차순. from 이상, to 미만.
+         */
+        get: operations["list_records_collections__collection_id__records_get"];
+        put?: never;
+        /** Create Record */
+        post: operations["create_record_collections__collection_id__records_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{collection_id}/records/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Record */
+        get: operations["get_record_collections__collection_id__records__record_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Record */
+        delete: operations["delete_record_collections__collection_id__records__record_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Record */
+        patch: operations["update_record_collections__collection_id__records__record_id__patch"];
+        trace?: never;
+    };
+    "/collections/{collection_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Summary
+         * @description display.summaries를 기준 날짜가 속한 기간(Asia/Seoul)으로 집계한다.
+         */
+        get: operations["get_summary_collections__collection_id__summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -514,6 +608,11 @@ export interface components {
             steps?: components["schemas"]["StepSpec"][];
             /** Outputs */
             outputs?: components["schemas"]["OutputSpec"][];
+            /**
+             * Collections
+             * @description 기록 저장소 정의(app.records.spec). 에이전트를 만들거나 버전을 확정·롤백하면 Collection 행으로 동기화된다. 없으면 빈 목록
+             */
+            collections?: components["schemas"]["CollectionSpec"][];
         };
         /**
          * AgentCreate
@@ -673,6 +772,155 @@ export interface components {
             amount: number;
             /** Count */
             count: number;
+        };
+        /** CollectionDisplay */
+        CollectionDisplay: {
+            /**
+             * Primary Field
+             * @description 목록에서 제목처럼 보일 필드 key
+             */
+            primary_field?: string | null;
+            /** Summaries */
+            summaries?: components["schemas"]["CollectionSummary"][];
+        };
+        /**
+         * CollectionField
+         * @description 기록 필드 하나.
+         */
+        CollectionField: {
+            /**
+             * Key
+             * @description 필드 키(snake_case). 한 번 정하면 바꾸지 않는다
+             */
+            key: string;
+            /**
+             * Label
+             * @description 화면에 보일 한국어 이름
+             */
+            label: string;
+            /**
+             * Type
+             * @description 값 타입
+             * @enum {string}
+             */
+            type: "text" | "number" | "integer" | "bool" | "date" | "datetime" | "select" | "tags" | "duration_min";
+            /**
+             * Unit
+             * @description 단위. 예: kg, 원, 회. 금액(원)은 integer만
+             */
+            unit?: string | null;
+            /**
+             * Options
+             * @description 선택지. select는 필수, tags는 선택(null이면 자유 태그), 다른 타입은 null
+             */
+            options?: string[] | null;
+            /**
+             * Required
+             * @description 기록마다 꼭 있어야 하는지
+             * @default false
+             */
+            required: boolean;
+            /**
+             * Hidden
+             * @description 숨김. 화면·새 입력에서 빠지지만 기존 데이터는 유지
+             * @default false
+             */
+            hidden: boolean;
+        };
+        /** CollectionOut */
+        CollectionOut: {
+            /** Id */
+            id: number;
+            /**
+             * Agent Id
+             * @description 에이전트를 지우면 null(기록은 남는다)
+             */
+            agent_id: number | null;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** @description 저장된 스키마. 설정에서 뺀 필드도 hidden=true로 남아 있다 */
+            spec: components["schemas"]["CollectionSpec"];
+            /**
+             * Archived
+             * @description 설정에서 컬렉션이 빠짐. 읽기·삭제만 된다
+             */
+            archived: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * CollectionSpec
+         * @description 기록 모음 하나(예: 운동 기록). 에이전트 안에서 key가 유일하다.
+         */
+        CollectionSpec: {
+            /**
+             * Key
+             * @description 컬렉션 키(snake_case). 한 번 정하면 바꾸지 않는다
+             */
+            key: string;
+            /**
+             * Name
+             * @description 화면에 보일 이름
+             */
+            name: string;
+            /** Fields */
+            fields: components["schemas"]["CollectionField"][];
+            display?: components["schemas"]["CollectionDisplay"];
+        };
+        /**
+         * CollectionSummary
+         * @description 화면에 보일 집계 하나. 기간 경계는 Asia/Seoul(주는 월요일 시작).
+         */
+        CollectionSummary: {
+            /**
+             * Field
+             * @description 집계할 필드 key. count는 null이면 기록 수를 센다
+             */
+            field?: string | null;
+            /**
+             * Agg
+             * @description sum·avg·max·min은 숫자형 필드만, count는 아무 필드나
+             * @enum {string}
+             */
+            agg: "sum" | "avg" | "count" | "max" | "min";
+            /**
+             * Period
+             * @description day=오늘, week=이번 주, month=이번 달
+             * @enum {string}
+             */
+            period: "day" | "week" | "month";
+            /**
+             * Label
+             * @description 화면에 보일 이름
+             */
+            label: string;
+        };
+        /** CollectionSummaryOut */
+        CollectionSummaryOut: {
+            /** Collection Id */
+            collection_id: number;
+            /**
+             * Date
+             * @description 기준 날짜(Asia/Seoul, YYYY-MM-DD)
+             */
+            date: string;
+            /**
+             * Period
+             * @description 요청한 기간 필터. null이면 전체 요약
+             */
+            period: ("day" | "week" | "month") | null;
+            /** Items */
+            items: components["schemas"]["SummaryItemOut"][];
         };
         /** CourseCreate */
         CourseCreate: {
@@ -857,7 +1105,7 @@ export interface components {
              * Accepts
              * @description 받는 입력 종류. 앱이 입력 화면을 고를 때 쓴다.
              */
-            accepts?: ("sms_text" | "statement_file" | "receipt_image")[];
+            accepts?: ("sms_text" | "statement_file" | "receipt_image" | "text")[];
         };
         /** MerchantAmount */
         MerchantAmount: {
@@ -972,6 +1220,79 @@ export interface components {
             expo_push_token: string;
         };
         /**
+         * RecordCreate
+         * @description 직접 입력(source=manual). data는 컬렉션 스키마로 검증·정규화된다.
+         */
+        RecordCreate: {
+            /**
+             * Occurred At
+             * @description 없으면 지금
+             */
+            occurred_at?: string | null;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        /** RecordOut */
+        RecordOut: {
+            /** Id */
+            id: number;
+            /** Collection Id */
+            collection_id: number;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            source: components["schemas"]["RecordSource"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** RecordPage */
+        RecordPage: {
+            /** Items */
+            items: components["schemas"]["RecordOut"][];
+            /**
+             * Total
+             * @description 필터에 맞는 전체 기록 수
+             */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /**
+         * RecordSource
+         * @enum {string}
+         */
+        RecordSource: "manual" | "agent" | "import";
+        /**
+         * RecordUpdate
+         * @description 부분 수정. data에 준 키만 바꾸고, 값이 null인 키는 지운다(필수 필드는 못 지움).
+         */
+        RecordUpdate: {
+            /** Occurred At */
+            occurred_at?: string | null;
+            /** Data */
+            data?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
          * RollbackRequest
          * @description 대상 버전의 설정을 복사한 새 버전을 만든다(이력은 지우지 않는다).
          */
@@ -1073,6 +1394,47 @@ export interface components {
             config?: {
                 [key: string]: unknown;
             };
+        };
+        /** SummaryItemOut */
+        SummaryItemOut: {
+            /** Label */
+            label: string;
+            /** Field */
+            field: string | null;
+            /**
+             * Agg
+             * @enum {string}
+             */
+            agg: "sum" | "avg" | "count" | "max" | "min";
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "day" | "week" | "month";
+            /**
+             * Start
+             * Format: date-time
+             * @description 기간 시작(포함). Asia/Seoul 0시를 UTC로
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             * @description 기간 끝(미포함)
+             */
+            end: string;
+            /**
+             * Value
+             * @description 값이 없으면 sum·count는 0, 나머지는 null
+             */
+            value: number | null;
+            /**
+             * Count
+             * @description 집계에 들어간 값의 수
+             */
+            count: number;
+            /** Unit */
+            unit: string | null;
         };
         /** TemplateOut */
         TemplateOut: {
@@ -2582,6 +2944,357 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    list_collections_collections_get: {
+        parameters: {
+            query?: {
+                agent_id?: number | null;
+                include_archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_collection_collections__collection_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionOut"];
+                };
+            };
+            /** @description 컬렉션·기록이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 보관된 컬렉션에는 쓸 수 없음 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 기록 검증 실패. detail.errors = {필드 key: 사유} */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_records_collections__collection_id__records_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                collection_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordPage"];
+                };
+            };
+            /** @description 컬렉션·기록이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 보관된 컬렉션에는 쓸 수 없음 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 기록 검증 실패. detail.errors = {필드 key: 사유} */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_record_collections__collection_id__records_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordOut"];
+                };
+            };
+            /** @description 컬렉션·기록이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 보관된 컬렉션에는 쓸 수 없음 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 기록 검증 실패. detail.errors = {필드 key: 사유} */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_record_collections__collection_id__records__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: number;
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordOut"];
+                };
+            };
+            /** @description 컬렉션·기록이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 보관된 컬렉션에는 쓸 수 없음 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 기록 검증 실패. detail.errors = {필드 key: 사유} */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_record_collections__collection_id__records__record_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: number;
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 컬렉션·기록이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 보관된 컬렉션에는 쓸 수 없음 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 기록 검증 실패. detail.errors = {필드 key: 사유} */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_record_collections__collection_id__records__record_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: number;
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordOut"];
+                };
+            };
+            /** @description 컬렉션·기록이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 보관된 컬렉션에는 쓸 수 없음 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 기록 검증 실패. detail.errors = {필드 key: 사유} */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_summary_collections__collection_id__summary_get: {
+        parameters: {
+            query?: {
+                period?: ("day" | "week" | "month") | null;
+                /** @description 기준 날짜(Asia/Seoul). 없으면 오늘 */
+                date?: string | null;
+            };
+            header?: never;
+            path: {
+                collection_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionSummaryOut"];
+                };
+            };
+            /** @description 컬렉션·기록이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 보관된 컬렉션에는 쓸 수 없음 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 기록 검증 실패. detail.errors = {필드 key: 사유} */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
