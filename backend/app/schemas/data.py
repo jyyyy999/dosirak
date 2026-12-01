@@ -105,6 +105,25 @@ class PushItem(BaseModel):
     deeplink: str | None = None  # 예: "dosirak://ledger/report/weekly"
 
 
+class NotificationActionRecord(BaseModel):
+    """알림 버튼을 누르면 저장할 기록. collection은 계획의 에이전트가 가진 컬렉션 key."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    collection: str = Field(min_length=1, max_length=50)
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class NotificationAction(BaseModel):
+    """알림에 붙는 버튼 한 개. record가 없으면 누르기만 하는 버튼(알림 닫기)이다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,29}$", description="계획 안에서 고유한 버튼 id")
+    label: str = Field(min_length=1, max_length=20, description="버튼에 보이는 한국어 문구")
+    record: NotificationActionRecord | None = None
+
+
 class NotificationPlanItem(BaseModel):
     """폰 로컬 알림 계획 한 건. NotificationPlan 테이블 행과 1:1."""
 
@@ -114,3 +133,6 @@ class NotificationPlanItem(BaseModel):
     body: str = ""
     deeplink: str | None = None
     kind: NotificationKind
+    # kind=reminder 계획에만 채운다. schedule_plan 계획은 둘 다 None.
+    agent_id: int | None = None
+    actions: list[NotificationAction] | None = None

@@ -6,14 +6,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import AwareDatetime
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 
 from app.db import utcnow
 from app.deps import CurrentUser, DbSession
 from app.engine import triggers
 from app.engine.block import DataEntity
-from app.models import Assignment, Course, NotificationKind, NotificationPlan
-from app.schemas.data import NotificationPlanItem
+from app.models import Agent, Assignment, Course, NotificationKind, NotificationPlan
+from app.schemas.data import NotificationAction, NotificationPlanItem
 from app.schemas.schedule import (
     AssignmentCreate,
     AssignmentOut,
@@ -200,7 +200,10 @@ def get_notification_plan(
     from_: Annotated[AwareDatetime | None, Query(alias="from")] = None,
     to: Annotated[AwareDatetime | None, Query()] = None,
 ) -> NotificationPlanOut:
-    """fire_at이 [from, to) 안인 알림 계획. 기본은 지금부터 7일."""
+    """fire_at이 [from, to) 안인 알림 계획. 기본은 지금부터 7일.
+
+    에이전트의 반복 알림(agent_id가 있는 계획)은 켜져 있는 에이전트 것만 돌려준다.
+    """
     now = utcnow()
     start = from_ or now
     end = to or start + timedelta(days=DEFAULT_PLAN_DAYS)
@@ -212,6 +215,12 @@ def get_notification_plan(
             NotificationPlan.user_id == user.id,
             NotificationPlan.fire_at >= start,
             NotificationPlan.fire_at < end,
+            or_(
+                NotificationPlan.agent_id.is_(None),
+                NotificationPlan.agent_id.in_(
+                    select(Agent.id).where(Agent.user_id == user.id, Agent.enabled.is_(True))
+                ),
+            ),
         )
         .order_by(NotificationPlan.fire_at, NotificationPlan.id)
     )
@@ -225,6 +234,10 @@ def get_notification_plan(
                 body=row.body,
                 deeplink=row.deeplink,
                 kind=NotificationKind(row.kind),
+                agent_id=row.agent_id,
+                actions=[NotificationAction.model_validate(a) for a in row.actions]
+                if row.actions
+                else None,
             )
             for row in rows
         ],

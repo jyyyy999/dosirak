@@ -14,6 +14,7 @@ from app.routers import (
     auth,
     blocks,
     collections,
+    notification_actions,
     reports,
     schedule,
     templates,
@@ -46,6 +47,7 @@ def create_app() -> FastAPI:
     app.include_router(schedule.courses_router)
     app.include_router(schedule.assignments_router)
     app.include_router(schedule.notifications_router)
+    app.include_router(notification_actions.router)
     app.include_router(reports.router)
     app.include_router(usage.router)
     app.include_router(collections.router)
