@@ -18,6 +18,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     ForeignKey,
+    Index,
     Integer,
     String,
     Table,
@@ -35,6 +36,12 @@ class TransactionSource(StrEnum):
     CSV = "csv"
     RECEIPT = "receipt"
     MANUAL = "manual"
+
+
+class RecordSource(StrEnum):
+    MANUAL = "manual"  # 앱에서 직접 입력(API)
+    AGENT = "agent"  # 블록이 ctx.add_records로 저장
+    IMPORT = "import"  # 파일 가져오기
 
 
 class RunTrigger(StrEnum):
@@ -227,3 +234,45 @@ class NotificationPlan(Base):
     deeplink: Mapped[str | None] = mapped_column(String(300), default=None)
     kind: Mapped[str] = mapped_column(String(20))  # NotificationKind
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class Collection(Base):
+    """범용 기록 모음. AgentConfig.collections가 에이전트 생성·버전 확정·롤백 때 여기로 동기화된다.
+
+    schema_json은 CollectionSpec(app.records.spec) dump다. 설정에서 빠진 필드도 hidden=True로
+    남겨 기존 기록을 해석할 수 있게 한다. 설정에서 컬렉션이 빠지면 archived=True(기록은 유지).
+    에이전트를 지워도 기록은 남는다(agent_id만 NULL).
+    """
+
+    __tablename__ = "collections"
+    __table_args__ = (UniqueConstraint("agent_id", "key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="SET NULL"), index=True, default=None
+    )
+    key: Mapped[str] = mapped_column(String(50))
+    name: Mapped[str] = mapped_column(String(100))
+    schema_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
+
+
+class Record(Base):
+    """컬렉션의 기록 한 건. data_json은 validate_record로 정규화된 필드 값이다."""
+
+    __tablename__ = "records"
+    __table_args__ = (
+        Index("ix_records_collection_id_occurred_at", "collection_id", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    collection_id: Mapped[int] = mapped_column(ForeignKey("collections.id", ondelete="CASCADE"))
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    data_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    source: Mapped[str] = mapped_column(String(20))  # RecordSource
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)

@@ -13,7 +13,7 @@
   `model_dump(mode="json")`으로 직렬화한다.
 """
 
-from typing import Annotated, Final, Literal, TypedDict
+from typing import Annotated, Any, Final, Literal, TypedDict
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
@@ -36,12 +36,17 @@ class DataKey:
     PENDING: Final = "pending"  # list[TransactionCandidate]: 사용자 확인이 필요한 후보
     SAVED_TRANSACTION_IDS: Final = "saved_transaction_ids"  # list[int]: 이번 실행에서 저장된 id
     REPORT: Final = "report"  # dict: 리포트 블록의 구조화된 결과
+    # 범용 기록(G0 계약, 블록 구현은 G1·G2)
+    TEXT: Final = "text"  # str: 사용자가 입력한 자유 텍스트(manual_input)
+    RECORDS: Final = "records"  # list[RecordCandidate]: 저장 전 기록 후보
+    SAVED_RECORD_IDS: Final = "saved_record_ids"  # list[int]: 이번 실행에서 저장된 기록 id
+    SUMMARY: Final = "summary"  # str: 요약 블록이 만든 사람이 읽는 요약문
     # 출력
     PUSH: Final = "push"  # list[PushItem]: 서버가 보낼 푸시
     NOTIFICATIONS: Final = "notifications"  # list[NotificationPlanItem]: 폰 로컬 알림 계획
 
 
-ManualInputKind = Literal["sms_text", "statement_file", "receipt_image"]
+ManualInputKind = Literal["sms_text", "statement_file", "receipt_image", "text"]
 
 
 class ParseFailure(TypedDict):
@@ -74,6 +79,21 @@ class TransactionCandidate(BaseModel):
     # 추출 신뢰도 0~1(금액 아님). LLM 추출·분류 결과에만 채운다.
     confidence: float | None = Field(default=None, ge=0, le=1)
     # pending으로 보낸 이유(사용자에게 보이는 한국어). 예: "금액을 확실히 읽지 못했어요"
+    pending_reason: str | None = None
+
+
+class RecordCandidate(BaseModel):
+    """추출 블록(llm_extract 등)이 만든 기록 후보. 저장 전 상태라 id가 없다.
+
+    data는 컬렉션 스키마로 아직 검증되지 않은 값이다. save_records(ctx.add_records)가 검증한다.
+    """
+
+    collection: str = Field(description="대상 컬렉션 key")
+    occurred_at: AwareDatetime | None = None  # 없으면 실행 시각(ctx.now)
+    data: dict[str, Any] = Field(default_factory=dict)
+    # 추출 신뢰도 0~1. LLM 추출 결과에만 채운다.
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    # 확인이 필요한 이유(사용자에게 보이는 한국어)
     pending_reason: str | None = None
 
 

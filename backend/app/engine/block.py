@@ -10,10 +10,11 @@
 
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Mapping
+from collections.abc import Awaitable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import (
+    TYPE_CHECKING,
     Annotated,
     Any,
     ClassVar,
@@ -30,7 +31,16 @@ from sqlalchemy.orm import Session
 
 from app import llm
 from app.llm import LLMMessage, ModelTier
+from app.records.spec import (
+    CollectionSpec,
+    check_collection_transition,
+    check_unique_collection_keys,
+)
 from app.schemas.data import ManualInputKind
+
+if TYPE_CHECKING:
+    from app.records.service import CollectionView, RecordDraft
+    from app.schemas.collections import RecordOut
 
 SEOUL = ZoneInfo("Asia/Seoul")
 
@@ -112,6 +122,69 @@ class RunContext:
             self, block, messages, model_tier, response_schema
         )
         return result
+
+    # --- 기록 저장소(app.records). 블록이 컬렉션을 읽고 쓰는 공식 통로 ----------------------
+    # 모두 user_id와 이 에이전트(agent_id)의 컬렉션으로 범위가 정해진다. commit은 엔진이 한다.
+
+    def get_collection(self, key: str) -> "CollectionView | None":
+        """이 에이전트의 보관되지 않은 컬렉션(저장된 스키마 포함). 없으면 None."""
+        from app.records import service
+
+        return service.get_collection_view(
+            self.db, user_id=self.user_id, agent_id=self.agent_id, key=key
+        )
+
+    def add_records(
+        self, key: str, items: "Sequence[RecordDraft]", *, source: str = "agent"
+    ) -> list[int]:
+        """기록을 검증해 저장(flush)하고 새 id 목록을 돌려준다.
+
+        items: 필드 값 dict(occurred_at = ctx.now) 또는 RecordCandidate(occurred_at 지정 가능).
+        하나라도 검증에 실패하면 아무것도 저장하지 않고 RecordValidationError를 올린다
+        (오류 키는 "0.weight" 같은 '순번.필드'). 미리 거르려면 validate_record를 쓴다.
+
+        Raises:
+            CollectionNotFound: 이 에이전트에 해당 key의 활성 컬렉션이 없음.
+            RecordValidationError: 검증 실패.
+        """
+        from app.records import service
+
+        return service.add_records(
+            self.db,
+            user_id=self.user_id,
+            agent_id=self.agent_id,
+            key=key,
+            items=items,
+            source=source,
+            now=self.now,
+        )
+
+    def query_records(
+        self,
+        key: str,
+        *,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        limit: int = 100,
+        newest_first: bool = True,
+    ) -> "list[RecordOut]":
+        """기록 조회. occurred_at이 start 이상 end 미만. 기본은 최신순 100건.
+
+        Raises:
+            CollectionNotFound: 이 에이전트에 해당 key의 컬렉션이 없음(보관된 것은 읽을 수 있다).
+        """
+        from app.records import service
+
+        return service.query_records(
+            self.db,
+            user_id=self.user_id,
+            agent_id=self.agent_id,
+            key=key,
+            start=start,
+            end=end,
+            limit=limit,
+            newest_first=newest_first,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -299,6 +372,12 @@ class OutputSpec(StepSpec):
     trigger: ScheduleTrigger | None = None
 
 
+COLLECTIONS_DESCRIPTION = (
+    "기록 저장소 정의(app.records.spec). 에이전트를 만들거나 버전을 확정·롤백하면 "
+    "Collection 행으로 동기화된다. 없으면 빈 목록"
+)
+
+
 class AgentConfig(_StrictModel):
     """에이전트 설정. AgentVersion.config_json에 model_dump(mode="json")으로 저장된다."""
 
@@ -306,6 +385,15 @@ class AgentConfig(_StrictModel):
     triggers: list[Trigger] = Field(default_factory=list)
     steps: list[StepSpec] = Field(default_factory=list)
     outputs: list[OutputSpec] = Field(default_factory=list)
+    collections: list[CollectionSpec] = Field(
+        default_factory=list, max_length=20, description=COLLECTIONS_DESCRIPTION
+    )
+
+    @field_validator("collections")
+    @classmethod
+    def _unique_collections(cls, value: list[CollectionSpec]) -> list[CollectionSpec]:
+        check_unique_collection_keys(value)
+        return value
 
 
 class AgentConfigError(ValueError):
@@ -317,7 +405,10 @@ class AgentConfigError(ValueError):
 
 
 def validate_agent_config(
-    raw: Mapping[str, Any] | AgentConfig, *, require_registered: bool = True
+    raw: Mapping[str, Any] | AgentConfig,
+    *,
+    require_registered: bool = True,
+    previous_collections: Iterable[CollectionSpec | Mapping[str, Any]] | None = None,
 ) -> AgentConfig:
     """AgentConfig를 검증한다.
 
@@ -326,6 +417,9 @@ def validate_agent_config(
         require_registered: True(기본)면 모든 블록이 BLOCK_REGISTRY에 있어야 하고,
             각 config를 블록의 config_schema로 검증한다. 저장·실행 전에는 항상 True.
             False면 구조만 검증한다(블록이 아직 구현되지 않은 템플릿 테스트용).
+        previous_collections: 주면 기존 컬렉션 스키마(숨긴 필드 포함) 대비 타입 변경을 검사한다.
+            기존 기록과 호환되지 않는 변경(text→number 등)은 한국어 이유와 함께 거부한다.
+            편집기는 확정·롤백 전에 DB에 저장된 스키마를 넘긴다.
 
     Raises:
         AgentConfigError: 검증 실패.
@@ -334,6 +428,11 @@ def validate_agent_config(
         config = raw if isinstance(raw, AgentConfig) else AgentConfig.model_validate(dict(raw))
     except ValueError as exc:
         raise AgentConfigError([str(exc)]) from exc
+
+    if previous_collections is not None:
+        transition_errors = check_collection_transition(previous_collections, config.collections)
+        if transition_errors:
+            raise AgentConfigError(transition_errors)
 
     if not require_registered:
         return config
@@ -398,6 +497,10 @@ def build_agent_config_json_schema(
         outputs=(
             list[Annotated[output_union, Field(discriminator="block")]],
             Field(default_factory=list),
+        ),
+        collections=(
+            list[CollectionSpec],
+            Field(default_factory=list, max_length=20, description=COLLECTIONS_DESCRIPTION),
         ),
     )
     schema: dict[str, Any] = TypeAdapter(full_model).json_schema()
