@@ -13,7 +13,7 @@ from app.engine.block import (
     validate_agent_config,
 )
 from app.records.spec import CollectionSpec, check_collection_transition, type_change_allowed
-from app.templates import list_template_keys, load_template
+from app.templates import load_template
 from tests.records.helpers import WORKOUT_COLLECTION, workout_config
 
 
@@ -32,7 +32,11 @@ def _with_field(field: dict[str, Any]) -> dict[str, Any]:
 # --- 기존 템플릿 호환 ---------------------------------------------------------
 
 
-@pytest.mark.parametrize("key", list_template_keys())
+# 컬렉션 도입(G0) 전에 있던 템플릿. 이후 추가된 템플릿(workout 등)은 컬렉션을 가진다.
+LEGACY_TEMPLATE_KEYS = ["class_alarm", "ledger"]
+
+
+@pytest.mark.parametrize("key", LEGACY_TEMPLATE_KEYS)
 def test_existing_templates_get_empty_collections(key: str) -> None:
     raw = load_template(key)
     assert "collections" not in raw

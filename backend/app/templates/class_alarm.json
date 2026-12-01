@@ -1,4 +1,9 @@
 {
+  "meta": {
+    "description": "수업 시작 전, 과제 마감 전에 알려줘요",
+    "icon": "calendar-clock",
+    "category": "study"
+  },
   "name": "수업 알림",
   "triggers": [
     { "type": "data_changed", "entity": "courses" },

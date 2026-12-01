@@ -1,0 +1,48 @@
+{
+  "meta": {
+    "description": "'벤치 80 5x5, 스쿼트 100 3x5'처럼 한 줄로 쓰면 종목별로 기록해요",
+    "icon": "dumbbell",
+    "category": "health"
+  },
+  "name": "운동 기록",
+  "triggers": [{ "type": "manual_input", "accepts": ["text"] }],
+  "steps": [
+    { "block": "text_input", "config": {} },
+    {
+      "block": "llm_extract",
+      "config": {
+        "collection": "workout",
+        "instructions": "한 문장에 여러 종목이 있으면 종목마다 한 건으로 나눕니다. '벤치 80 5x5'는 종목 벤치프레스, 무게 80kg, 5세트, 세트당 5회입니다. 무게가 없는 맨몸 운동은 무게 0으로 둡니다. 날짜 필드(date)는 date_expression과 같은 날짜·시각(+09:00)으로 채웁니다."
+      }
+    },
+    { "block": "save_records", "config": { "min_confidence": 0.7, "confirm_before_save": true } }
+  ],
+  "outputs": [
+    {
+      "block": "digest_report",
+      "config": { "collection": "workout", "period": "week", "title": "이번 주 운동 요약" },
+      "trigger": { "type": "schedule", "cron": "0 21 * * sun", "timezone": "Asia/Seoul" }
+    }
+  ],
+  "collections": [
+    {
+      "key": "workout",
+      "name": "운동 기록",
+      "fields": [
+        { "key": "date", "label": "날짜", "type": "datetime" },
+        { "key": "exercise", "label": "종목", "type": "text", "required": true },
+        { "key": "weight", "label": "무게", "type": "number", "unit": "kg", "required": true },
+        { "key": "sets", "label": "세트", "type": "integer", "unit": "세트", "required": true },
+        { "key": "reps", "label": "횟수", "type": "integer", "unit": "회", "required": true },
+        { "key": "memo", "label": "메모", "type": "text" }
+      ],
+      "display": {
+        "primary_field": "exercise",
+        "summaries": [
+          { "field": "sets", "agg": "sum", "period": "week", "label": "이번 주 총 세트" },
+          { "field": null, "agg": "count", "period": "week", "label": "이번 주 운동 기록" }
+        ]
+      }
+    }
+  ]
+}

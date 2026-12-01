@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "description": "과제 공지를 붙여 넣으면 과목·과제명·마감일시를 찾아 과제로 등록해요",
+    "icon": "clipboard-list",
+    "category": "study"
+  },
+  "name": "과제 공지 정리",
+  "triggers": [{ "type": "manual_input", "accepts": ["text"] }],
+  "steps": [
+    { "block": "text_input", "config": { "max_chars": 4000 } },
+    {
+      "block": "llm_extract",
+      "config": {
+        "collection": "assignment_notice",
+        "instructions": "공지 한 건에 과제가 여러 개면 과제마다 한 건으로 나눕니다. 과목(course)은 공지에 적힌 과목명 그대로, 과제명(title)은 짧게, 마감일시(due_at)는 +09:00 시간대의 ISO 8601로 적습니다. '자정'은 다음 날 00:00, 시각이 없으면 23:59로 둡니다. 마감이 불분명하면 항목을 만들지 않습니다."
+      }
+    },
+    {
+      "block": "save_assignments",
+      "config": {
+        "collection": "assignment_notice",
+        "min_confidence": 0.7,
+        "confirm_before_save": true
+      }
+    }
+  ],
+  "outputs": [],
+  "collections": [
+    {
+      "key": "assignment_notice",
+      "name": "과제 공지",
+      "fields": [
+        { "key": "course", "label": "과목", "type": "text" },
+        { "key": "title", "label": "과제명", "type": "text", "required": true },
+        { "key": "due_at", "label": "마감일시", "type": "datetime", "required": true }
+      ],
+      "display": { "primary_field": "title", "summaries": [] }
+    }
+  ]
+}
