@@ -1,3 +1,4 @@
+import { blocks } from '@/testing/ledgerFixture';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import HomeScreen from '@/../app/(tabs)/index';
@@ -119,6 +120,7 @@ describe('시간표', () => {
 describe('설정', () => {
   it('이번 달 LLM 비용을 블록별로, 알림 권한 상태를 보여준다', async () => {
     mockApi({
+      'GET /blocks': blocks,
       'GET /usage/summary': {
         month: '2026-11',
         total_cost_krw: 1234,

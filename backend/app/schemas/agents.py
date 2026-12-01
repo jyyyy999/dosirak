@@ -1,11 +1,12 @@
 """에이전트 CRUD·실행·편집·버전 API 스키마."""
 
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from app.engine.block import AgentConfig
 from app.models import RunStatus, RunTrigger
+from app.schemas.data import NotificationPlanItem, ParseFailure, TransactionCandidate
 
 
 class _ORM(BaseModel):
@@ -40,6 +41,8 @@ class AgentCreate(BaseModel):
 class AgentUpdate(BaseModel):
     """이름·활성화만 바꾼다. 설정(config) 변경은 반드시 edit/propose → edit/confirm으로 한다."""
 
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = Field(default=None, min_length=1, max_length=100)
     enabled: bool | None = None
 
@@ -73,6 +76,15 @@ class RunRequest(BaseModel):
 UploadKind = Literal["statement_file", "receipt_image"]
 
 
+class RunOutputSummary(TypedDict, total=False):
+    saved_transaction_ids: list[int]
+    pending: list[TransactionCandidate]
+    parse_failures: list[ParseFailure]
+    report: dict[str, Any]
+    notifications: list[NotificationPlanItem]
+    push: dict[str, int]
+
+
 class RunOut(_ORM):
     id: int
     agent_id: int
@@ -80,7 +92,7 @@ class RunOut(_ORM):
     trigger: RunTrigger
     status: RunStatus
     input_summary: str
-    output_summary: dict[str, Any] | None
+    output_summary: RunOutputSummary | None
     error: str | None
     started_at: AwareDatetime
     finished_at: AwareDatetime | None

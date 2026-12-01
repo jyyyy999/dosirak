@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -120,6 +121,16 @@ def _commit_version(db: Session) -> None:
         raise EditorError(409, "다른 변경이 먼저 저장되었습니다. 다시 시도해 주세요.") from None
 
 
+def _validate_new_config(raw: Mapping[str, Any]) -> AgentConfig:
+    config = validate_agent_config(raw)
+    for spec in [*config.steps, *config.outputs]:
+        try:
+            BLOCK_REGISTRY[spec.block].config_schema.model_validate(spec.config, strict=True)
+        except ValidationError as exc:
+            raise AgentConfigError([f"{spec.block}: {exc}"]) from exc
+    return config
+
+
 def _config_error(message: str, exc: AgentConfigError) -> EditorError:
     return EditorError(422, {"message": message, "errors": exc.errors})
 
@@ -144,7 +155,7 @@ async def create_agent(db: Session, *, user_id: int, body: AgentCreate) -> Agent
     if body.name:
         raw["name"] = body.name
     try:
-        config = validate_agent_config(raw)
+        config = _validate_new_config(raw)
     except AgentConfigError as exc:
         raise _config_error("설정 검증에 실패했습니다.", exc) from None
 
@@ -199,7 +210,7 @@ def validate_edit(
     """패치 결과를 strict 검증한다. 편집기 블록 목록에 없는 블록을 새로 넣는 것도 막는다."""
     if not isinstance(new_raw, dict):
         raise AgentConfigError(["패치 결과가 JSON 객체가 아닙니다."])
-    config = validate_agent_config(new_raw)
+    config = _validate_new_config(new_raw)
     base_blocks = {
         str(spec.get("block"))
         for section in ("steps", "outputs")
@@ -323,7 +334,7 @@ async def confirm_edit(
             409, "수정안을 만든 뒤 설정이 바뀌었습니다. 현재 설정으로 다시 요청해 주세요."
         )
     try:
-        config = validate_agent_config(proposal.new_config)
+        config = _validate_new_config(proposal.new_config)
     except AgentConfigError as exc:
         store.discard(proposal.id)
         raise _config_error("수정안이 현재 블록 구성으로 검증되지 않습니다.", exc) from None

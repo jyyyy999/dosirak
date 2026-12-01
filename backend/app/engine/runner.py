@@ -9,6 +9,7 @@ from app.db import SessionLocal, utcnow
 from app.engine.block import RunContext, get_block, merge_step_output, validate_agent_config
 from app.engine.push import send_push
 from app.llm import LLMUnavailable
+from app.llm.usage import restore_usage_after_rollback
 from app.models import Agent, AgentRun, AgentVersion, RunStatus, RunTrigger, User
 from app.schemas.data import DataKey, PushItem
 
@@ -113,6 +114,7 @@ async def run_agent(
                     DataKey.SAVED_TRANSACTION_IDS,
                     DataKey.REPORT,
                     DataKey.PENDING,
+                    DataKey.PARSE_FAILURES,
                 )
                 if k in data
             }
@@ -120,6 +122,7 @@ async def run_agent(
         db.commit()
     except Exception as exc:
         db.rollback()
+        restore_usage_after_rollback(db)
         run.status = RunStatus.SKIPPED_LLM if isinstance(exc, LLMUnavailable) else RunStatus.FAILED
         run.error = f"{stage}: {str(exc) or type(exc).__name__}"
     else:

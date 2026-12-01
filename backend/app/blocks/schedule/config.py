@@ -7,6 +7,8 @@ MAX_REMIND_HOURS = 24 * 30
 
 
 class SchedulePlanConfig(BaseModel):
+    """수업·과제 알림 계획"""
+
     model_config = ConfigDict(extra="forbid")
 
     days_ahead: int = Field(

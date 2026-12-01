@@ -117,7 +117,11 @@ def get_transaction(transaction_id: int, user: CurrentUser, db: DbSession) -> Tr
 
 @router.patch("/{transaction_id}", response_model=TransactionOut)
 def update_transaction(
-    transaction_id: int, body: TransactionUpdate, user: CurrentUser, db: DbSession
+    transaction_id: int,
+    body: TransactionUpdate,
+    user: CurrentUser,
+    db: DbSession,
+    tasks: BackgroundTasks,
 ) -> TransactionOut:
     transaction = _owned_transaction(db, user.id, transaction_id)
     changes = body.model_dump(exclude_unset=True)
@@ -141,10 +145,15 @@ def update_transaction(
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(409, "거래 수정이 충돌했습니다. 다시 시도해 주세요.") from exc
+    if changes:
+        tasks.add_task(emit_data_changed, user.id, "transactions")
     return response
 
 
 @router.delete("/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_transaction(transaction_id: int, user: CurrentUser, db: DbSession) -> None:
+def delete_transaction(
+    transaction_id: int, user: CurrentUser, db: DbSession, tasks: BackgroundTasks
+) -> None:
     db.delete(_owned_transaction(db, user.id, transaction_id))
     db.commit()
+    tasks.add_task(emit_data_changed, user.id, "transactions")

@@ -33,6 +33,9 @@ export const keys = {
 
 export const currentMonth = (): string => seoulMonthKey(new Date());
 
+export const useBlocks = () =>
+  useQuery({ queryKey: ['blocks'], queryFn: api.listBlocks, staleTime: Infinity });
+
 export const useTemplates = () =>
   useQuery({ queryKey: keys.templates, queryFn: api.listTemplates });
 

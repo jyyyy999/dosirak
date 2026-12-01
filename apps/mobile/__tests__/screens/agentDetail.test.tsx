@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 
 import AgentDetailScreen from '@/../app/agents/[id]/index';
 import EditAgentScreen from '@/../app/agents/[id]/edit';
-import { SAMPLE_LEDGER_CONFIG } from '@/features/mocks';
+import { blocks, SAMPLE_LEDGER_CONFIG } from '@/testing/ledgerFixture';
 import { mockApi, renderScreen } from '@/testing/render';
 
 const mockBack = jest.fn();
@@ -50,6 +50,7 @@ describe('에이전트 상세', () => {
   it('설정을 사람이 읽는 카드로 보여준다', async () => {
     mockApi({
       'GET /agents/1': detail,
+      'GET /blocks': blocks,
       'GET /agents/1/runs': [],
       'GET /agents/1/versions': versions,
     });
@@ -63,6 +64,7 @@ describe('에이전트 상세', () => {
   it('버전 기록에서 이전 버전을 되돌린다', async () => {
     const { calls } = mockApi({
       'GET /agents/1': detail,
+      'GET /blocks': blocks,
       'GET /agents/1/runs': [],
       'GET /agents/1/versions': versions,
       'POST /agents/1/rollback': { ...versions[1], id: 12, version: 3 },

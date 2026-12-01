@@ -1,5 +1,5 @@
 /** 실행 이력(RunOut)을 한 줄 요약으로. */
-import type { RunOut, RunOutputSummary } from '@/features/types';
+import type { RunOut } from '@/features/types';
 
 export const RUN_STATUS_LABEL: Record<RunOut['status'], string> = {
   running: '실행 중',
@@ -34,7 +34,7 @@ export function summarizeRun(run: RunOut): string {
   if (run.status === 'running') {
     return '실행하고 있어요';
   }
-  const summary = (run.output_summary ?? {}) as RunOutputSummary;
+  const summary = run.output_summary ?? {};
   const parts: string[] = [];
   const saved = summary.saved_transaction_ids?.length ?? 0;
   const pending = summary.pending?.length ?? 0;

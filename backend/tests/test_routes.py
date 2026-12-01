@@ -1,4 +1,4 @@
-"""라우터 골격 계약: 인증 필요, 미구현 엔드포인트는 501, 템플릿 API 동작."""
+"""HTTP 라우트 인증·응답 계약."""
 
 from typing import Any
 
@@ -19,7 +19,9 @@ ASSIGNMENT = {"title": "과제 1", "due_at": "2026-12-03T23:59:00+09:00"}
 CANDIDATE = {**TX, "source": "sms"}
 
 # (method, path, json body)
-SKELETON_ROUTES: list[tuple[str, str, dict[str, Any] | None]] = [
+ROUTES: list[tuple[str, str, dict[str, Any] | None]] = [
+    ("GET", "/blocks", None),
+    ("POST", "/agents/1/run/upload", None),
     ("GET", "/agents", None),
     ("POST", "/agents", {"template_key": "ledger"}),
     ("GET", "/agents/1", None),
@@ -54,68 +56,11 @@ SKELETON_ROUTES: list[tuple[str, str, dict[str, Any] | None]] = [
 ]
 
 
-@pytest.mark.parametrize(("method", "path", "body"), SKELETON_ROUTES)
-def test_skeleton_routes_require_auth(
+@pytest.mark.parametrize(("method", "path", "body"), ROUTES)
+def test_routes_require_auth(
     client: TestClient, method: str, path: str, body: dict[str, Any] | None
 ) -> None:
     assert client.request(method, path, json=body).status_code == 401
-
-
-# 구현이 끝난 엔드포인트는 501 검사에서 뺀다(동작 테스트는 각 담당 테스트에 있다).
-IMPLEMENTED_ROUTES: set[tuple[str, str]] = {
-    # W2: tests/editor, tests/llm
-    ("POST", "/agents"),
-    ("POST", "/agents/1/edit/propose"),
-    ("POST", "/agents/1/edit/confirm"),
-    ("GET", "/agents/1/versions"),
-    ("POST", "/agents/1/rollback"),
-    ("GET", "/usage/summary"),
-    # W4: 거래 API 동작 테스트는 아래에 있다.
-    ("GET", "/transactions"),
-    ("POST", "/transactions"),
-    ("GET", "/transactions/1"),
-    ("PATCH", "/transactions/1"),
-    ("DELETE", "/transactions/1"),
-    ("POST", "/transactions/confirm"),
-    # W5: app/blocks/ledger_report/tests
-    ("GET", "/reports/weekly"),
-    ("GET", "/reports/monthly"),
-    # W6: tests/schedule
-    ("GET", "/courses"),
-    ("POST", "/courses"),
-    ("GET", "/courses/1"),
-    ("PATCH", "/courses/1"),
-    ("DELETE", "/courses/1"),
-    ("GET", "/assignments"),
-    ("POST", "/assignments"),
-    ("GET", "/assignments/1"),
-    ("PATCH", "/assignments/1"),
-    ("DELETE", "/assignments/1"),
-    ("GET", "/notifications/plan"),
-}
-UNIMPLEMENTED_ROUTES = [r for r in SKELETON_ROUTES if (r[0], r[1]) not in IMPLEMENTED_ROUTES]
-
-
-@pytest.mark.parametrize(("method", "path", "body"), UNIMPLEMENTED_ROUTES)
-def test_skeleton_routes_return_501(
-    client: TestClient,
-    auth_headers: dict[str, str],
-    method: str,
-    path: str,
-    body: dict[str, Any] | None,
-) -> None:
-    response = client.request(method, path, json=body, headers=auth_headers)
-    assert response.status_code == 501, response.text
-
-
-def test_run_upload_returns_501(client: TestClient, auth_headers: dict[str, str]) -> None:
-    response = client.post(
-        "/agents/1/run/upload",
-        data={"kind": "statement_file"},
-        files={"file": ("card.csv", b"date,amount\n", "text/csv")},
-        headers=auth_headers,
-    )
-    assert response.status_code == 501
 
 
 def test_request_schema_rejects_float_amount(
@@ -286,7 +231,7 @@ def test_health(client: TestClient) -> None:
 
 def test_openapi_has_all_contract_paths(client: TestClient) -> None:
     paths = set(client.get("/openapi.json").json()["paths"])
-    expected = {path.replace("/1", "/{x}") for _, path, _ in SKELETON_ROUTES}
+    expected = {path.replace("/1", "/{x}") for _, path, _ in ROUTES}
     normalized = {
         "/".join("{x}" if part.startswith("{") else part for part in p.split("/")) for p in paths
     }

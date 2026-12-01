@@ -13,7 +13,7 @@
   `model_dump(mode="json")`으로 직렬화한다.
 """
 
-from typing import Annotated, Final, Literal
+from typing import Annotated, Final, Literal, TypedDict
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
@@ -32,6 +32,7 @@ class DataKey:
     RECEIPT_IMAGE: Final = "receipt_image"  # InputFile: 영수증 사진
     # 가계부 파이프라인
     TRANSACTIONS: Final = "transactions"  # list[TransactionCandidate]: 저장 전 후보 목록
+    PARSE_FAILURES: Final = "parse_failures"
     PENDING: Final = "pending"  # list[TransactionCandidate]: 사용자 확인이 필요한 후보
     SAVED_TRANSACTION_IDS: Final = "saved_transaction_ids"  # list[int]: 이번 실행에서 저장된 id
     REPORT: Final = "report"  # dict: 리포트 블록의 구조화된 결과
@@ -41,6 +42,11 @@ class DataKey:
 
 
 ManualInputKind = Literal["sms_text", "statement_file", "receipt_image"]
+
+
+class ParseFailure(TypedDict):
+    message_index: int  # 첫 번째 문자는 1
+    reason: str
 
 
 class InputFile(BaseModel):

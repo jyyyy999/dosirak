@@ -58,11 +58,12 @@ async def _scheduled(agent_id: int, owner: int, version: int, output: int | None
 
 
 def _register(aid: int, owner: int, version: int, config: AgentConfig) -> None:
-    schedules = [
-        (f"trigger-{i}", trigger, None)
-        for i, trigger in enumerate(config.triggers)
-        if isinstance(trigger, ScheduleTrigger)
-    ]
+    schedules: list[tuple[str, ScheduleTrigger, int | None]] = []
+    crons: set[str] = set()
+    for index, trigger in enumerate(config.triggers):
+        if isinstance(trigger, ScheduleTrigger) and trigger.cron not in crons:
+            schedules.append((f"trigger-{index}", trigger, None))
+            crons.add(trigger.cron)
     schedules.extend(
         (f"output-{i}", output.trigger, i)
         for i, output in enumerate(config.outputs)
@@ -103,7 +104,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 async def emit_data_changed(user_id: int, entity: DataEntity) -> list[AgentRun]:
-    # TODO(w6): Course/Assignment 변경 커밋 뒤 라우터에서 호출한다.
+    """커밋된 엔티티 변경을 구독하는 사용자의 에이전트를 실행한다."""
     runs = []
     for aid, owner, version, config in _active_configs(user_id=user_id):
         if any(isinstance(t, DataChangedTrigger) and t.entity == entity for t in config.triggers):

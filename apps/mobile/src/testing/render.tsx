@@ -22,7 +22,7 @@ type Reply = unknown | ((init: RequestInit | undefined, url: string) => [number,
 
 export type ApiCall = { method: string; path: string; body: unknown };
 
-/** 등록하지 않은 요청은 501(미구현)로 답해 목업 대체를 타게 한다. */
+/** 등록하지 않은 요청은 501로 응답한다. */
 export function mockApi(routes: Record<string, Reply>) {
   const calls: ApiCall[] = [];
   const fetchMock = jest.fn(async (url: string, init?: RequestInit) => {

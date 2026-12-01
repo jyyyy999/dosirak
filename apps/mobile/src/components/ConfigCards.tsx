@@ -1,9 +1,10 @@
 import { Text, View } from 'react-native';
 
+import { useBlocks } from '@/features/queries';
 import type { AgentConfig } from '@/features/types';
 import { describeConfig, type ConfigBlockCard } from '@/lib/configView';
 
-import { Card, CardTitle } from './ui';
+import { Card, CardTitle, ErrorView, Loading } from './ui';
 
 function BlockItem({ card, order }: { card: ConfigBlockCard; order: number }) {
   return (
@@ -36,7 +37,11 @@ function BlockItem({ card, order }: { card: ConfigBlockCard; order: number }) {
 
 /** 에이전트 설정을 "언제 → 무엇을 순서대로 → 결과로" 카드로 보여준다. */
 export function ConfigCards({ config }: { config: AgentConfig }) {
-  const view = describeConfig(config);
+  const blocks = useBlocks();
+  if (blocks.isPending) return <Loading />;
+  if (blocks.isError)
+    return <ErrorView error={blocks.error} onRetry={() => void blocks.refetch()} />;
+  const view = describeConfig(config, blocks.data);
   return (
     <View className="gap-3">
       <Card>

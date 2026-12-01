@@ -8,6 +8,8 @@ from app.engine.block import Block, RunContext, register_block
 
 
 class EchoConfig(BaseModel):
+    """에코"""
+
     model_config = ConfigDict(extra="forbid")
 
     prefix: str = Field(default="", description="메시지 앞에 붙일 문자열")

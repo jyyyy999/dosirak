@@ -12,9 +12,11 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from app.blocks.ledger_ai.common import compute_dedup_hash, missing_required, normalize_text
+from app.blocks.ledger_ai.common import candidate_hashes, missing_required, normalize_text
 from app.models import Agent, AgentRun, CategoryRule, Transaction
 from app.schemas.data import DataKey, TransactionCandidate
 
@@ -73,18 +75,16 @@ def save_candidates(
         if reason:
             raise InvalidCandidate(f"{candidate.merchant or '(가맹점 없음)'}: {reason}")
 
-    hashed = [
-        (candidate, candidate.dedup_hash or compute_dedup_hash(candidate))
-        for candidate in candidates
-    ]
-    seen = existing_hashes(db, user_id, (dedup for _, dedup in hashed))
+    hashed = [(candidate, candidate_hashes(candidate)) for candidate in candidates]
+    seen = existing_hashes(db, user_id, (h for _, hashes in hashed for h in hashes))
     result = SaveResult()
-    for candidate, dedup in hashed:
-        if dedup in seen:
+    insert = postgres_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+    for candidate, hashes in hashed:
+        if not seen.isdisjoint(hashes):
             result.skipped_duplicates += 1
             continue
-        seen.add(dedup)
-        transaction = Transaction(
+        seen.update(hashes)
+        statement = insert(Transaction).values(
             user_id=user_id,
             occurred_at=candidate.occurred_at,
             amount=candidate.amount,
@@ -95,11 +95,17 @@ def save_candidates(
             ),
             source=candidate.source,
             memo=candidate.memo,
-            dedup_hash=dedup,
+            dedup_hash=hashes[0],
         )
-        db.add(transaction)
-        result.saved.append(transaction)
-    db.flush()
+        transaction = db.scalar(
+            statement.on_conflict_do_nothing(
+                index_elements=[Transaction.user_id, Transaction.dedup_hash]
+            ).returning(Transaction)
+        )
+        if transaction is None:
+            result.skipped_duplicates += 1
+        else:
+            result.saved.append(transaction)
     return result
 
 

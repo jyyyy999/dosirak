@@ -224,7 +224,7 @@ export default function PendingScreen() {
           </Text>
           {batch.failures.map((f) => (
             <Text key={f.message_index} className="py-1 text-sm text-gray-500">
-              {f.message_index + 1}번째 문자: {f.reason}
+              {f.message_index}번째 문자: {f.reason}
             </Text>
           ))}
         </Card>

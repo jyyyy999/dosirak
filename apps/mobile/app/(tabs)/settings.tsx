@@ -16,13 +16,14 @@ import {
   Screen,
 } from '@/components/ui';
 import { PERMISSION_LABEL, useNotificationPermission } from '@/features/notificationPermission';
-import { useUsageSummary } from '@/features/queries';
+import { useBlocks, useUsageSummary } from '@/features/queries';
 import { blockLabel } from '@/lib/configView';
 import { formatMonth, formatWon } from '@/lib/format';
 import { useQueuedItems } from '@/offline/queue';
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const blocks = useBlocks();
   const usage = useUsageSummary();
   const permission = useNotificationPermission();
   const queued = useQueuedItems();
@@ -47,13 +48,15 @@ export default function SettingsScreen() {
             />
             <View className="mt-4">
               <Text className="mb-1 text-sm font-semibold text-gray-500">블록별</Text>
-              {byBlock.length === 0 ? (
+              {blocks.isError ? (
+                <ErrorView error={blocks.error} onRetry={() => void blocks.refetch()} />
+              ) : byBlock.length === 0 ? (
                 <Empty title="이번 달은 AI를 쓰지 않았어요" />
               ) : (
                 byBlock.map((b) => (
                   <Row
                     key={b.key}
-                    title={blockLabel(b.key)}
+                    title={blockLabel(b.key, blocks.data ?? [])}
                     subtitle={`${b.calls}회`}
                     right={
                       <Text className="font-semibold text-gray-900">{formatWon(b.cost_krw)}</Text>

@@ -180,6 +180,8 @@ export default function HomeScreen() {
           <Loading />
         ) : agents.isError ? (
           <ErrorView error={agents.error} />
+        ) : runs.isError ? (
+          <ErrorView error={runs.error} onRetry={() => void runs.refetch()} />
         ) : (runs.data ?? []).length === 0 ? (
           <Empty
             title="아직 실행 기록이 없어요"

@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { Alert, ActivityIndicator, Pressable, Text, View } from 'react-native';
 
-import { Button, Card, IconCircle, Screen } from '@/components/ui';
+import { Button, Card, ErrorView, IconCircle, Screen } from '@/components/ui';
 import { errorMessage, type LocalFile, type UploadKind } from '@/features/api';
 import { useLedgerOutcome, useLedgerRun, validateUpload } from '@/features/ledgerRun';
 import { useAgent, useAgentByTemplate, useCreateAgent } from '@/features/queries';
@@ -44,7 +44,8 @@ function Option({
 
 export default function AddTransactionSheet() {
   const router = useRouter();
-  const { agent, isPending } = useAgentByTemplate('ledger');
+  const agents = useAgentByTemplate('ledger');
+  const { agent, isPending } = agents;
   const detail = useAgent(agent?.id ?? 0);
   const create = useCreateAgent();
   const run = useLedgerRun(agent?.id);
@@ -101,7 +102,7 @@ export default function AddTransactionSheet() {
       type: [
         'text/csv',
         'text/comma-separated-values',
-        'application/vnd.ms-excel',
+
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       ],
       copyToCacheDirectory: true,
@@ -117,6 +118,15 @@ export default function AddTransactionSheet() {
       size: asset.size,
     });
   };
+
+  if (agents.isError || detail.isError) {
+    const failed = agents.isError ? agents : detail;
+    return (
+      <Screen edges={['bottom']}>
+        <ErrorView error={failed.error} onRetry={() => void failed.refetch()} />
+      </Screen>
+    );
+  }
 
   if (!isPending && !agent) {
     return (

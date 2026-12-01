@@ -5,6 +5,12 @@ import { mockApi, renderScreen } from '@/testing/render';
 
 jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({}) }));
 
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => {
+  jest.clearAllTimers();
+  jest.useRealTimers();
+});
+
 const weekly = {
   week_start: '2026-11-30',
   week_end: '2026-12-06',

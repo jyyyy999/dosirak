@@ -92,6 +92,8 @@ XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 class CsvParseConfig(BaseModel):
+    """카드 명세서 읽기"""
+
     model_config = ConfigDict(extra="forbid")
 
     card_company: str | None = Field(default=None, description="카드사 (비워 두면 자동 감지)")

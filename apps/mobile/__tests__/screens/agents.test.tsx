@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import AgentsScreen from '@/../app/(tabs)/agents';
-import { SAMPLE_LEDGER_CONFIG } from '@/features/mocks';
+import { SAMPLE_LEDGER_CONFIG } from '@/testing/ledgerFixture';
 import { mockApi, renderScreen } from '@/testing/render';
 
 const mockPush = jest.fn();
@@ -19,6 +19,16 @@ const agent = {
 };
 
 describe('에이전트 탭', () => {
+  it.each([404, 501])('에이전트 목록의 %i 오류를 화면에 표시한다', async (status) => {
+    mockApi({
+      'GET /agents': () => [status, { detail: '목록을 불러올 수 없습니다.' }],
+      'GET /templates': [],
+    });
+    await renderScreen(<AgentsScreen />);
+    expect(await screen.findByText('목록을 불러올 수 없습니다.')).toBeOnTheScreen();
+    expect(screen.queryByText('아직 에이전트가 없어요')).toBeNull();
+  });
+
   it('내 에이전트와 템플릿을 보여주고, 스위치로 끈다', async () => {
     const { calls } = mockApi({
       'GET /agents': [agent],

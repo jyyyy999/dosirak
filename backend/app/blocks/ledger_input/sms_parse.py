@@ -1,7 +1,7 @@
 import re
 from collections.abc import Iterator
 from datetime import datetime
-from typing import Any, Final, TypedDict
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -16,7 +16,7 @@ from app.blocks.ledger_input.common import (
 )
 from app.engine.block import Block, RunContext, register_block
 from app.models import TransactionSource
-from app.schemas.data import DataKey, TransactionCandidate
+from app.schemas.data import DataKey, ParseFailure, TransactionCandidate
 
 WEB_MARKER = re.compile(r"\[\s*Web\s*발신\s*\]", re.I)
 # 발신처별로 다른 이용·매입 문구를 공통 승인·취소 문구와 함께 읽는다.
@@ -70,15 +70,12 @@ FEE = re.compile(r"수수료")
 
 MERCHANT_LABEL = re.compile(r"^(?:이용\s*)?(?:가맹점(?:명)?|상호(?:명)?)\s*[:：]?\s*")
 
-PARSE_FAILURES: Final = "parse_failures"
-
-
-class ParseFailure(TypedDict):
-    message_index: int
-    reason: str
+PARSE_FAILURES = DataKey.PARSE_FAILURES
 
 
 class SmsParseConfig(BaseModel):
+    """결제 문자 읽기"""
+
     model_config = ConfigDict(extra="forbid")
 
     ignore_keywords: list[str] = Field(default_factory=list, description="무시할 문자 키워드")

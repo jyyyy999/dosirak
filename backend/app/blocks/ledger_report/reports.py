@@ -23,6 +23,8 @@ from app.schemas.reports import CategoryAmount, MonthlyReport, WeeklyReport
 
 
 class ReportConfig(BaseModel):
+    """월간 리포트"""
+
     model_config = ConfigDict(extra="forbid")
 
     top_merchants: int = Field(default=5, strict=True, ge=0, le=5, description="상위 가맹점 수")
@@ -34,6 +36,8 @@ class ReportConfig(BaseModel):
 
 
 class WeeklyReportConfig(ReportConfig):
+    """주간 리포트"""
+
     compare_prev_week: bool = Field(default=True, description="지난주 지출과 비교할지 여부")
 
 

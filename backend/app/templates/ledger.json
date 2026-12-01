@@ -4,7 +4,8 @@
     {
       "type": "manual_input",
       "accepts": ["sms_text", "statement_file", "receipt_image"]
-    }
+    },
+    { "type": "data_changed", "entity": "transactions" }
   ],
   "steps": [
     { "block": "sms_parse", "config": {} },

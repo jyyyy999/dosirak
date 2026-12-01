@@ -21,10 +21,10 @@ const ALLOWED: Record<api.UploadKind, { mimes: string[]; extensions: string[] }>
     mimes: [
       'text/csv',
       'text/comma-separated-values',
-      'application/vnd.ms-excel',
+
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     ],
-    extensions: ['csv', 'xls', 'xlsx'],
+    extensions: ['csv', 'xlsx'],
   },
   receipt_image: {
     mimes: ['image/jpeg', 'image/png', 'image/heic', 'image/webp'],
@@ -45,7 +45,7 @@ export function validateUpload(
   const mimeOk = file.mimeType ? rule.mimes.includes(file.mimeType.toLowerCase()) : false;
   if (!mimeOk && !rule.extensions.includes(ext)) {
     return kind === 'statement_file'
-      ? 'CSV 또는 엑셀(xls, xlsx) 파일만 올릴 수 있어요.'
+      ? 'CSV 또는 엑셀(xlsx) 파일만 올릴 수 있어요.'
       : 'JPG, PNG, HEIC, WEBP 사진만 올릴 수 있어요.';
   }
   return null;

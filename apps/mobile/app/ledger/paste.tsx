@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Text } from 'react-native';
 
-import { Banner, BottomBar, Button, Card, Field, Screen } from '@/components/ui';
+import { Banner, BottomBar, Button, Card, ErrorView, Field, Screen } from '@/components/ui';
 import { errorMessage } from '@/features/api';
 import { useLedgerOutcome, useLedgerRun } from '@/features/ledgerRun';
 import { useAgentByTemplate } from '@/features/queries';
@@ -23,7 +23,8 @@ export default function PasteSmsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ text?: string }>();
   const [text, setText] = useState(() => normalizeSharedText(params.text));
-  const { agent, isPending } = useAgentByTemplate('ledger');
+  const agents = useAgentByTemplate('ledger');
+  const { agent, isPending } = agents;
   const run = useLedgerRun(agent?.id);
   const handleOutcome = useLedgerOutcome();
 
@@ -64,7 +65,9 @@ export default function PasteSmsScreen() {
         </BottomBar>
       }
     >
-      {!isPending && !agent ? (
+      {agents.isError ? (
+        <ErrorView error={agents.error} onRetry={() => void agents.refetch()} />
+      ) : !isPending && !agent ? (
         <Banner
           tone="orange"
           title="가계부 에이전트가 없어요"

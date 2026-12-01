@@ -19,6 +19,8 @@ Category = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
 
 
 class BudgetAlertConfig(BaseModel):
+    """예산 알림"""
+
     model_config = ConfigDict(extra="forbid")
 
     monthly_budget: PositiveAmount | None = Field(None, description="전체 월 예산(원)")
