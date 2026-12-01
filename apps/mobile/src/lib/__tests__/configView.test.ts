@@ -42,7 +42,10 @@ describe('formatValue', () => {
 describe('describeConfig', () => {
   it('블록 순서와 한국어 라벨·주요 값을 카드로 만든다', () => {
     const view = describeConfig(SAMPLE_LEDGER_CONFIG, blocks);
-    expect(view.triggers).toEqual(['직접 입력할 때 (결제 문자, 카드 명세서, 영수증 사진)', '거래이 바뀔 때']);
+    expect(view.triggers).toEqual([
+      '직접 입력할 때 (결제 문자, 카드 명세서, 영수증 사진)',
+      '거래가 바뀔 때',
+    ]);
     expect(view.steps.map((s) => s.label)).toEqual([
       '결제 문자 읽기',
       '카드 명세서 읽기',

@@ -2,7 +2,10 @@ import type { AgentConfig, BlockMetadata } from '@/features/types';
 
 export const SAMPLE_LEDGER_CONFIG: AgentConfig = {
   name: '가계부',
-  triggers: [{ type: 'manual_input', accepts: ['sms_text', 'statement_file', 'receipt_image'] }, { type: 'data_changed', entity: 'transactions' }],
+  triggers: [
+    { type: 'manual_input', accepts: ['sms_text', 'statement_file', 'receipt_image'] },
+    { type: 'data_changed', entity: 'transactions' },
+  ],
   steps: [
     { block: 'sms_parse', config: {} },
     { block: 'csv_parse', config: {} },

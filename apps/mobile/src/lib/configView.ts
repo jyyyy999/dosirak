@@ -7,11 +7,11 @@ export const INPUT_KIND_LABELS: Record<string, string> = {
   receipt_image: '영수증 사진',
 };
 
-const ENTITY_LABELS: Record<string, string> = {
-  transactions: '거래',
-  courses: '수업',
-  assignments: '과제',
-  category_rules: '분류 규칙',
+const CHANGE_SUBJECTS: Record<Extract<Trigger, { type: 'data_changed' }>['entity'], string> = {
+  transactions: '거래가',
+  courses: '수업이',
+  assignments: '과제가',
+  category_rules: '분류 규칙이',
 };
 
 export const TEMPLATE_LABELS: Record<
@@ -144,7 +144,7 @@ export function describeTrigger(trigger: Trigger | null | undefined): string {
     case 'schedule':
       return `예약 · ${humanizeCron(trigger.cron)}`;
     case 'data_changed':
-      return `${ENTITY_LABELS[trigger.entity] ?? trigger.entity}이 바뀔 때`;
+      return `${CHANGE_SUBJECTS[trigger.entity]} 바뀔 때`;
     default:
       return '알 수 없는 트리거';
   }
