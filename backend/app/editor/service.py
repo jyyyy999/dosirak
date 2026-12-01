@@ -30,6 +30,8 @@ from app.engine.block import (
     validate_agent_config,
 )
 from app.models import Agent, AgentVersion, FeatureRequest
+from app.records.service import stored_specs, sync_collections
+from app.records.spec import CollectionSpec
 from app.schemas.agents import AgentCreate, AgentDetail
 from app.templates import load_template
 
@@ -121,8 +123,10 @@ def _commit_version(db: Session) -> None:
         raise EditorError(409, "다른 변경이 먼저 저장되었습니다. 다시 시도해 주세요.") from None
 
 
-def _validate_new_config(raw: Mapping[str, Any]) -> AgentConfig:
-    config = validate_agent_config(raw)
+def _validate_new_config(
+    raw: Mapping[str, Any], previous_collections: list[CollectionSpec] | None = None
+) -> AgentConfig:
+    config = validate_agent_config(raw, previous_collections=previous_collections)
     for spec in [*config.steps, *config.outputs]:
         try:
             BLOCK_REGISTRY[spec.block].config_schema.model_validate(spec.config, strict=True)
@@ -133,6 +137,21 @@ def _validate_new_config(raw: Mapping[str, Any]) -> AgentConfig:
 
 def _config_error(message: str, exc: AgentConfigError) -> EditorError:
     return EditorError(422, {"message": message, "errors": exc.errors})
+
+
+def _previous_collections(
+    db: Session, agent: Agent, current: Mapping[str, Any]
+) -> list[CollectionSpec]:
+    """타입 변경 검사 기준: DB에 저장된 컬렉션 스키마(숨긴 필드·보관 포함) + 현재 설정."""
+    try:
+        fallback = AgentConfig.model_validate(dict(current)).collections
+    except ValueError:
+        fallback = []
+    return stored_specs(db, user_id=agent.user_id, agent_id=agent.id, fallback=fallback)
+
+
+def _sync(db: Session, agent: Agent, config: AgentConfig) -> None:
+    sync_collections(db, user_id=agent.user_id, agent_id=agent.id, collections=config.collections)
 
 
 # ---------------------------------------------------------------------------
@@ -163,6 +182,7 @@ async def create_agent(db: Session, *, user_id: int, body: AgentCreate) -> Agent
     db.add(agent)
     db.flush()
     version = _append_version(db, agent, config, change_summary)
+    _sync(db, agent, config)
     db.commit()
     await reschedule_agent(agent.id)
     return AgentDetail(
@@ -205,12 +225,18 @@ def to_rfc6902(operations: list[LLMPatchOperation]) -> list[dict[str, Any]]:
 
 
 def validate_edit(
-    base: Mapping[str, Any], new_raw: Any, registry: Mapping[str, type[Block[Any]]]
+    base: Mapping[str, Any],
+    new_raw: Any,
+    registry: Mapping[str, type[Block[Any]]],
+    previous_collections: list[CollectionSpec] | None = None,
 ) -> AgentConfig:
-    """패치 결과를 strict 검증한다. 편집기 블록 목록에 없는 블록을 새로 넣는 것도 막는다."""
+    """패치 결과를 strict 검증한다. 편집기 블록 목록에 없는 블록을 새로 넣는 것도 막는다.
+
+    previous_collections를 주면 컬렉션 필드의 호환되지 않는 타입 변경도 거부한다.
+    """
     if not isinstance(new_raw, dict):
         raise AgentConfigError(["패치 결과가 JSON 객체가 아닙니다."])
-    config = _validate_new_config(new_raw)
+    config = _validate_new_config(new_raw, previous_collections)
     base_blocks = {
         str(spec.get("block"))
         for section in ("steps", "outputs")
@@ -250,6 +276,7 @@ async def propose_edit(
     version = _current_version(db, agent)
     current: dict[str, Any] = version.config_json
     registry = editor_registry()
+    previous_collections = _previous_collections(db, agent, current)
     base_messages = build_edit_messages(current, message, registry)
     ctx = EditorLLMContext(user_id=user_id, agent_id=agent.id, db=db)
 
@@ -263,7 +290,9 @@ async def propose_edit(
             )
             try:
                 patch = to_rfc6902(response.patch)
-                new_config = validate_edit(current, apply_patch(current, patch), registry)
+                new_config = validate_edit(
+                    current, apply_patch(current, patch), registry, previous_collections
+                )
             except (JsonPatchError, AgentConfigError) as exc:
                 errors = exc.errors if isinstance(exc, AgentConfigError) else [str(exc)]
                 logger.info("편집기 수정안 검증 실패(agent_id=%s): %s", agent.id, errors)
@@ -333,13 +362,17 @@ async def confirm_edit(
         raise EditorError(
             409, "수정안을 만든 뒤 설정이 바뀌었습니다. 현재 설정으로 다시 요청해 주세요."
         )
+    current = _current_version(db, agent)
     try:
-        config = _validate_new_config(proposal.new_config)
+        config = _validate_new_config(
+            proposal.new_config, _previous_collections(db, agent, current.config_json)
+        )
     except AgentConfigError as exc:
         store.discard(proposal.id)
         raise _config_error("수정안이 현재 블록 구성으로 검증되지 않습니다.", exc) from None
 
     version = _append_version(db, agent, config, "\n".join(proposal.diff_summary))
+    _sync(db, agent, config)
     _commit_version(db)
     store.discard(proposal.id)
     await reschedule_agent(agent.id)
@@ -376,16 +409,20 @@ async def rollback_to(db: Session, *, user_id: int, agent_id: int, version: int)
     if target.id == current.id:
         raise EditorError(400, "이미 현재 버전입니다.")
     try:
-        config = validate_agent_config(target.config_json)
+        config = validate_agent_config(
+            target.config_json,
+            previous_collections=_previous_collections(db, agent, current.config_json),
+        )
     except AgentConfigError as exc:
         raise _config_error(
-            f"v{version} 설정이 현재 블록 구성으로 검증되지 않아 되돌릴 수 없습니다.", exc
+            f"v{version} 설정이 현재 블록 구성·기록 스키마로 검증되지 않아 되돌릴 수 없습니다.", exc
         ) from None
 
     lines = summarize_config_diff(current.config_json, config)
     new_version = _append_version(
         db, agent, config, "\n".join([f"v{version} 설정으로 되돌림", *lines])
     )
+    _sync(db, agent, config)
     _commit_version(db)
     await reschedule_agent(agent.id)
     return new_version

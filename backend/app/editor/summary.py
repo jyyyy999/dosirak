@@ -22,6 +22,7 @@ from pydantic import BaseModel
 
 from app.editor.jsonpatch import json_equal
 from app.engine.block import BLOCK_REGISTRY, AgentConfig, Block, ManualInputTrigger
+from app.records.spec import AGG_LABELS, PERIOD_LABELS, TYPE_LABELS
 
 _MISSING: Any = object()
 _LABEL_RE = re.compile(r"^\s*(?P<label>[^(.\n]+?)\s*(?:\((?P<unit>[^()\n]{1,12})\))?\s*(?:[.\n]|$)")
@@ -36,6 +37,7 @@ INPUT_KIND_LABELS = {
     "sms_text": "결제 문자",
     "statement_file": "카드 명세서",
     "receipt_image": "영수증 사진",
+    "text": "텍스트",
 }
 ENTITY_LABELS = {
     "transactions": "거래",
@@ -353,6 +355,125 @@ def _spec_lines(
     return lines
 
 
+# ---------------------------------------------------------------------------
+# collections
+# ---------------------------------------------------------------------------
+
+
+def _field_title(field: Mapping[str, Any]) -> str:
+    """'RPE(숫자)', '무게(숫자, kg)'."""
+    type_label = TYPE_LABELS.get(str(field.get("type")), str(field.get("type")))
+    unit = field.get("unit")
+    return f"{field.get('label')}({type_label}{', ' + str(unit) if unit else ''})"
+
+
+def _summary_title(summary: Mapping[str, Any], fields: Mapping[str, Mapping[str, Any]]) -> str:
+    field_key = summary.get("field")
+    target = fields.get(str(field_key)) if field_key else None
+    what = str(target.get("label")) if target else (str(field_key) if field_key else "기록")
+    period = PERIOD_LABELS.get(str(summary.get("period")), str(summary.get("period")))
+    agg = AGG_LABELS.get(str(summary.get("agg")), str(summary.get("agg")))
+    return f"{summary.get('label')}({what} {period} {agg})"
+
+
+def _field_change_lines(
+    name: str, before: Mapping[str, Any], after: Mapping[str, Any]
+) -> list[str]:
+    label = str(after.get("label"))
+    if not before.get("hidden") and after.get("hidden"):
+        return [f"{name}: 필드 '{label}' 숨김"]
+    lines: list[str] = []
+    if before.get("hidden") and not after.get("hidden"):
+        lines.append(f"{name}: 필드 '{label}' 다시 표시")
+    if before.get("label") != after.get("label"):
+        lines.append(f"{name}: 필드 이름 '{before.get('label')}' → '{label}'")
+    if before.get("type") != after.get("type"):
+        old_type = TYPE_LABELS.get(str(before.get("type")), str(before.get("type")))
+        new_type = TYPE_LABELS.get(str(after.get("type")), str(after.get("type")))
+        lines.append(f"{name}: 필드 '{label}' 타입 {old_type} → {new_type}")
+    if before.get("unit") != after.get("unit"):
+        lines.append(
+            f"{name}: 필드 '{label}' 단위 "
+            f"{format_value(before.get('unit'))} → {format_value(after.get('unit'))}"
+        )
+    if not json_equal(before.get("options"), after.get("options")):
+        lines.append(
+            f"{name}: 필드 '{label}' 선택지 "
+            f"{format_value(before.get('options'))} → {format_value(after.get('options'))}"
+        )
+    if bool(before.get("required")) != bool(after.get("required")):
+        lines.append(
+            f"{name}: 필드 '{label}' {'필수로 변경' if after.get('required') else '선택으로 변경'}"
+        )
+    return lines
+
+
+def _display_lines(
+    name: str,
+    before: Mapping[str, Any],
+    after: Mapping[str, Any],
+    old_fields: Mapping[str, Mapping[str, Any]],
+    new_fields: Mapping[str, Mapping[str, Any]],
+) -> list[str]:
+    lines: list[str] = []
+    old_primary, new_primary = before.get("primary_field"), after.get("primary_field")
+    if old_primary != new_primary:
+        old_label = old_fields.get(str(old_primary), {}).get("label", old_primary)
+        new_label = new_fields.get(str(new_primary), {}).get("label", new_primary)
+        lines.append(f"{name}: 대표 필드 {format_value(old_label)} → {format_value(new_label)}")
+    old_summaries = list(before.get("summaries") or [])
+    new_summaries = list(after.get("summaries") or [])
+    for summary in old_summaries:
+        if not any(json_equal(summary, other) for other in new_summaries):
+            lines.append(f"{name}: 요약 삭제 '{_summary_title(summary, old_fields)}'")
+    for summary in new_summaries:
+        if not any(json_equal(summary, other) for other in old_summaries):
+            lines.append(f"{name}: 요약 추가 '{_summary_title(summary, new_fields)}'")
+    return lines
+
+
+def _collection_lines(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> list[str]:
+    """컬렉션 변경 요약. 예: "운동 기록: 필드 'RPE(숫자)' 추가", "운동 기록: 필드 '메모' 숨김"."""
+    old_by_key = {str(item.get("key")): item for item in old}
+    new_keys = {str(item.get("key")) for item in new}
+    lines: list[str] = []
+    for collection in new:
+        name = str(collection.get("name"))
+        before = old_by_key.get(str(collection.get("key")))
+        if before is None:
+            fields = ", ".join(
+                _field_title(field)
+                for field in collection.get("fields", [])
+                if not field.get("hidden")
+            )
+            lines.append(f"기록 추가: {name} (필드: {fields})")
+            continue
+        if before.get("name") != name:
+            lines.append(f"기록 이름: {before.get('name')} → {name}")
+        old_fields = {str(field.get("key")): field for field in before.get("fields", [])}
+        new_fields = {str(field.get("key")): field for field in collection.get("fields", [])}
+        for key, field in new_fields.items():
+            previous = old_fields.get(key)
+            if previous is None:
+                lines.append(f"{name}: 필드 '{_field_title(field)}' 추가")
+            else:
+                lines += _field_change_lines(name, previous, field)
+        for key, field in old_fields.items():
+            if key not in new_fields and not field.get("hidden"):
+                lines.append(f"{name}: 필드 '{field.get('label')}' 숨김")
+        lines += _display_lines(
+            name,
+            before.get("display") or {},
+            collection.get("display") or {},
+            old_fields,
+            new_fields,
+        )
+    for key, collection in old_by_key.items():
+        if key not in new_keys:
+            lines.append(f"기록 보관: {collection.get('name')} (저장된 기록은 유지)")
+    return lines
+
+
 def _normalize(config: AgentConfig | Mapping[str, Any]) -> dict[str, Any]:
     if isinstance(config, AgentConfig):
         return config.model_dump(mode="json")
@@ -376,4 +497,5 @@ def summarize_config_diff(
     lines += _trigger_lines(before.get("triggers", []), after.get("triggers", []))
     lines += _spec_lines(before.get("steps", []), after.get("steps", []), registry, output=False)
     lines += _spec_lines(before.get("outputs", []), after.get("outputs", []), registry, output=True)
+    lines += _collection_lines(before.get("collections", []), after.get("collections", []))
     return lines
