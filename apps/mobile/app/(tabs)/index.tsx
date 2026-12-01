@@ -15,6 +15,7 @@ import {
   Row,
   Screen,
 } from '@/components/ui';
+import { MyRecordsSection } from '@/features/collections';
 import { usePendingBatches } from '@/features/pendingStore';
 import {
   useAgents,
@@ -118,6 +119,8 @@ export default function HomeScreen() {
           </>
         )}
       </Card>
+
+      <MyRecordsSection />
 
       <Card>
         <CardTitle

@@ -4,6 +4,7 @@ import { Alert, Switch, Text, View } from 'react-native';
 
 import { ConfigCards } from '@/components/ConfigCards';
 import { colors } from '@/components/theme';
+import { CollectionFieldsCard } from '@/features/collections';
 import {
   Badge,
   Button,
@@ -155,6 +156,13 @@ export default function AgentDetailScreen() {
           </Card>
         )
       ) : null}
+
+      <CollectionFieldsCard
+        agentId={id}
+        config={data.config}
+        versionId={data.current_version_id}
+        visible={tab === 'config'}
+      />
 
       {tab === 'runs' ? (
         <Card>
