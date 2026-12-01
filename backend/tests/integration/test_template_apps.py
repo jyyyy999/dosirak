@@ -510,6 +510,10 @@ def test_editor_changes_supplement_time_to_nine(client: TestClient, me: dict[str
     } == {"08:00"}
     version = client.post(path + "/edit/confirm", json={"proposal_id": body["proposal_id"]}).json()
     assert version["config"]["steps"][0]["config"]["schedules"][0]["time"] == "09:00"
+    # 확정만으로는 알림 계획이 바뀌지 않는다(다음 실행 때 맞춰진다).
+    # TODO(w1): 확정 직후 1회 실행이 생기면 이 단언을 9시 기준으로 바꾼다.
+    stale = client.get("/notifications/plan").json()["items"]
+    assert {seoul_clock(i["fire_at"]) for i in stale} == {"08:00"}
     # 새 버전으로 실행하면 알림 계획이 9시로 바뀌고 8시 알림은 남지 않는다.
     run(client, agent)
     items = client.get("/notifications/plan").json()["items"]
