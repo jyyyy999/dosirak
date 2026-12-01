@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "description": "정해진 시각에 알려 주고, 알림 버튼 한 번으로 복용을 기록해요",
+    "icon": "pill",
+    "category": "health"
+  },
+  "name": "복용 알림",
+  "triggers": [{ "type": "schedule", "cron": "5 0 * * *", "timezone": "Asia/Seoul" }],
+  "steps": [
+    {
+      "block": "recurring_reminder",
+      "config": {
+        "schedules": [
+          {
+            "time": "08:00",
+            "title": "아침 영양제",
+            "body": "챙겨 드셨나요?",
+            "actions": [
+              {
+                "id": "taken",
+                "label": "먹었어요",
+                "record": {
+                  "collection": "intake",
+                  "data": { "name": "아침 영양제", "taken": true }
+                }
+              }
+            ]
+          }
+        ],
+        "days_ahead": 7
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "block": "digest_report",
+      "config": { "collection": "intake", "period": "week", "title": "주간 복용 현황" },
+      "trigger": { "type": "schedule", "cron": "0 21 * * sun", "timezone": "Asia/Seoul" }
+    }
+  ],
+  "collections": [
+    {
+      "key": "intake",
+      "name": "복용 기록",
+      "fields": [
+        { "key": "taken_at", "label": "시각", "type": "datetime" },
+        { "key": "name", "label": "이름", "type": "text", "required": true },
+        { "key": "taken", "label": "복용", "type": "bool", "required": true }
+      ],
+      "display": {
+        "primary_field": "name",
+        "summaries": [{ "field": null, "agg": "count", "period": "week", "label": "이번 주 복용" }]
+      }
+    }
+  ]
+}

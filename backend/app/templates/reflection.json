@@ -1,0 +1,67 @@
+{
+  "meta": {
+    "description": "매일 밤 알림에 맞춰 자유롭게 쓰면 기분·잘한 점·아쉬운 점으로 나눠 기록해요",
+    "icon": "notebook-pen",
+    "category": "life"
+  },
+  "name": "하루 회고",
+  "triggers": [
+    { "type": "manual_input", "accepts": ["text"] },
+    { "type": "schedule", "cron": "5 0 * * *", "timezone": "Asia/Seoul" }
+  ],
+  "steps": [
+    { "block": "text_input", "config": {} },
+    {
+      "block": "llm_extract",
+      "config": {
+        "collection": "reflection",
+        "instructions": "자유롭게 쓴 하루 글을 한 건으로 나눕니다. 글에 없는 항목은 비워 두고 지어내지 않습니다. 기분(mood)은 글의 분위기로 좋음·보통·별로 중 고르고, 확신이 낮으면 confidence를 낮춥니다. 날짜 필드(date)는 date_expression과 같은 날짜(YYYY-MM-DD)로 채웁니다."
+      }
+    },
+    { "block": "save_records", "config": { "min_confidence": 0.7, "confirm_before_save": true } },
+    {
+      "block": "recurring_reminder",
+      "config": {
+        "schedules": [
+          {
+            "time": "22:30",
+            "title": "오늘 하루 어땠어?",
+            "body": "잠깐 회고를 남겨 볼까요?",
+            "deeplink": "dosirak://collections"
+          }
+        ],
+        "days_ahead": 7
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "block": "digest_report",
+      "config": { "collection": "reflection", "period": "week", "title": "이번 주 회고" },
+      "trigger": { "type": "schedule", "cron": "0 22 * * sun", "timezone": "Asia/Seoul" }
+    }
+  ],
+  "collections": [
+    {
+      "key": "reflection",
+      "name": "하루 회고",
+      "fields": [
+        { "key": "date", "label": "날짜", "type": "date" },
+        {
+          "key": "mood",
+          "label": "기분",
+          "type": "select",
+          "options": ["좋음", "보통", "별로"],
+          "required": true
+        },
+        { "key": "good", "label": "잘한 점", "type": "text" },
+        { "key": "improve", "label": "아쉬운 점", "type": "text" },
+        { "key": "tomorrow", "label": "내일 할 것", "type": "text" }
+      ],
+      "display": {
+        "primary_field": "mood",
+        "summaries": [{ "field": null, "agg": "count", "period": "week", "label": "이번 주 회고" }]
+      }
+    }
+  ]
+}

@@ -1,4 +1,9 @@
 {
+  "meta": {
+    "description": "결제 문자·영수증·명세서로 지출을 정리하고 리포트를 받아요",
+    "icon": "wallet",
+    "category": "finance"
+  },
   "name": "가계부",
   "triggers": [
     {
