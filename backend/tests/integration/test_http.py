@@ -151,7 +151,7 @@ def test_no_key_and_upload_validation(client: TestClient, monkeypatch: pytest.Mo
     )["output_summary"]
     assert output["pending"][0]["category"] == "기타"
     assert output["parse_failures"] == [
-        {"message_index": 2, "reason": "지원하는 카드사를 찾을 수 없습니다."}
+        {"message_index": 2, "reason": "[①카드사] 지원하는 카드사를 찾을 수 없습니다."}
     ]
 
     image = BytesIO()
