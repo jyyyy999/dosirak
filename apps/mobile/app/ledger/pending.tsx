@@ -18,7 +18,7 @@ import { errorMessage } from '@/features/api';
 import { removePendingBatch, usePendingBatch, usePendingBatches } from '@/features/pendingStore';
 import { currentMonth, useConfirmTransactions, useTransactions } from '@/features/queries';
 import type { TransactionCandidate } from '@/features/types';
-import { formatDateTime, formatWon, parseWonInput } from '@/lib/format';
+import { formatDateTime, formatWon, parseWonInput, seoulParts } from '@/lib/format';
 import { categoryEmoji, reviewCandidates, type ReviewedCandidate } from '@/lib/ledger';
 
 const STATUS_BADGE = {
@@ -26,6 +26,46 @@ const STATUS_BADGE = {
   duplicate: { label: '중복 의심', tone: 'orange' },
   needs_review: { label: '확인 필요', tone: 'red' },
 } as const;
+
+// 서버가 추정 후보에 붙이는 확인 이유. 사용자가 추정값을 고치면 이 이유는 더 이상 맞지 않는다.
+const ESTIMATE_REASONS = new Set([
+  '시각을 추정했어요',
+  '금액을 추정했어요',
+  '시각과 금액을 추정했어요',
+]);
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+/** 입력칸에 보여줄 한국 시간 "2026-11-15 18:50" */
+function formatSeoulInput(iso: string): string {
+  const p = seoulParts(iso);
+  return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}`;
+}
+
+/** 한국 시간 "2026-11-15 18:50" → UTC ISO. 형식이 틀리거나 없는 날짜면 null. */
+function parseSeoulInput(text: string): string | null {
+  const m = /^\s*(\d{4})[-./](\d{1,2})[-./](\d{1,2})[ T]+(\d{1,2}):(\d{2})\s*$/.exec(text);
+  if (!m) {
+    return null;
+  }
+  const [year, month, day, hour, minute] = m.slice(1).map(Number) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const utc = new Date(Date.UTC(year, month - 1, day, hour - 9, minute));
+  const back = seoulParts(utc);
+  const valid =
+    hour < 24 &&
+    minute < 60 &&
+    back.year === year &&
+    back.month === month &&
+    back.day === day &&
+    back.hour === hour;
+  return valid ? utc.toISOString() : null;
+}
 
 function CandidateRow({
   item,
@@ -40,8 +80,13 @@ function CandidateRow({
   onChange: (patch: Partial<TransactionCandidate>) => void;
   onPickCategory: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const c = item.candidate;
+  const estimated = Boolean(c.occurred_at_estimated || c.amount_estimated);
+  // 추정값이 있는 후보는 바로 고칠 수 있게 펼쳐 둔다.
+  const [open, setOpen] = useState(estimated);
+  const [dateDraft, setDateDraft] = useState<string | null>(null);
+  const dateText = dateDraft ?? formatSeoulInput(c.occurred_at);
+  const dateError = dateDraft !== null && parseSeoulInput(dateDraft) === null;
   const badge = STATUS_BADGE[item.status];
   return (
     <View testID={`candidate-${item.key}`} className="border-b border-gray-100 py-3">
@@ -72,6 +117,12 @@ function CandidateRow({
           <Badge label={badge.label} tone={badge.tone} />
         </View>
       </View>
+      {c.occurred_at_estimated || c.amount_estimated ? (
+        <View className="ml-9 mt-1 flex-row gap-1.5">
+          {c.occurred_at_estimated ? <Badge label="시각 추정" tone="orange" /> : null}
+          {c.amount_estimated ? <Badge label="금액 추정" tone="orange" /> : null}
+        </View>
+      ) : null}
       {item.reason ? <Text className="ml-9 mt-1 text-xs text-gray-500">{item.reason}</Text> : null}
       {open ? (
         <View className="ml-9 mt-3 gap-3">
@@ -81,10 +132,27 @@ function CandidateRow({
             onChangeText={(merchant) => onChange({ merchant })}
           />
           <Field
+            label="일시(한국 시간, 예: 2026-11-15 18:50)"
+            testID={`${item.key}-date`}
+            keyboardType="numbers-and-punctuation"
+            value={dateText}
+            error={dateError ? '2026-11-15 18:50 형식으로 입력해 주세요' : null}
+            onChangeText={(text) => {
+              setDateDraft(text);
+              const occurredAt = parseSeoulInput(text);
+              if (occurredAt) {
+                onChange({ occurred_at: occurredAt, occurred_at_estimated: false });
+              }
+            }}
+          />
+          <Field
             label="금액(취소는 -)"
+            testID={`${item.key}-amount`}
             keyboardType="numbers-and-punctuation"
             value={String(c.amount)}
-            onChangeText={(v) => onChange({ amount: parseWonInput(v) ?? 0 })}
+            onChangeText={(v) =>
+              onChange({ amount: parseWonInput(v) ?? 0, amount_estimated: false })
+            }
           />
         </View>
       ) : null}
@@ -128,7 +196,19 @@ export default function PendingScreen() {
   const isExcluded = (i: number) => excluded[i] ?? reviewed[i]?.status === 'duplicate';
   const selectedIndexes = reviewed.map((_, i) => i).filter((i) => !isExcluded(i));
   const patch = (i: number, p: Partial<TransactionCandidate>) =>
-    setEdits((e) => ({ ...e, [i]: { ...(e[i] ?? candidates[i]!), ...p } }));
+    setEdits((e) => {
+      const next = { ...(e[i] ?? candidates[i]!), ...p };
+      // 추정값을 모두 고쳤으면 "추정했어요" 안내는 지운다.
+      if (
+        !next.occurred_at_estimated &&
+        !next.amount_estimated &&
+        next.pending_reason &&
+        ESTIMATE_REASONS.has(next.pending_reason)
+      ) {
+        next.pending_reason = null;
+      }
+      return { ...e, [i]: next };
+    });
 
   const save = () => {
     const chosen = selectedIndexes.map((i) => candidates[i]!).filter(Boolean);
