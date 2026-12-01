@@ -14,7 +14,9 @@ export const QUEUE_STORAGE_KEY = 'dosirak.offlineQueue.v1';
 
 export type QueuedOp =
   | { type: 'createTransaction'; body: TransactionCreate }
-  | { type: 'runAgent'; agentId: number; input: Record<string, unknown> };
+  | { type: 'runAgent'; agentId: number; input: Record<string, unknown> }
+  // 알림 버튼(G2). actedAt은 버튼을 누른 시각이라 늦게 보내도 기록 시각이 맞는다.
+  | { type: 'notificationAction'; planId: string; actionId: string; actedAt: string };
 
 export type QueueItem = {
   id: string;

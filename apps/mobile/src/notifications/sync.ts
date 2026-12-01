@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 
 import { apiFetch, type Schemas } from '@/api/client';
 
+import { buttonsForData, categoryIdForActions } from './actions';
+import { restoreCategories, syncCategories } from './categories';
 import { channelForKind } from './channels';
 import { ANDROID_SCHEDULE_LIMIT, diffPlan, IOS_SCHEDULE_LIMIT } from './diff';
 import { ensureNotificationChannels } from './setup';
@@ -40,17 +42,21 @@ async function listScheduled(): Promise<ScheduledEntry[]> {
 }
 
 async function schedule(item: PlanItem): Promise<void> {
+  const categoryIdentifier = categoryIdForActions(item.actions);
   await Notifications.scheduleNotificationAsync({
     identifier: item.plan_id,
     content: {
       title: item.title,
       body: item.body,
       sound: true,
+      // 버튼이 있는 알림만 카테고리를 붙인다. 버튼 문구는 응답에서 알아볼 수 있게 data에도 둔다.
+      ...(categoryIdentifier ? { categoryIdentifier } : {}),
       data: {
         source: MANAGED_SOURCE,
         planId: item.plan_id,
         kind: item.kind,
         deeplink: item.deeplink,
+        ...(categoryIdentifier ? { actions: buttonsForData(item) } : {}),
       },
     },
     trigger: {
@@ -67,10 +73,18 @@ async function runSync(): Promise<SyncResult> {
     return { status: 'no-permission' };
   }
   await ensureNotificationChannels();
+  // 서버에 닿지 못해도 이미 예약된 알림의 버튼은 보이도록 저장해 둔 카테고리를 먼저 복원한다.
+  await restoreCategories().catch((error: unknown) => {
+    console.warn('알림 버튼 복원에 실패했습니다.', error);
+  });
 
   const now = new Date();
   const [plan, scheduled] = await Promise.all([fetchPlan(now), listScheduled()]);
   const { toAdd, toCancel } = diffPlan({ plan, scheduled, now, limit: scheduleLimit() });
+  // 카테고리는 알림을 예약하기 전에 등록한다. 실패해도 알림은 버튼 없이 예약한다.
+  await syncCategories(plan).catch((error: unknown) => {
+    console.warn('알림 버튼 등록에 실패했습니다.', error);
+  });
 
   // 제한을 넘지 않도록 취소를 먼저 한다.
   await Promise.all(toCancel.map((id) => Notifications.cancelScheduledNotificationAsync(id)));

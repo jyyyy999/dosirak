@@ -164,4 +164,71 @@ describe('diffPlan', () => {
     const scheduled = Object.freeze([managed('z')]);
     expect(() => diffPlan({ plan, scheduled, now: NOW, limit: 64 })).not.toThrow();
   });
+
+  describe('반복 알림(reminder)', () => {
+    const reminder = (id: string, minutes: number): PlanItem => ({
+      ...item(id, minutes, 'reminder'),
+      agent_id: 3,
+      actions: [{ id: 'done', label: '먹었어요' }],
+    });
+
+    it('수업·과제와 같은 규칙으로 섞어서 추가한다', () => {
+      const diff = diffPlan({
+        plan: [reminder('r2', 20), item('c1', 10), item('a1', 30, 'assignment'), reminder('r1', 5)],
+        scheduled: [],
+        now: NOW,
+        limit: 64,
+      });
+      expect(diff.toAdd.map((i) => i.plan_id)).toEqual(['r1', 'c1', 'r2', 'a1']);
+    });
+
+    it('개수 제한을 넘으면 종류와 상관없이 가까운 것부터 남긴다', () => {
+      // 매일 울리는 반복 알림 70개가 가까운 수업·과제 알림을 밀어내지 않는다.
+      const reminders = Array.from({ length: 70 }, (_, i) => reminder(`r${i}`, 60 + i));
+      const diff = diffPlan({
+        plan: [...reminders, item('class-soon', 5), item('assignment-soon', 8, 'assignment')],
+        scheduled: [],
+        now: NOW,
+        limit: IOS_SCHEDULE_LIMIT,
+      });
+      expect(diff.toAdd).toHaveLength(IOS_SCHEDULE_LIMIT);
+      expect(diff.toAdd.slice(0, 2).map((i) => i.plan_id)).toEqual([
+        'class-soon',
+        'assignment-soon',
+      ]);
+      expect(diff.toAdd.at(-1)?.plan_id).toBe('r61');
+    });
+
+    it('남의 앱 알림이 쓴 자리만큼 반복 알림 자리가 줄어든다', () => {
+      const diff = diffPlan({
+        plan: [reminder('r1', 10), reminder('r2', 20), reminder('r3', 30)],
+        scheduled: [foreign('x'), foreign('y')],
+        now: NOW,
+        limit: 4,
+      });
+      expect(diff.toAdd.map((i) => i.plan_id)).toEqual(['r1', 'r2']);
+    });
+
+    it('내용이 바뀐 반복 알림은 옛 예약을 취소하고 새 예약을 추가한다', () => {
+      // 서버는 제목·본문·버튼이 바뀌면 plan_id를 바꾼다.
+      const diff = diffPlan({
+        plan: [reminder('reminder:3:2026-11-30T09:00:new', 10)],
+        scheduled: [managed('reminder:3:2026-11-30T09:00:old')],
+        now: NOW,
+        limit: 64,
+      });
+      expect(diff.toCancel).toEqual(['reminder:3:2026-11-30T09:00:old']);
+      expect(diff.toAdd.map((i) => i.plan_id)).toEqual(['reminder:3:2026-11-30T09:00:new']);
+    });
+
+    it('에이전트가 꺼져 계획에서 빠진 반복 알림 예약은 취소한다', () => {
+      const diff = diffPlan({
+        plan: [item('c1', 10)],
+        scheduled: [managed('c1'), managed('reminder:3:x')],
+        now: NOW,
+        limit: 64,
+      });
+      expect(diff).toEqual({ toAdd: [], toCancel: ['reminder:3:x'] });
+    });
+  });
 });

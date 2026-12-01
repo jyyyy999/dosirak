@@ -1,6 +1,6 @@
 import type { PlanKind } from './types';
 
-export type ChannelId = 'class' | 'assignment' | 'briefing' | 'report';
+export type ChannelId = 'class' | 'assignment' | 'briefing' | 'reminder' | 'report';
 
 export interface ChannelSpec {
   id: ChannelId;
@@ -21,6 +21,12 @@ export const CHANNELS: readonly ChannelSpec[] = [
     importance: 'DEFAULT',
   },
   {
+    id: 'reminder',
+    name: '반복 알림',
+    description: '에이전트가 정한 시각마다 울리는 알림',
+    importance: 'HIGH',
+  },
+  {
     id: 'report',
     name: '리포트',
     description: '주간·월간 가계부 리포트와 예산 알림',
@@ -38,6 +44,8 @@ export function channelForKind(kind: PlanKind): ChannelId {
       return 'class';
     case 'assignment':
       return 'assignment';
+    case 'reminder':
+      return 'reminder';
     default:
       return 'briefing';
   }
