@@ -13,7 +13,7 @@ from app.engine.push import send_push
 from app.llm import LLMUnavailable
 from app.llm.usage import restore_usage_after_rollback
 from app.models import Agent, AgentRun, AgentVersion, RunStatus, RunTrigger, User
-from app.schemas.data import DataKey, PushItem
+from app.schemas.data import INITIAL_LIST_KEYS, DataKey, PushItem
 
 logger = logging.getLogger(__name__)
 _AFTER_COMMIT = "dosirak.run_after_commit"
@@ -80,7 +80,7 @@ async def run_agent(
     db.commit()
     ctx = RunContext(owner, db, agent_id, run.started_at, run.id)
     data = dict(input_data)
-    for key in (DataKey.TRANSACTIONS, DataKey.PUSH, DataKey.NOTIFICATIONS):
+    for key in INITIAL_LIST_KEYS:
         data.setdefault(key, [])
     hooks: dict[Hashable, CommitHook] = {}
     db.info[_AFTER_COMMIT] = hooks

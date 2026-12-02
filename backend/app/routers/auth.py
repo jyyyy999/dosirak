@@ -1,6 +1,7 @@
 from fastapi import APIRouter, status
 
 from app.deps import CurrentUser, DbSession, hash_token, new_device_token
+from app.lunchboxes import default_box
 from app.models import User
 from app.schemas.auth import DeviceAuthResponse, PushTokenUpdate
 
@@ -13,6 +14,8 @@ def register_device(db: DbSession) -> DeviceAuthResponse:
     token = new_device_token()
     user = User(device_token=hash_token(token))
     db.add(user)
+    db.flush()
+    default_box(db, user.id)
     db.commit()
     return DeviceAuthResponse(user_id=user.id, token=token)
 

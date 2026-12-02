@@ -64,7 +64,7 @@ def test_create_agent_from_template_saves_version_1(
     versions = client.get(f"/agents/{agent['id']}/versions", headers=auth_headers).json()
     assert len(versions) == 1
     assert versions[0]["id"] == agent["current_version_id"]
-    assert versions[0]["change_summary"] == "템플릿에서 만듦: 가계부"
+    assert versions[0]["change_summary"] == "레시피에서 만듦: 가계부"
 
 
 def test_create_agent_name_override_and_from_config(

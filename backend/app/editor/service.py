@@ -30,7 +30,8 @@ from app.engine.block import (
     CallLLMFn,
     validate_agent_config,
 )
-from app.models import Agent, AgentVersion, Collection, FeatureRequest, NotificationPlan
+from app.lunchboxes import default_box, lock_owner
+from app.models import Agent, AgentVersion, Collection, FeatureRequest, Lunchbox, NotificationPlan
 from app.records.service import record_query, stored_specs, sync_collections
 from app.records.spec import CollectionSpec
 from app.schemas.agents import AgentCreate, AgentDetail
@@ -198,7 +199,7 @@ async def create_agent(db: Session, *, user_id: int, body: AgentCreate) -> Agent
             raw = load_template(body.template_key)
         except KeyError:
             raise EditorError(422, f"없는 템플릿입니다: {body.template_key}") from None
-        change_summary = f"템플릿에서 만듦: {raw.get('name', body.template_key)}"
+        change_summary = f"레시피에서 만듦: {raw.get('name', body.template_key)}"
     else:
         assert body.config is not None  # AgentCreate가 둘 중 하나만 오도록 검증한다.
         raw = body.config.model_dump(mode="json")
@@ -210,7 +211,17 @@ async def create_agent(db: Session, *, user_id: int, body: AgentCreate) -> Agent
     except AgentConfigError as exc:
         raise _config_error("설정 검증에 실패했습니다.", exc) from None
 
-    agent = Agent(user_id=user_id, name=config.name, template_key=body.template_key)
+    lock_owner(db, user_id)
+    box = default_box(db, user_id)
+    if body.lunchbox_id is not None:
+        box = db.scalar(
+            select(Lunchbox).where(Lunchbox.user_id == user_id, Lunchbox.id == body.lunchbox_id)
+        )
+        if box is None:
+            raise EditorError(404, "도시락을 찾을 수 없습니다.")
+    agent = Agent(
+        lunchbox_id=box.id, user_id=user_id, name=config.name, template_key=body.template_key
+    )
     db.add(agent)
     db.flush()
     version = _append_version(db, agent, config, change_summary)
@@ -219,6 +230,7 @@ async def create_agent(db: Session, *, user_id: int, body: AgentCreate) -> Agent
     await reschedule_agent(agent.id)
     return AgentDetail(
         id=agent.id,
+        lunchbox_id=box.id,
         name=agent.name,
         template_key=agent.template_key,
         current_version_id=agent.current_version_id,

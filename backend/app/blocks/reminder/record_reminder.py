@@ -9,6 +9,7 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.blocks.generic.condition import Rules
 from app.engine.block import SEOUL, Block, EmptyConfig, RunContext, register_block
 from app.models import Agent, AgentVersion, Collection, NotificationKind, NotificationPlan, Record
 from app.records.service import load_spec, lock_record, owned_collection, record_query
@@ -33,6 +34,7 @@ class Button(EmptyConfig):
 
 
 class ReminderConfig(EmptyConfig):
+    where: Rules | None = None
     collection: str
     when_field: str
     until_field: str
@@ -53,6 +55,9 @@ class ReminderConfig(EmptyConfig):
 
     def check_fields(self, spec: CollectionSpec) -> None:
         fields = {f.key: f.type for f in spec.fields if not f.hidden}
+        if self.where:
+            for rule in self.where.rules:
+                spec.validate_filter(rule)
         if fields.get(self.when_field) != "datetime" or fields.get(self.until_field) != "bool":
             raise ValueError(
                 "알림의 when_field는 날짜·시간, until_field는 예/아니오 필드여야 합니다."
@@ -61,7 +66,9 @@ class ReminderConfig(EmptyConfig):
             raise ValueError("알림 버튼 id가 중복됩니다.")
 
     def digest(self) -> str:
-        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()[:12]
+        return hashlib.sha256(
+            self.model_dump_json(exclude={"where"} if self.where is None else set()).encode()
+        ).hexdigest()[:12]
 
 
 def fire_times(due: datetime, config: ReminderConfig, now: datetime) -> list[datetime]:
@@ -145,6 +152,8 @@ def sync_record(
     for config in configs:
         config.check_fields(spec)
         data = project_record(spec, row.data_json)
+        if config.where and not config.where.accepts(data, spec, now):
+            continue
         if data.get(config.until_field) or not data.get(config.when_field):
             continue
         due = datetime.fromisoformat(data[config.when_field])

@@ -4,13 +4,14 @@
 무상태 confirm 스키마와 다르다(PR "인터페이스 변경 요청" 참고).
 """
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 
 from app import llm
 from app.deps import CurrentUser, DbSession
-from app.editor import service
+from app.editor import direct, service
 from app.editor.proposals import ProposalStore, get_proposal_store
 from app.editor.schemas import EditConfirmRequest, EditProposal, RollbackRequest
 from app.engine.block import CallLLMFn
@@ -95,6 +96,39 @@ async def rollback(
     try:
         version = await service.rollback_to(
             db, user_id=user.id, agent_id=agent_id, version=body.version
+        )
+    except service.EditorError as exc:
+        raise _http(exc) from None
+    return AgentVersionOut.model_validate(version)
+
+
+class DirectConfig(BaseModel):
+    config: dict[str, Any]
+
+
+class DirectSave(DirectConfig):
+    base_version: int
+
+
+@router.post("/{agent_id}/config/validate")
+def validate_config(
+    agent_id: int, body: DirectConfig, user: CurrentUser, db: DbSession
+) -> direct.Preview:
+    try:
+        agent = service._get_agent(db, user_id=user.id, agent_id=agent_id)
+        return direct.inspect_config(db, agent, service._current_version(db, agent), body.config)
+    except service.EditorError as exc:
+        raise _http(exc) from None
+
+
+@router.put("/{agent_id}/config", response_model=AgentVersionOut)
+async def save_config(
+    agent_id: int, body: DirectSave, user: CurrentUser, db: DbSession
+) -> AgentVersionOut:
+    try:
+        agent = service._get_agent(db, user_id=user.id, agent_id=agent_id)
+        version = await direct.save(
+            db, agent, service._current_version(db, agent), body.config, body.base_version
         )
     except service.EditorError as exc:
         raise _http(exc) from None

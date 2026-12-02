@@ -46,6 +46,8 @@ class DataKey:
     NOTIFICATIONS: Final = "notifications"  # list[NotificationPlanItem]: 폰 로컬 알림 계획
 
 
+INITIAL_LIST_KEYS = (DataKey.TRANSACTIONS, DataKey.PUSH, DataKey.NOTIFICATIONS)
+
 ManualInputKind = Literal["sms_text", "statement_file", "receipt_image", "text"]
 
 
