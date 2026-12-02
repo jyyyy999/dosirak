@@ -5,7 +5,7 @@ from pydantic import Field
 from app.engine.block import EmptyConfig, RunContext
 from app.models import Record
 from app.records.aggregate import period_window, summarize_collection
-from app.records.service import MAX_QUERY_LIMIT, CollectionView, record_query
+from app.records.service import MAX_QUERY_LIMIT, CollectionView, record_out, record_query
 from app.records.spec import SummaryPeriod
 from app.schemas.collections import RecordOut
 
@@ -21,7 +21,7 @@ def all_records(
         # G0 헬퍼의 한도를 넘는 경우 같은 시각의 기록도 id 순서로 이어 읽는다.
         query = record_query(user_id=ctx.user_id, collection_id=view.id, start=start, end=end)
         tail = query.order_by(Record.occurred_at.desc(), Record.id.desc()).offset(MAX_QUERY_LIMIT)
-        rows.extend(RecordOut.model_validate(row) for row in ctx.db.scalars(tail))
+        rows.extend(record_out(view.spec, row) for row in ctx.db.scalars(tail))
     return rows
 
 

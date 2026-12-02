@@ -10,6 +10,7 @@ import {
   parseSeoulDateTime,
   toDraftValue,
 } from '../form';
+import { describeData } from '../schema';
 import type { CollectionField } from '../types';
 
 const field = (
@@ -106,6 +107,23 @@ describe('buildRecordData', () => {
     const result = buildRecordData(WORKOUT_SPEC, draft, 'update');
     expect(result.ok && result.data.weight).toBeNull();
     expect(result.ok && result.data).not.toHaveProperty('memo');
+  });
+
+  it('계산 결과는 상세에 표시하고 수정 요청에서는 제외한다', () => {
+    const spec = {
+      ...WORKOUT_SPEC,
+      fields: [
+        ...WORKOUT_SPEC.fields,
+        field({ key: 'volume', label: '볼륨', type: 'computed', formula: 'weight * reps' }),
+      ],
+    };
+    const data = { exercise: '스쿼트', volume: 120 };
+    expect(describeData(spec, data)).toContainEqual({ key: 'volume', label: '볼륨', value: '120' });
+    const draft = makeDraft(spec, data);
+    expect(draft).not.toHaveProperty('volume');
+    const result = buildRecordData(spec, { ...draft, volume: '123' }, 'update');
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.data).not.toHaveProperty('volume');
   });
 
   it('필드별 오류를 모은다', () => {

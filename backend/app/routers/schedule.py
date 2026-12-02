@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import AwareDatetime
 from sqlalchemy import or_, select, update
 
+from app.blocks.reminder.record_reminder import replenish_reminders
 from app.db import utcnow
 from app.deps import CurrentUser, DbSession
 from app.engine import triggers
@@ -209,6 +210,8 @@ def get_notification_plan(
     end = to or start + timedelta(days=DEFAULT_PLAN_DAYS)
     if end <= start:
         raise HTTPException(422, "to는 from보다 늦어야 합니다.")
+    replenish_reminders(db, user.id, now)
+    db.commit()
     rows = db.scalars(
         select(NotificationPlan)
         .where(

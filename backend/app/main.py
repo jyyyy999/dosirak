@@ -3,11 +3,13 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from app.blocks import load_blocks
 from app.engine import api as engine_api
 from app.engine import triggers
+from app.records.validation import RecordValidationError
 from app.routers import (
     agent_edit,
     agents,
@@ -32,6 +34,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="dosirak API", version="0.1.0", lifespan=lifespan)
+
+    @app.exception_handler(RecordValidationError)
+    async def invalid_record(request: Request, exc: RecordValidationError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": {"message": "기록 값이 올바르지 않습니다.", "errors": exc.errors}},
+        )
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:

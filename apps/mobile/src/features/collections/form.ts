@@ -6,7 +6,7 @@
  */
 import { seoulDateKey, seoulParts } from '@/lib/format';
 
-import { visibleFields } from './schema';
+import { inputFields } from './schema';
 import type { CollectionField, CollectionSpec, RecordData } from './types';
 
 /** 입력 컴포넌트 상태. text·number·integer·date·datetime은 문자열, duration_min은 "시:분". */
@@ -105,7 +105,7 @@ export function toDraftValue(field: CollectionField, value: unknown): DraftValue
 /** 보이는 필드의 입력값. data가 있으면(수정·후보 미리보기) 그 값으로 채운다. */
 export function makeDraft(spec: CollectionSpec, data: RecordData = {}): Draft {
   const draft: Draft = {};
-  for (const field of visibleFields(spec)) {
+  for (const field of inputFields(spec)) {
     draft[field.key] = toDraftValue(field, data[field.key]);
   }
   return draft;
@@ -124,6 +124,8 @@ function isEmpty(value: DraftValue | undefined): boolean {
 export function parseDraftValue(field: CollectionField, draft: DraftValue | undefined): Parsed {
   if (isEmpty(draft)) return { value: null };
   switch (field.type) {
+    case 'computed':
+      return { error: '계산 필드는 직접 입력할 수 없어요' };
     case 'text':
       return { value: String(draft).trim() };
     case 'number': {
@@ -191,7 +193,7 @@ export function buildRecordData(
 ): BuildResult {
   const errors: FieldErrors = {};
   const data: RecordData = {};
-  for (const field of visibleFields(spec)) {
+  for (const field of inputFields(spec)) {
     const parsed = parseDraftValue(field, draft[field.key]);
     if ('error' in parsed) {
       errors[field.key] = parsed.error;

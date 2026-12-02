@@ -63,6 +63,24 @@ def aggregate(
     if summary.agg == "count":
         return len(present), len(present)
     numbers: list[int | float] = [value for value in present if _numeric(value)]
+    if summary.agg == "weighted_avg":
+        pairs = [
+            (row[summary.field], row[summary.weight_field])
+            for row in in_range
+            if _numeric(row.get(summary.field)) and _numeric(row.get(summary.weight_field))
+        ]
+        weights = sum(w for _, w in pairs)
+        return (
+            round(sum(v * w for v, w in pairs) / weights, AVG_DIGITS) if weights else None
+        ), len(pairs)
+    if summary.agg == "goal_seek":
+        remaining = summary.total_count - len(numbers)
+        if remaining <= 0:
+            return None, len(numbers)
+        required_avg = (summary.target * summary.total_count - sum(numbers)) / remaining
+        if summary.max_value is not None and required_avg > summary.max_value:
+            return None, len(numbers)
+        return round(required_avg, AVG_DIGITS), len(numbers)
     if summary.agg == "sum":
         return sum(numbers), len(numbers)
     if not numbers:

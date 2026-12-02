@@ -1,0 +1,31 @@
+{
+  "name": "메모",
+  "meta": {
+    "description": "생각을 메모로 남기고 다시 읽어요",
+    "icon": "notebook-pen",
+    "category": "life"
+  },
+  "triggers": [{ "type": "manual_input", "accepts": ["text"] }],
+  "steps": [
+    { "block": "text_input", "config": {} },
+    {
+      "block": "llm_extract",
+      "config": {
+        "collection": "notes",
+        "instructions": "본문에 입력 원문을 그대로 담습니다."
+      }
+    },
+    { "block": "save_records", "config": {} }
+  ],
+  "outputs": [],
+  "collections": [
+    {
+      "key": "notes",
+      "name": "메모",
+      "fields": [
+        { "key": "body", "label": "본문", "type": "text", "required": true }
+      ],
+      "display": { "primary_field": "body" }
+    }
+  ]
+}

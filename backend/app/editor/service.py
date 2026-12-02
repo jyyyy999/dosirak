@@ -10,11 +10,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.blocks.reminder.record_reminder import ReminderConfig, reminder_configs, sync_record
+from app.db import utcnow
 from app.editor.jsonpatch import JsonPatchError, apply_patch
 from app.editor.prompt import build_edit_messages, build_retry_messages
 from app.editor.proposals import ProposalExpiredError, ProposalNotFoundError, ProposalStore
@@ -29,8 +30,8 @@ from app.engine.block import (
     CallLLMFn,
     validate_agent_config,
 )
-from app.models import Agent, AgentVersion, FeatureRequest
-from app.records.service import stored_specs, sync_collections
+from app.models import Agent, AgentVersion, Collection, FeatureRequest, NotificationPlan
+from app.records.service import record_query, stored_specs, sync_collections
 from app.records.spec import CollectionSpec
 from app.schemas.agents import AgentCreate, AgentDetail
 from app.templates import load_template
@@ -129,8 +130,15 @@ def _validate_new_config(
     config = validate_agent_config(raw, previous_collections=previous_collections)
     for spec in [*config.steps, *config.outputs]:
         try:
-            BLOCK_REGISTRY[spec.block].config_schema.model_validate(spec.config, strict=True)
-        except ValidationError as exc:
+            options = BLOCK_REGISTRY[spec.block].config_schema.model_validate(
+                spec.config, strict=True
+            )
+            if isinstance(options, ReminderConfig):
+                target = next((c for c in config.collections if c.key == options.collection), None)
+                if target is None:
+                    raise ValueError("알림 대상 컬렉션이 없습니다.")
+                options.check_fields(target)
+        except ValueError as exc:
             raise AgentConfigError([f"{spec.block}: {exc}"]) from exc
     return config
 
@@ -152,6 +160,30 @@ def _previous_collections(
 
 def _sync(db: Session, agent: Agent, config: AgentConfig) -> None:
     sync_collections(db, user_id=agent.user_id, agent_id=agent.id, collections=config.collections)
+    old_plan = db.scalar(
+        select(NotificationPlan.id)
+        .where(
+            NotificationPlan.user_id == agent.user_id,
+            NotificationPlan.agent_id == agent.id,
+            NotificationPlan.plan_id.startswith("record:"),
+        )
+        .limit(1)
+    )
+    if old_plan is None and all(
+        step.block != "record_reminder" for step in [*config.steps, *config.outputs]
+    ):
+        return
+    now = utcnow()
+    for collection in db.scalars(
+        select(Collection).where(
+            Collection.user_id == agent.user_id, Collection.agent_id == agent.id
+        )
+    ):
+        configs = reminder_configs(db, collection)
+        for row in db.scalars(
+            record_query(user_id=agent.user_id, collection_id=collection.id).with_for_update()
+        ):
+            sync_record(db, collection, row, now, configs)
 
 
 # ---------------------------------------------------------------------------

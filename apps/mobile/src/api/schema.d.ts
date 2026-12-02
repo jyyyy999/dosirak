@@ -610,6 +610,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/collections/{collection_id}/views/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get View */
+        get: operations["get_view_collections__collection_id__views__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -834,7 +851,12 @@ export interface components {
              * @description 값 타입
              * @enum {string}
              */
-            type: "text" | "number" | "integer" | "bool" | "date" | "datetime" | "select" | "tags" | "duration_min";
+            type: "text" | "number" | "integer" | "bool" | "date" | "datetime" | "select" | "tags" | "duration_min" | "computed";
+            /**
+             * Formula
+             * @description computed 전용 계산식. 필드 key 또는 고유한 이름, 숫자, 괄호, + - * /, 비교, if(조건,a,b), sum/avg/min/max/count(값,…), weighted_avg(값,가중치,…), date_diff(a,b,'분'|'시간'|'일'), round(값,자릿수)를 쓴다. 날짜 차는 분 단위. 예: 휴게시간 30분 빼줘 → formula를 '퇴근 - 출근 - 30'으로 수정.
+             */
+            formula?: string | null;
             /**
              * Unit
              * @description 단위. 예: kg, 원, 회. 금액(원)은 integer만
@@ -906,6 +928,8 @@ export interface components {
             name: string;
             /** Fields */
             fields: components["schemas"]["CollectionField"][];
+            /** Views */
+            views?: components["schemas"]["CollectionViewSpec"][];
             display?: components["schemas"]["CollectionDisplay"];
         };
         /**
@@ -919,11 +943,31 @@ export interface components {
              */
             field?: string | null;
             /**
+             * Weight Field
+             * @description 가중 평균에 쓸 가중치 필드
+             */
+            weight_field?: string | null;
+            /**
+             * Target
+             * @description 목표 평균
+             */
+            target?: number | null;
+            /**
+             * Max Value
+             * @description 목표 역산에서 남은 각 항목이 받을 수 있는 최대값. 초과하면 결과는 null
+             */
+            max_value?: number | null;
+            /**
+             * Total Count
+             * @description 목표 역산의 최종 항목 수
+             */
+            total_count?: number | null;
+            /**
              * Agg
              * @description sum·avg·max·min은 숫자형 필드만, count는 아무 필드나
              * @enum {string}
              */
-            agg: "sum" | "avg" | "count" | "max" | "min";
+            agg: "sum" | "avg" | "count" | "max" | "min" | "weighted_avg" | "goal_seek";
             /**
              * Period
              * @description day=오늘, week=이번 주, month=이번 달
@@ -952,6 +996,27 @@ export interface components {
             period: ("day" | "week" | "month") | null;
             /** Items */
             items: components["schemas"]["SummaryItemOut"][];
+        };
+        /** CollectionViewSpec */
+        CollectionViewSpec: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Filter */
+            filter?: components["schemas"]["ViewFilter"][];
+            /** Sort */
+            sort?: components["schemas"]["ViewSort"][];
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Pin
+             * @default false
+             */
+            pin: boolean;
         };
         /** CourseCreate */
         CourseCreate: {
@@ -1522,7 +1587,7 @@ export interface components {
              * Agg
              * @enum {string}
              */
-            agg: "sum" | "avg" | "count" | "max" | "min";
+            agg: "sum" | "avg" | "count" | "max" | "min" | "weighted_avg" | "goal_seek";
             /**
              * Period
              * @enum {string}
@@ -1732,6 +1797,29 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** ViewFilter */
+        ViewFilter: {
+            /** Field */
+            field: string;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "=" | "!=" | "<" | ">" | "오늘" | "이번주" | "지남" | "비어있음";
+            /** Value */
+            value?: string | number | boolean | string[] | null;
+        };
+        /** ViewSort */
+        ViewSort: {
+            /** Field */
+            field: string;
+            /**
+             * Direction
+             * @default asc
+             * @enum {string}
+             */
+            direction: "asc" | "desc";
         };
         /** WeeklyReport */
         WeeklyReport: {
@@ -3433,6 +3521,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectionSummaryOut"];
+                };
+            };
+            /** @description 컬렉션·기록이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 보관된 컬렉션에는 쓸 수 없음 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 기록 검증 실패. detail.errors = {필드 key: 사유} */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_view_collections__collection_id__views__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: number;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordPage"];
                 };
             };
             /** @description 컬렉션·기록이 없음 */

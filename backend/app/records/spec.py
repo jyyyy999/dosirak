@@ -20,7 +20,7 @@
 - 기존 값이 그대로 유효한 타입 변경만 허용한다(COMPATIBLE_TYPE_CHANGES). 나머지는 거부한다.
 - 금액(단위 '원')은 integer 타입만 쓴다(AGENTS.md: 금액은 원 단위 정수).
 
-이 모듈은 app.engine.block이 import하므로 app 안의 다른 모듈을 import하지 않는다.
+실행 엔진에서도 사용하는 스키마다. 계산식 컴파일은 DB 없이 수행한다.
 """
 
 import re
@@ -29,13 +29,25 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.records.formula import Definition, compile_fields
+
 FieldType = Literal[
-    "text", "number", "integer", "bool", "date", "datetime", "select", "tags", "duration_min"
+    "text",
+    "number",
+    "integer",
+    "bool",
+    "date",
+    "datetime",
+    "select",
+    "tags",
+    "duration_min",
+    "computed",
 ]
-AggFn = Literal["sum", "avg", "count", "max", "min"]
+AggFn = Literal["sum", "avg", "count", "max", "min", "weighted_avg", "goal_seek"]
 SummaryPeriod = Literal["day", "week", "month"]
 
 TYPE_LABELS: dict[str, str] = {
+    "computed": "계산",
     "text": "텍스트",
     "number": "숫자",
     "integer": "정수",
@@ -47,6 +59,8 @@ TYPE_LABELS: dict[str, str] = {
     "duration_min": "시간(분)",
 }
 AGG_LABELS: dict[str, str] = {
+    "weighted_avg": "가중 평균",
+    "goal_seek": "목표 역산",
     "sum": "합계",
     "avg": "평균",
     "count": "개수",
@@ -55,7 +69,7 @@ AGG_LABELS: dict[str, str] = {
 }
 PERIOD_LABELS: dict[str, str] = {"day": "일간", "week": "주간", "month": "월간"}
 
-NUMERIC_TYPES = frozenset({"number", "integer", "duration_min"})
+NUMERIC_TYPES = frozenset({"number", "integer", "duration_min", "computed"})
 OPTION_TYPES = frozenset({"select", "tags"})
 MONEY_UNITS = frozenset({"원", "krw", "₩"})
 # 기록 행의 컬럼·API 필드와 헷갈리지 않도록 data 필드 key로 쓰지 않는다.
@@ -93,6 +107,15 @@ class CollectionField(_Strict):
     key: str = Field(description="필드 키(snake_case). 한 번 정하면 바꾸지 않는다")
     label: str = Field(min_length=1, max_length=50, description="화면에 보일 한국어 이름")
     type: FieldType = Field(description="값 타입")
+    formula: str | None = Field(
+        default=None,
+        description=(
+            "computed 전용 계산식. 필드 key 또는 고유한 이름, 숫자, 괄호, + - * /, 비교, "
+            "if(조건,a,b), sum/avg/min/max/count(값,…), weighted_avg(값,가중치,…), "
+            "date_diff(a,b,'분'|'시간'|'일'), round(값,자릿수)를 쓴다. 날짜 차는 분 단위. "
+            "예: 휴게시간 30분 빼줘 → formula를 '퇴근 - 출근 - 30'으로 수정."
+        ),
+    )
     unit: str | None = Field(
         default=None, max_length=12, description="단위. 예: kg, 원, 회. 금액(원)은 integer만"
     )
@@ -115,6 +138,10 @@ class CollectionField(_Strict):
 
     @model_validator(mode="after")
     def _options(self) -> "CollectionField":
+        if (self.type == "computed") != (self.formula is not None):
+            raise ValueError("계산 필드에만 formula가 필요합니다.")
+        if self.type == "computed" and self.required:
+            raise ValueError("계산 필드는 입력을 요구할 수 없습니다.")
         if self.type == "select" and not self.options:
             raise ValueError(f"필드 '{self.label}'(select)에는 options가 필요합니다.")
         if self.type in OPTION_TYPES and self.options is not None:
@@ -146,6 +173,14 @@ class CollectionSummary(_Strict):
     field: str | None = Field(
         default=None, description="집계할 필드 key. count는 null이면 기록 수를 센다"
     )
+    weight_field: str | None = Field(None, description="가중 평균에 쓸 가중치 필드")
+    target: float | None = Field(None, allow_inf_nan=False, description="목표 평균")
+    max_value: float | None = Field(
+        None,
+        allow_inf_nan=False,
+        description="목표 역산에서 남은 각 항목이 받을 수 있는 최대값. 초과하면 결과는 null",
+    )
+    total_count: int | None = Field(None, gt=0, description="목표 역산의 최종 항목 수")
     agg: AggFn = Field(description="sum·avg·max·min은 숫자형 필드만, count는 아무 필드나")
     period: SummaryPeriod = Field(description="day=오늘, week=이번 주, month=이번 달")
     label: str = Field(min_length=1, max_length=50, description="화면에 보일 이름")
@@ -156,12 +191,33 @@ class CollectionDisplay(_Strict):
     summaries: list[CollectionSummary] = Field(default_factory=list, max_length=20)
 
 
+class ViewFilter(_Strict):
+    field: str
+    op: Literal["=", "!=", "<", ">", "오늘", "이번주", "지남", "비어있음"]
+    value: str | int | float | bool | list[str] | None = None
+
+
+class ViewSort(_Strict):
+    field: str
+    direction: Literal["asc", "desc"] = "asc"
+
+
+class CollectionViewSpec(_Strict):
+    key: str = Field(pattern=r"^[a-z][a-z0-9_]{0,49}$")
+    label: str = Field(min_length=1, max_length=50)
+    filter: list[ViewFilter] = Field(default_factory=list, max_length=50)
+    sort: list[ViewSort] = Field(default_factory=list, max_length=10)
+    limit: int = Field(default=50, ge=1, le=500)
+    pin: bool = False
+
+
 class CollectionSpec(_Strict):
     """기록 모음 하나(예: 운동 기록). 에이전트 안에서 key가 유일하다."""
 
     key: str = Field(description="컬렉션 키(snake_case). 한 번 정하면 바꾸지 않는다")
     name: str = Field(min_length=1, max_length=100, description="화면에 보일 이름")
     fields: list[CollectionField] = Field(min_length=1, max_length=50)
+    views: list[CollectionViewSpec] = Field(default_factory=list, max_length=50)
     display: CollectionDisplay = Field(default_factory=CollectionDisplay)
 
     @field_validator("key")
@@ -176,10 +232,43 @@ class CollectionSpec(_Strict):
             if item.key in by_key:
                 raise ValueError(f"컬렉션 '{self.name}': 필드 key '{item.key}'가 중복됩니다.")
             by_key[item.key] = item
+        compile_fields(self.definitions())
+        if len({v.key for v in self.views}) != len(self.views):
+            raise ValueError("보기 key가 중복됩니다.")
+        for view in self.views:
+            for clause in [*view.filter, *view.sort]:
+                if clause.field not in by_key or by_key[clause.field].hidden:
+                    raise ValueError(f"보기에 없는 필드를 지정했습니다: {clause.field}")
+            for cond in view.filter:
+                if cond.op in ("오늘", "이번주", "지남") and by_key[cond.field].type not in (
+                    "date",
+                    "datetime",
+                ):
+                    raise ValueError("상대 날짜 필터에는 날짜 필드가 필요합니다.")
+                if cond.op in ("오늘", "이번주", "지남", "비어있음"):
+                    if cond.value is not None:
+                        raise ValueError(f"{cond.op} 조건에는 비교값을 지정하지 않습니다.")
+                elif cond.value is None:
+                    if cond.op in ("<", ">"):
+                        raise ValueError("크기 비교에는 값이 필요합니다.")
+                elif by_key[cond.field].type != "computed":
+                    from app.records.validation import validate_record
+
+                    cond.value = validate_record(self, {cond.field: cond.value}, partial=True)[
+                        cond.field
+                    ]
         primary = self.display.primary_field
         if primary is not None and primary not in by_key:
             raise ValueError(f"컬렉션 '{self.name}': primary_field '{primary}' 필드가 없습니다.")
         for summary in self.display.summaries:
+            if summary.agg == "weighted_avg":
+                weight = by_key.get(summary.weight_field or "")
+                if weight is None or weight.type not in NUMERIC_TYPES:
+                    raise ValueError("가중 평균에는 숫자형 weight_field가 필요합니다.")
+            if summary.agg == "goal_seek" and (
+                summary.target is None or summary.total_count is None
+            ):
+                raise ValueError("목표 역산에는 target과 total_count가 필요합니다.")
             if summary.field is None:
                 if summary.agg != "count":
                     raise ValueError(
@@ -200,6 +289,9 @@ class CollectionSpec(_Strict):
                     f"{TYPE_LABELS[target.type]}입니다."
                 )
         return self
+
+    def definitions(self) -> tuple[Definition, ...]:
+        return tuple((f.key, f.label, f.type, f.formula) for f in self.fields if not f.hidden)
 
     def field_map(self) -> dict[str, CollectionField]:
         return {item.key: item for item in self.fields}
