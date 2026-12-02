@@ -16,12 +16,7 @@ export type Trigger = NonNullable<AgentConfig['triggers']>[number];
 export type Transaction = Schemas['TransactionOut'];
 export type TransactionCreate = Schemas['TransactionCreate'];
 export type TransactionUpdate = Schemas['TransactionUpdate'];
-// 문자 파서가 일시·금액을 추정했을 때 서버가 후보에 덧붙이는 표시.
-// TODO(w3): 서버 공용 스키마(TransactionCandidate)에 필드가 올라가면 이 확장을 지운다.
-export type TransactionCandidate = Schemas['TransactionCandidate'] & {
-  occurred_at_estimated?: boolean;
-  amount_estimated?: boolean;
-};
+export type TransactionCandidate = Schemas['TransactionCandidate'];
 export type TransactionConfirmResponse = Schemas['TransactionConfirmResponse'];
 
 export type WeeklyReport = Schemas['WeeklyReport'];

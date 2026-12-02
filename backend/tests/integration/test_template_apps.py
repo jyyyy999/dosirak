@@ -8,8 +8,7 @@
 
 import asyncio
 import json
-import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -17,8 +16,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.blocks.generic.save_records import SaveRecords
-from app.blocks.schedule.save_assignments import SaveAssignmentsBlock
 from app.engine import runner
 from app.engine.block import SEOUL
 from app.engine.runner import run_agent
@@ -86,26 +83,6 @@ def pushes(monkeypatch: pytest.MonkeyPatch) -> list[PushItem]:
 
 
 @pytest.fixture
-def pending(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[dict[str, Any]]]:
-    """저장 블록이 확인 대기로 남긴 후보를 블록 출력에서 가로챈다.
-
-    TODO(w1): 엔진 러너가 RunOut.output_summary에 records·saved_*_ids를 담으면(앱 pending.ts가
-    기다리는 모양) 이 가로채기를 지우고 응답의 output_summary를 읽는다.
-    """
-    seen: dict[str, list[dict[str, Any]]] = {}
-    for cls in (SaveRecords, SaveAssignmentsBlock):
-        original = cls.run
-
-        async def spy(self: Any, ctx: Any, data: Any, config: Any, _run: Any = original) -> Any:
-            output = await _run(self, ctx, data, config)
-            seen[self.name] = list(output.get("records", []))
-            return output
-
-        monkeypatch.setattr(cls, "run", spy)
-    return seen
-
-
-@pytest.fixture
 def me(client: TestClient) -> Iterator[dict[str, str]]:
     headers = new_user_headers(client)
     client.headers.update(headers)
@@ -146,15 +123,6 @@ def seoul_clock(iso: str) -> str:
     return datetime.fromisoformat(iso).astimezone(SEOUL).strftime("%H:%M")
 
 
-def wait_for(check: Callable[[], bool], what: str, seconds: float = 5) -> None:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if check():
-            return
-        time.sleep(0.05)
-    pytest.fail(f"{what}이(가) {seconds}초 안에 일어나지 않았습니다.")
-
-
 # --- 목록·메타데이터 -----------------------------------------------------------
 
 
@@ -183,7 +151,6 @@ def test_workout_extract_confirm_summary_and_digest(
     client: TestClient,
     me: dict[str, str],
     provider: ScriptedProvider,
-    pending: dict[str, list[dict[str, Any]]],
     pushes: list[PushItem],
 ) -> None:
     agent = create_agent(client, me, "workout")
@@ -207,7 +174,8 @@ def test_workout_extract_confirm_summary_and_digest(
     )
     # 기본값(confirm_before_save)이라 저장 전에 확인을 거친다.
     assert client.get(f"/collections/{workout['id']}/records").json()["total"] == 0
-    candidates = pending["save_records"]
+    candidates = result["output_summary"]["records"]
+    assert result["output_summary"]["saved_record_ids"] == []
     assert [c["data"]["exercise"] for c in candidates] == ["벤치프레스", "스쿼트"]
     assert {c["pending_reason"] for c in candidates} == {"저장 전 확인이 필요합니다."}
 
@@ -236,7 +204,6 @@ def test_workout_low_confidence_and_bad_rows_are_not_saved(
     client: TestClient,
     me: dict[str, str],
     provider: ScriptedProvider,
-    pending: dict[str, list[dict[str, Any]]],
 ) -> None:
     agent = create_agent(client, me, "workout")
     workout = collection_of(client, agent, "workout")
@@ -246,8 +213,8 @@ def test_workout_low_confidence_and_bad_rows_are_not_saved(
             ({"exercise": "풀업", "sets": 3, "reps": 8}, 0.9),  # 무게 없음 → 검증 실패
         )
     )
-    run(client, agent, text="데드 120 3x3 풀업 3x8")
-    (low,) = pending["save_records"]
+    result = run(client, agent, text="데드 120 3x3 풀업 3x8")
+    (low,) = result["output_summary"]["records"]
     assert low["data"]["exercise"] == "데드리프트"
     assert low["pending_reason"] == "추출 신뢰도가 낮아 확인이 필요합니다."
     assert client.get(f"/collections/{workout['id']}/records").json()["total"] == 0
@@ -268,7 +235,6 @@ def test_reflection_free_text_reminder_and_weekly_digest(
     client: TestClient,
     me: dict[str, str],
     provider: ScriptedProvider,
-    pending: dict[str, list[dict[str, Any]]],
     pushes: list[PushItem],
 ) -> None:
     agent = create_agent(client, me, "reflection")
@@ -286,8 +252,10 @@ def test_reflection_free_text_reminder_and_weekly_digest(
             )
         )
     )
-    run(client, agent, text="오늘은 기분 좋았다. 운동은 했는데 야식이 아쉽다. 내일은 일찍 자자.")
-    confirm_records(client, reflection["id"], pending["save_records"])
+    result = run(
+        client, agent, text="오늘은 기분 좋았다. 운동은 했는데 야식이 아쉽다. 내일은 일찍 자자."
+    )
+    confirm_records(client, reflection["id"], result["output_summary"]["records"])
     (record,) = client.get(f"/collections/{reflection['id']}/records").json()["items"]
     assert record["data"] == {
         "mood": "좋음",
@@ -361,7 +329,6 @@ def test_assignment_notice_pending_confirm_saves_and_refreshes_plan(
     client: TestClient,
     me: dict[str, str],
     provider: ScriptedProvider,
-    pending: dict[str, list[dict[str, Any]]],
 ) -> None:
     alarm = create_agent(client, me, "class_alarm")
     notice = create_agent(client, me, "assignment_notice")
@@ -376,11 +343,13 @@ def test_assignment_notice_pending_confirm_saves_and_refreshes_plan(
             ({"course": "물리학", "title": "중간 보고서", "due_at": due(5)}, 0.9),
         )
     )
-    run(client, notice, text="[자료구조] 연결 리스트 구현 3일 뒤 자정까지\n[물리학] 중간 보고서")
+    result = run(
+        client, notice, text="[자료구조] 연결 리스트 구현 3일 뒤 자정까지\n[물리학] 중간 보고서"
+    )
     # 확인 전에는 아무것도 저장되지 않고 알림 계획도 그대로다.
     assert client.get("/assignments").json() == []
     assert assignment_kinds(client) == []
-    first, second = pending["save_assignments"]
+    first, second = result["output_summary"]["records"]
     assert first["assignment"]["course_id"] == course["id"]
     assert second["assignment"]["course_id"] is None
     assert second["assignment"]["title"] == "[물리학] 중간 보고서"  # 미분류는 과목명을 남긴다
@@ -400,7 +369,6 @@ def test_assignment_notice_auto_save_emits_data_changed_after_commit(
     client: TestClient,
     me: dict[str, str],
     provider: ScriptedProvider,
-    pending: dict[str, list[dict[str, Any]]],
 ) -> None:
     alarm = create_agent(client, me, "class_alarm")
     config = client.get("/templates/assignment_notice").json()["config"]
@@ -414,19 +382,16 @@ def test_assignment_notice_auto_save_emits_data_changed_after_commit(
             ({"course": "자료구조", "title": "낮은 신뢰도", "due_at": due(4)}, 0.3),
         )
     )
-    run(client, notice, text="연결 리스트 구현 (자료구조)")
+    result = run(client, notice, text="연결 리스트 구현 (자료구조)")
     assert [a["title"] for a in client.get("/assignments").json()] == [
         "[자료구조] 연결 리스트 구현"
     ]
-    (low,) = pending["save_assignments"]
+    (low,) = result["output_summary"]["records"]
     assert low["pending_reason"] == "추출 신뢰도가 낮아 확인이 필요합니다."
 
     # 블록이 커밋 뒤에 data_changed(assignments)를 발생시켜 수업 알림 계획이 갱신된다.
-    def alarm_refreshed() -> bool:
-        runs = client.get(f"/agents/{alarm['id']}/runs").json()
-        return any(r["trigger"] == "data_changed" and r["status"] == "succeeded" for r in runs)
-
-    wait_for(alarm_refreshed, "수업 알림 에이전트의 data_changed 실행")
+    runs = client.get(f"/agents/{alarm['id']}/runs").json()
+    assert any(r["trigger"] == "data_changed" and r["status"] == "succeeded" for r in runs)
     assert len(assignment_kinds(client)) >= 1
 
     # 같은 공지를 다시 넣어도 과제가 두 번 생기지 않는다.
@@ -511,7 +476,6 @@ def test_editor_changes_supplement_time_to_nine(client: TestClient, me: dict[str
     version = client.post(path + "/edit/confirm", json={"proposal_id": body["proposal_id"]}).json()
     assert version["config"]["steps"][0]["config"]["schedules"][0]["time"] == "09:00"
     # 확정만으로는 알림 계획이 바뀌지 않는다(다음 실행 때 맞춰진다).
-    # TODO(w1): 확정 직후 1회 실행이 생기면 이 단언을 9시 기준으로 바꾼다.
     stale = client.get("/notifications/plan").json()["items"]
     assert {seoul_clock(i["fire_at"]) for i in stale} == {"08:00"}
     # 새 버전으로 실행하면 알림 계획이 9시로 바뀌고 8시 알림은 남지 않는다.
@@ -525,20 +489,22 @@ def test_editor_changes_supplement_time_to_nine(client: TestClient, me: dict[str
     assert rolled["config"]["steps"][0]["config"]["schedules"][0]["time"] == "08:00"
 
 
-# --- 알려진 엔진 한계(기대 동작을 적어 두고, 고쳐지면 XPASS로 알린다) -------------------
-
-
-@pytest.mark.xfail(
-    reason="TODO(w1): runner가 RunOut.output_summary에 records·saved_record_ids를 담지 않는다",
-    strict=False,
-)
-def test_run_summary_exposes_pending_records(
+def test_run_summary_exposes_saved_record_ids(
     client: TestClient, me: dict[str, str], provider: ScriptedProvider
 ) -> None:
-    agent = create_agent(client, me, "workout")
+    config = client.get("/templates/workout").json()["config"]
+    save = next(step for step in config["steps"] if step["block"] == "save_records")
+    save["config"]["confirm_before_save"] = False
+    agent = client.post("/agents", json={"config": config}).json()
     provider.queue(extracted(({"exercise": "벤치", "weight": 80, "sets": 5, "reps": 5}, 0.95)))
     summary = run(client, agent, text="벤치 80 5x5")["output_summary"]
-    assert len(summary["records"]) == 1
+    workout = collection_of(client, agent, "workout")
+    (record,) = client.get(f"/collections/{workout['id']}/records").json()["items"]
+    assert summary["saved_record_ids"] == [record["id"]]
+    assert summary["records"] == []
+
+
+# --- 알려진 편집기 한계 ------------------------------------------------------------
 
 
 @pytest.mark.xfail(

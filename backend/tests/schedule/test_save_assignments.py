@@ -3,13 +3,13 @@
 from collections.abc import Iterator
 from datetime import UTC, datetime, time
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.blocks import load_blocks
-from app.blocks.schedule import emit
 from app.blocks.schedule.save_assignments import SAVED_ASSIGNMENT_IDS, SaveAssignmentsBlock
 from app.db import Base
 from app.engine.block import RunContext, merge_step_output, validate_agent_config
@@ -24,19 +24,7 @@ NOTICE = load_template("assignment_notice")["collections"][0]
 
 
 @pytest.fixture
-def emitted(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, str]]:
-    """data_changed 실행 대신 호출 기록만 남긴다(실제 엔진·SessionLocal을 건드리지 않는다)."""
-    calls: list[tuple[int, str]] = []
-
-    async def fake(user_id: int, entity: str) -> None:
-        calls.append((user_id, entity))
-
-    monkeypatch.setattr(emit, "_emit", fake)
-    return calls
-
-
-@pytest.fixture
-def ctx(emitted: list[tuple[int, str]]) -> Iterator[RunContext]:
+def ctx() -> Iterator[RunContext]:
     load_blocks()
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -107,8 +95,10 @@ async def test_no_course_text_is_plain_uncategorized(ctx: RunContext) -> None:
 
 
 async def test_confirm_before_save_keeps_everything_pending(
-    ctx: RunContext, emitted: list[tuple[int, str]]
+    ctx: RunContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    after_commit = Mock()
+    monkeypatch.setattr("app.blocks.schedule.save_assignments.after_commit", after_commit)
     out = await run(ctx, [candidate(), candidate(title="과제 2")], confirm_before_save=True)
     assert assignments(ctx) == []
     first = out[DataKey.RECORDS][0]
@@ -120,8 +110,7 @@ async def test_confirm_before_save_keeps_everything_pending(
         "title": "과제 1",
         "due_at": seoul(12, 5, 23, 59).astimezone(UTC).isoformat(),
     }
-    ctx.db.commit()
-    assert emitted == []  # 저장한 것이 없으면 알림 계획을 건드리지 않는다
+    after_commit.assert_not_called()
 
 
 async def test_low_confidence_past_due_and_invalid_go_pending(ctx: RunContext) -> None:
@@ -201,29 +190,3 @@ async def test_users_are_isolated(ctx: RunContext) -> None:
     titles = {a.title for a in assignments(ctx)}
     # 남의 과제와 같아도 중복이 아니고, 남의 수업에는 붙지 않는다.
     assert titles == {"과제 1", "[물리학] 보고서"}
-
-
-async def test_emit_is_scheduled_only_after_commit(
-    ctx: RunContext, emitted: list[tuple[int, str]]
-) -> None:
-    import asyncio
-
-    await run(ctx, [candidate()])
-    await asyncio.sleep(0)
-    assert emitted == []  # flush만 했으므로 아직
-    ctx.db.commit()
-    await asyncio.sleep(0)
-    assert emitted == [(ctx.user_id, "assignments")]
-    ctx.db.commit()
-    await asyncio.sleep(0)
-    assert len(emitted) == 1  # 한 번만
-
-
-async def test_emit_is_dropped_on_rollback(ctx: RunContext, emitted: list[tuple[int, str]]) -> None:
-    import asyncio
-
-    await run(ctx, [candidate()])
-    ctx.db.rollback()
-    ctx.db.commit()
-    await asyncio.sleep(0)
-    assert emitted == [] and assignments(ctx) == []

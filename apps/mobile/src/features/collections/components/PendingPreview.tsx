@@ -54,7 +54,7 @@ function CandidateCard({
 }) {
   const c = item.candidate;
   // 고친 값이 아니라 처음 추출된 값으로 보여준다(편집 중에는 입력칸이 대신 보인다).
-  const rows = describeData(spec, c.data);
+  const rows = describeData(spec, c.data ?? {});
   const prefix = `candidate-${item.id}-`;
   return (
     <View testID={`candidate-${item.id}`} className="border-b border-gray-100 py-3">

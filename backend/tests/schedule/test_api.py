@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import utcnow
 from app.engine import runner, triggers
+from app.engine.block import SEOUL
 from app.models import Course, NotificationPlan
 
 COURSE = {"name": "자료구조", "weekday": 0, "start_time": "09:00", "end_time": "10:15"}
@@ -338,14 +339,17 @@ def alarm_agent(
 
 @pytest.mark.usefixtures("alarm_agent")
 def test_assignment_change_rebuilds_plan_through_engine(me: Device, other: Device) -> None:
-    # 템플릿(class_alarm)은 [24, 1]시간 전을 쓴다. 마감을 5일 뒤로 잡아 둘 다 미래다.
-    created = me.call(
-        "POST", "/assignments", json={"title": "보고서", "due_at": due_in(days=5, hours=1)}
-    ).json()
+    # 금요일 정오 마감이라 아침 브리핑과 24시간·1시간 전 알림이 모두 생긴다.
+    due = (utcnow().astimezone(SEOUL) + timedelta(days=4)).replace(hour=12, minute=0)
+    response = me.call("POST", "/assignments", json={"title": "보고서", "due_at": due.isoformat()})
+    assert response.status_code == 201, response.text
+    created = response.json()
     plan = me.call("GET", "/notifications/plan", params={"to": due_in(days=10)}).json()["items"]
-    assert [i["kind"] for i in plan] == ["assignment", "assignment"]
-    assert [i["title"] for i in plan] == ["과제 마감 1일 전", "과제 마감 1시간 전"]
-    assert "보고서" in plan[0]["body"]
+    assignments = [i for i in plan if i["kind"] == "assignment"]
+    assert [i["title"] for i in assignments] == ["과제 마감 1일 전", "과제 마감 1시간 전"]
+    assert "보고서" in assignments[0]["body"]
+    (briefing,) = [i for i in plan if i["kind"] == "briefing"]
+    assert "보고서" in briefing["body"]
 
     me.call("PATCH", f"/assignments/{created['id']}", json={"done": True})
     assert (
@@ -363,7 +367,7 @@ def test_course_change_rebuilds_plan_through_engine(me: Device) -> None:
     classes = [i for i in plan if i["kind"] == "class"]
     assert len(classes) == 7  # 요일마다 7일 안에 정확히 한 번
     assert all(i["deeplink"].startswith("dosirak://timetable?course=") for i in classes)
-    assert any(i["plan_id"].startswith("briefing-") for i in plan)  # 템플릿 기본값: 브리핑 켜짐
+    assert any(i["kind"] == "briefing" for i in plan)  # 템플릿 기본값: 브리핑 켜짐
 
     for course in me.call("GET", "/courses").json():
         me.call("DELETE", f"/courses/{course['id']}")

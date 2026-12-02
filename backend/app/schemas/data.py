@@ -69,6 +69,8 @@ class TransactionCandidate(BaseModel):
 
     occurred_at: AwareDatetime
     amount: KRW  # 결제 양수, 취소·환불 음수
+    occurred_at_estimated: bool = False
+    amount_estimated: bool = False
     merchant: str
     category: str | None = None
     payment_method: str | None = None  # 예: "신한카드", "현금"
@@ -82,6 +84,12 @@ class TransactionCandidate(BaseModel):
     pending_reason: str | None = None
 
 
+class AssignmentDraft(TypedDict):
+    course_id: int | None
+    title: str
+    due_at: AwareDatetime
+
+
 class RecordCandidate(BaseModel):
     """추출 블록(llm_extract 등)이 만든 기록 후보. 저장 전 상태라 id가 없다.
 
@@ -91,6 +99,8 @@ class RecordCandidate(BaseModel):
     collection: str = Field(description="대상 컬렉션 key")
     occurred_at: AwareDatetime | None = None  # 없으면 실행 시각(ctx.now)
     data: dict[str, Any] = Field(default_factory=dict)
+    estimated_fields: list[str] | None = None
+    assignment: AssignmentDraft | None = None  # 과제 공지에서 추출한 과제 후보
     # 추출 신뢰도 0~1. LLM 추출 결과에만 채운다.
     confidence: float | None = Field(default=None, ge=0, le=1)
     # 확인이 필요한 이유(사용자에게 보이는 한국어)

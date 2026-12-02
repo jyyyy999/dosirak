@@ -433,10 +433,29 @@ export interface paths {
         /**
          * Get Notification Plan
          * @description fire_at이 [from, to) 안인 알림 계획. 기본은 지금부터 7일.
+         *
+         *     에이전트의 반복 알림(agent_id가 있는 계획)은 켜져 있는 에이전트 것만 돌려준다.
          */
         get: operations["get_notification_plan_notifications_plan_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Notification Action */
+        post: operations["apply_notification_action_notifications_actions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -710,6 +729,18 @@ export interface components {
              * @default false
              */
             done: boolean;
+        };
+        /** AssignmentDraft */
+        AssignmentDraft: {
+            /** Course Id */
+            course_id: number | null;
+            /** Title */
+            title: string;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
         };
         /** AssignmentOut */
         AssignmentOut: {
@@ -1145,10 +1176,62 @@ export interface components {
             budget_used_percent?: number | null;
         };
         /**
+         * NotificationAction
+         * @description 알림에 붙는 버튼 한 개. record가 없으면 누르기만 하는 버튼(알림 닫기)이다.
+         */
+        NotificationAction: {
+            /**
+             * Id
+             * @description 계획 안에서 고유한 버튼 id
+             */
+            id: string;
+            /**
+             * Label
+             * @description 버튼에 보이는 한국어 문구
+             */
+            label: string;
+            record?: components["schemas"]["NotificationActionRecord"] | null;
+        };
+        /** NotificationActionIn */
+        NotificationActionIn: {
+            /** Plan Id */
+            plan_id: string;
+            /** Action Id */
+            action_id: string;
+            /** Acted At */
+            acted_at?: string | null;
+        };
+        /** NotificationActionOut */
+        NotificationActionOut: {
+            /** Plan Id */
+            plan_id: string;
+            /** Action Id */
+            action_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "recorded" | "duplicate" | "noop";
+            /** Record Id */
+            record_id?: number | null;
+        };
+        /**
+         * NotificationActionRecord
+         * @description 알림 버튼을 누르면 저장할 기록. collection은 계획의 에이전트가 가진 컬렉션 key.
+         */
+        NotificationActionRecord: {
+            /** Collection */
+            collection: string;
+            /** Data */
+            data?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
          * NotificationKind
          * @enum {string}
          */
-        NotificationKind: "class" | "assignment" | "other";
+        NotificationKind: "class" | "assignment" | "briefing" | "reminder" | "other";
         /**
          * NotificationPlanItem
          * @description 폰 로컬 알림 계획 한 건. NotificationPlan 테이블 행과 1:1.
@@ -1171,6 +1254,10 @@ export interface components {
             /** Deeplink */
             deeplink?: string | null;
             kind: components["schemas"]["NotificationKind"];
+            /** Agent Id */
+            agent_id?: number | null;
+            /** Actions */
+            actions?: components["schemas"]["NotificationAction"][] | null;
         };
         /**
          * NotificationPlanOut
@@ -1218,6 +1305,32 @@ export interface components {
         PushTokenUpdate: {
             /** Expo Push Token */
             expo_push_token: string;
+        };
+        /**
+         * RecordCandidate
+         * @description 추출 블록(llm_extract 등)이 만든 기록 후보. 저장 전 상태라 id가 없다.
+         *
+         *     data는 컬렉션 스키마로 아직 검증되지 않은 값이다. save_records(ctx.add_records)가 검증한다.
+         */
+        RecordCandidate: {
+            /**
+             * Collection
+             * @description 대상 컬렉션 key
+             */
+            collection: string;
+            /** Occurred At */
+            occurred_at?: string | null;
+            /** Data */
+            data?: {
+                [key: string]: unknown;
+            };
+            /** Estimated Fields */
+            estimated_fields?: string[] | null;
+            assignment?: components["schemas"]["AssignmentDraft"] | null;
+            /** Confidence */
+            confidence?: number | null;
+            /** Pending Reason */
+            pending_reason?: string | null;
         };
         /**
          * RecordCreate
@@ -1330,6 +1443,10 @@ export interface components {
         RunOutputSummary: {
             /** Saved Transaction Ids */
             saved_transaction_ids?: number[];
+            /** Records */
+            records?: components["schemas"]["RecordCandidate"][];
+            /** Saved Record Ids */
+            saved_record_ids?: number[];
             /** Pending */
             pending?: components["schemas"]["TransactionCandidate"][];
             /** Parse Failures */
@@ -1454,6 +1571,16 @@ export interface components {
             occurred_at: string;
             /** Amount */
             amount: number;
+            /**
+             * Occurred At Estimated
+             * @default false
+             */
+            occurred_at_estimated: boolean;
+            /**
+             * Amount Estimated
+             * @default false
+             */
+            amount_estimated: boolean;
             /** Merchant */
             merchant: string;
             /** Category */
@@ -2838,6 +2965,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_notification_action_notifications_actions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationActionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationActionOut"];
                 };
             };
             /** @description Validation Error */

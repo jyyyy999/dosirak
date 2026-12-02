@@ -1,4 +1,6 @@
 import asyncio
+import logging
+from collections.abc import Awaitable, Callable, Hashable
 from typing import Any
 
 from fastapi.encoders import jsonable_encoder
@@ -12,6 +14,16 @@ from app.llm import LLMUnavailable
 from app.llm.usage import restore_usage_after_rollback
 from app.models import Agent, AgentRun, AgentVersion, RunStatus, RunTrigger, User
 from app.schemas.data import DataKey, PushItem
+
+logger = logging.getLogger(__name__)
+_AFTER_COMMIT = "dosirak.run_after_commit"
+
+type CommitHook = Callable[[], Awaitable[object]]
+
+
+def after_commit(db: Session, key: Hashable, callback: CommitHook) -> None:
+    """실행 중에 예약한 훅을 블록 변경의 커밋이 성공한 뒤 한 번 호출한다."""
+    db.info.setdefault(_AFTER_COMMIT, {})[key] = callback
 
 
 class AgentUnavailable(LookupError):
@@ -70,6 +82,8 @@ async def run_agent(
     data = dict(input_data)
     for key in (DataKey.TRANSACTIONS, DataKey.PUSH, DataKey.NOTIFICATIONS):
         data.setdefault(key, [])
+    hooks: dict[Hashable, CommitHook] = {}
+    db.info[_AFTER_COMMIT] = hooks
     stage = "설정"
     try:
         config = validate_agent_config(raw)
@@ -112,6 +126,8 @@ async def run_agent(
                 for k in (
                     DataKey.NOTIFICATIONS,
                     DataKey.SAVED_TRANSACTION_IDS,
+                    DataKey.RECORDS,
+                    DataKey.SAVED_RECORD_IDS,
                     DataKey.REPORT,
                     DataKey.PENDING,
                     DataKey.PARSE_FAILURES,
@@ -125,7 +141,14 @@ async def run_agent(
         restore_usage_after_rollback(db)
         run.status = RunStatus.SKIPPED_LLM if isinstance(exc, LLMUnavailable) else RunStatus.FAILED
         run.error = f"{stage}: {str(exc) or type(exc).__name__}"
-    else:
+    finally:
+        db.info.pop(_AFTER_COMMIT, None)
+    if run.status not in (RunStatus.FAILED, RunStatus.SKIPPED_LLM):
+        for key, callback in hooks.items():
+            try:
+                await callback()
+            except Exception:
+                logger.exception("커밋 후 훅 실행에 실패했습니다. (%s)", key)
         summary["push"] = await send_push(token, items)
         run.output_summary = summary
         run.status = RunStatus.SUCCEEDED

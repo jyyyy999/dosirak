@@ -6,7 +6,12 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 
 from app.engine.block import AgentConfig
 from app.models import RunStatus, RunTrigger
-from app.schemas.data import NotificationPlanItem, ParseFailure, TransactionCandidate
+from app.schemas.data import (
+    NotificationPlanItem,
+    ParseFailure,
+    RecordCandidate,
+    TransactionCandidate,
+)
 
 
 class _ORM(BaseModel):
@@ -78,6 +83,8 @@ UploadKind = Literal["statement_file", "receipt_image"]
 
 class RunOutputSummary(TypedDict, total=False):
     saved_transaction_ids: list[int]
+    records: list[RecordCandidate]
+    saved_record_ids: list[int]
     pending: list[TransactionCandidate]
     parse_failures: list[ParseFailure]
     report: dict[str, Any]
