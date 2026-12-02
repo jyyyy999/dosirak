@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ensureDeviceToken } from '@/api/client';
 import { queryClient } from '@/api/queryClient';
 import { colors } from '@/components/theme';
+import { useDeviceSync } from '@/features/device-sync';
 import { useNotificationSync, useNotificationTapRouting } from '@/notifications';
 import { OfflineSync } from '@/offline/OfflineSync';
 import { ShareIntentRoot } from '@/share/ShareIntent';
@@ -21,6 +22,8 @@ function DeviceAuth() {
 function NotificationBridge() {
   useNotificationSync();
   useNotificationTapRouting();
+  // B1b: 기록을 폰 캘린더·미리알림으로 내보내는 매핑 동기화.
+  useDeviceSync();
   return null;
 }
 

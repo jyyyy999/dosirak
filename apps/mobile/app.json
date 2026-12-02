@@ -41,6 +41,13 @@
         }
       ],
       [
+        "expo-calendar",
+        {
+          "calendarPermission": "기록을 'dosirak' 캘린더에 일정으로 넣으려면 캘린더 권한이 필요해요.",
+          "remindersPermission": "기록을 미리알림으로 넣고 완료 여부를 받아오려면 미리알림 권한이 필요해요."
+        }
+      ],
+      [
         "expo-share-intent",
         {
           "androidIntentFilters": ["text/*"],

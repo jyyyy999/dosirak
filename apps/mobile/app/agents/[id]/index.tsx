@@ -18,6 +18,7 @@ import {
   Segmented,
 } from '@/components/ui';
 import { errorMessage } from '@/features/api';
+import { DeviceExportCard } from '@/features/device-sync';
 import {
   useAgent,
   useDeleteAgent,
@@ -163,6 +164,8 @@ export default function AgentDetailScreen() {
         versionId={data.current_version_id}
         visible={tab === 'config'}
       />
+
+      <DeviceExportCard agentId={id} config={data.config} visible={tab === 'config'} />
 
       {tab === 'runs' ? (
         <Card>

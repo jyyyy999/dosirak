@@ -15,6 +15,7 @@ import {
   Row,
   Screen,
 } from '@/components/ui';
+import { DeviceSyncSettingsCard } from '@/features/device-sync';
 import { PERMISSION_LABEL, useNotificationPermission } from '@/features/notificationPermission';
 import { useBlocks, useUsageSummary } from '@/features/queries';
 import { blockLabel } from '@/lib/configView';
@@ -96,6 +97,8 @@ export default function SettingsScreen() {
           />
         ) : null}
       </Card>
+
+      <DeviceSyncSettingsCard />
 
       <Card>
         <CardTitle title="입력 자동화" />
