@@ -26,7 +26,7 @@ describe('에이전트 탭', () => {
     });
     await renderScreen(<AgentsScreen />);
     expect(await screen.findByText('목록을 불러올 수 없습니다.')).toBeOnTheScreen();
-    expect(screen.queryByText('아직 에이전트가 없어요')).toBeNull();
+    expect(screen.queryByText('아직 반찬이 없어요')).toBeNull();
   });
 
   it('내 에이전트와 템플릿을 보여주고, 스위치로 끈다', async () => {
@@ -64,7 +64,7 @@ describe('에이전트 탭', () => {
       ],
     });
     await renderScreen(<AgentsScreen />);
-    expect(await screen.findByText('아직 에이전트가 없어요')).toBeOnTheScreen();
+    expect(await screen.findByText('아직 반찬이 없어요')).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId('template-add-ledger'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/agents/5'));
   });
