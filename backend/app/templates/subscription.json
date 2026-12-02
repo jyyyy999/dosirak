@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "description": "매달 반복되는 결제를 찾아 구독으로 모으고 결제 전날 알려 줘요",
+    "icon": "repeat",
+    "category": "finance"
+  },
+  "name": "구독 관리",
+  "triggers": [
+    { "type": "data_changed", "entity": "transactions" },
+    { "type": "schedule", "cron": "10 0 * * *", "timezone": "Asia/Seoul" }
+  ],
+  "steps": [
+    {
+      "block": "detect_subscriptions",
+      "config": {
+        "collection": "subscriptions",
+        "min_occurrences": 3,
+        "amount_tolerance_percent": 10
+      }
+    },
+    {
+      "block": "subscription_reminder",
+      "config": { "collection": "subscriptions", "time": "21:00", "days_before": 1 }
+    }
+  ],
+  "outputs": [
+    {
+      "block": "digest_report",
+      "config": { "collection": "subscriptions", "period": "month", "title": "이번 달 구독 합계" },
+      "trigger": { "type": "schedule", "cron": "0 9 1 * *", "timezone": "Asia/Seoul" }
+    }
+  ],
+  "collections": [
+    {
+      "key": "subscriptions",
+      "name": "구독",
+      "fields": [
+        { "key": "service", "label": "서비스명", "type": "text", "required": true },
+        { "key": "amount", "label": "금액", "type": "integer", "unit": "원", "required": true },
+        { "key": "billing_day", "label": "결제일", "type": "integer", "unit": "일" },
+        { "key": "next_payment_date", "label": "다음 결제 예정일", "type": "date" }
+      ],
+      "display": {
+        "primary_field": "service",
+        "summaries": [
+          { "field": "amount", "agg": "sum", "period": "month", "label": "이번 달 구독 합계" },
+          { "field": null, "agg": "count", "period": "month", "label": "구독 수" }
+        ]
+      }
+    }
+  ]
+}

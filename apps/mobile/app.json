@@ -34,6 +34,13 @@
         }
       ],
       [
+        "expo-audio",
+        {
+          "microphonePermission": "강의·메모를 녹음해 기록하려면 마이크 권한이 필요해요.",
+          "enableBackgroundRecording": true
+        }
+      ],
+      [
         "expo-share-intent",
         {
           "androidIntentFilters": ["text/*"],
