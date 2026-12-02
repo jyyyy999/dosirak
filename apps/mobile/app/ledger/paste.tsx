@@ -70,9 +70,9 @@ export default function PasteSmsScreen() {
       ) : !isPending && !agent ? (
         <Banner
           tone="orange"
-          title="가계부 에이전트가 없어요"
-          description="에이전트 탭에서 가계부 템플릿을 추가해 주세요"
-          onPress={() => router.push('/agents')}
+          title="가계부 반찬이 없어요"
+          description="도시락 탭에서 가계부 레시피로 반찬을 만들어 주세요"
+          onPress={() => router.push('/lunchboxes')}
         />
       ) : null}
       <Card>

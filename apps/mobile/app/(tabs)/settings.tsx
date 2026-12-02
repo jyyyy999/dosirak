@@ -48,7 +48,7 @@ export default function SettingsScreen() {
               sub={`${usage.data.calls.toLocaleString('en-US')}회 호출 · 토큰 ${(usage.data.total_input_tokens + usage.data.total_output_tokens).toLocaleString('en-US')}개`}
             />
             <View className="mt-4">
-              <Text className="mb-1 text-sm font-semibold text-gray-500">블록별</Text>
+              <Text className="mb-1 text-sm font-semibold text-gray-500">재료별</Text>
               {blocks.isError ? (
                 <ErrorView error={blocks.error} onRetry={() => void blocks.refetch()} />
               ) : byBlock.length === 0 ? (

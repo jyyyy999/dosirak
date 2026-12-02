@@ -152,7 +152,7 @@ export default function AssignmentEditScreen() {
           </View>
         </View>
         <Text className="text-xs text-gray-400">
-          마감 알림 시점은 수업·과제 알림 에이전트 설정에서 바꿀 수 있어요.
+          마감 알림 시점은 수업·과제 알림 반찬 설정에서 바꿀 수 있어요.
         </Text>
       </Card>
     </Screen>

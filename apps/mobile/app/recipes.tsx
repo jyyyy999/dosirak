@@ -1,0 +1,81 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Stack, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Text } from 'react-native';
+import { apiFetch } from '@/api/client';
+import { Card, Screen } from '@/components/ui';
+import { Action, message, useBoxes } from '@/features/lunchbox/common';
+import { icon, type Recipe } from '@/features/lunchbox/catalog';
+export default function Recipes() {
+  const router = useRouter(),
+    cache = useQueryClient(),
+    boxes = useBoxes();
+  const [key, select] = useState<string | null>(null),
+    [browse, setBrowse] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const recipes = useQuery({
+    queryKey: ['recipes'],
+    queryFn: () => apiFetch<Recipe[]>('/recipes'),
+    enabled: browse,
+    retry: false,
+  });
+  async function cook(id: number) {
+    setBusy(true);
+    setError('');
+    try {
+      const dish = await apiFetch<{ id: number }>(
+        key ? '/recipes/' + encodeURIComponent(key) + '/cook' : '/agents',
+        {
+          method: 'POST',
+          json: {
+            lunchbox_id: id,
+            ...(!key && { config: { name: '새 반찬', steps: [], outputs: [], triggers: [] } }),
+          },
+        },
+      );
+      await cache.invalidateQueries();
+      router.replace(`/agents/${dish.id}/assemble`);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: '반찬 담기' }} />
+      {key !== null ? (
+        <Card>
+          <Text>도시락 선택</Text>
+          {boxes.error && <Text>{message(boxes.error)}</Text>}
+          {boxes.data?.map((b) => (
+            <Action key={b.id} disabled={busy} label={b.name} onPress={() => void cook(b.id)} />
+          ))}
+          <Action label="다시 고르기" onPress={() => select(null)} />
+        </Card>
+      ) : browse ? (
+        <>
+          <Text>레시피</Text>
+          {recipes.error && <Text>{message(recipes.error)}</Text>}
+          {recipes.data?.map((r) => (
+            <Card key={r.key}>
+              <Text>{r.name}</Text>
+              <Text>{r.description}</Text>
+              <Text accessibilityLabel={r.ingredients.map((i) => i.display_name).join(', ')}>
+                {r.ingredients.map((i) => icon(i.icon)).join(' ')}
+              </Text>
+              <Action label="이 레시피로 반찬 만들기" onPress={() => select(r.key)} />
+            </Card>
+          ))}
+        </>
+      ) : (
+        <>
+          <Action label="빈 반찬으로 시작" onPress={() => select('')} />
+          <Action label="레시피에서 고르기" onPress={() => setBrowse(true)} />
+        </>
+      )}
+      <Text>{error}</Text>
+    </Screen>
+  );
+}

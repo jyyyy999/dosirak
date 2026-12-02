@@ -47,16 +47,16 @@ export default function AgentsScreen() {
         void templates.refetch();
       }}
     >
-      <Header title="에이전트" />
+      <Header title="반찬" />
 
       <Card>
-        <CardTitle title="내 에이전트" />
+        <CardTitle title="내 반찬" />
         {agents.isPending ? (
           <Loading />
         ) : agents.isError ? (
           <ErrorView error={agents.error} onRetry={() => void agents.refetch()} />
         ) : agents.data.length === 0 ? (
-          <Empty title="아직 에이전트가 없어요" description="아래 템플릿으로 바로 만들 수 있어요" />
+          <Empty title="아직 반찬이 없어요" description="아래 레시피로 바로 만들 수 있어요" />
         ) : (
           agents.data.map((agent) => {
             const meta = agent.template_key ? TEMPLATE_LABELS[agent.template_key] : undefined;
@@ -84,7 +84,7 @@ export default function AgentsScreen() {
       </Card>
 
       <Card>
-        <CardTitle title="템플릿으로 추가" />
+        <CardTitle title="레시피로 추가" />
         {templates.isPending ? (
           <Loading />
         ) : templates.isError ? (

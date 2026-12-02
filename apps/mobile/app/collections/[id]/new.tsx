@@ -15,7 +15,7 @@ type Mode = 'quick' | 'manual';
 
 /**
  * 기록 추가. 반복 알림 딥링크(dosirak://collections/{id}/new)도 여기로 온다.
- * 에이전트가 텍스트 입력을 받으면 "말로 입력"을 먼저, 아니면 스키마로 만든 폼만 보여준다.
+ * 반찬이 텍스트 입력을 받으면 "말로 입력"을 먼저, 아니면 스키마로 만든 폼만 보여준다.
  */
 export default function NewRecordScreen() {
   const router = useRouter();

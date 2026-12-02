@@ -1,3 +1,4 @@
+import { displayCopy } from '@/features/lunchbox/catalog';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
@@ -106,7 +107,7 @@ export default function EditAgentScreen() {
         <>
           <Card>
             <Text className="mb-3 text-lg font-bold text-gray-900">
-              {agent.data?.name ?? '에이전트'}를 어떻게 바꿀까요?
+              {agent.data?.name ?? '반찬'}를 어떻게 바꿀까요?
             </Text>
             <Field
               label="바꾸고 싶은 점"
@@ -132,13 +133,13 @@ export default function EditAgentScreen() {
           <Text className="px-1 pt-2 text-lg font-bold text-gray-900">
             {hasChanges ? '이렇게 바뀌어요' : '바뀌는 설정이 없어요'}
           </Text>
-          {hasChanges ? <DiffCards lines={proposal.diff_summary} /> : null}
+          {hasChanges ? <DiffCards lines={proposal.diff_summary.map(displayCopy)} /> : null}
           {proposal.unsupported.length > 0 ? (
             <Banner
               testID="unsupported-banner"
               tone="orange"
               title="아직 지원하지 않는 기능이에요"
-              description={`${proposal.unsupported.map((u) => `• ${u}`).join('\n')}\n요청은 기록해 두었어요.`}
+              description={`${proposal.unsupported.map((u) => `• ${displayCopy(u)}`).join('\n')}\n요청은 기록해 두었어요.`}
             />
           ) : null}
           <Text className="px-1 text-xs text-gray-400">
