@@ -39,3 +39,15 @@ output = 15.00
 [models."gpt-5.4-mini"]
 input = 0.75
 output = 4.50
+
+# --- STT(음성 → 텍스트, app/llm/stt.py) ---
+# 단가 단위: USD / 오디오 1분. 원화 비용 = 초 / 60 × usd_per_minute × usd_krw, 원 단위 반올림.
+# 표에 없는 모델은 비용 0으로 기록하고 경고 로그를 남긴다.
+[stt."whisper-1"]
+usd_per_minute = 0.006
+
+[stt."gpt-4o-transcribe"]
+usd_per_minute = 0.006
+
+[stt."gpt-4o-mini-transcribe"]
+usd_per_minute = 0.003
