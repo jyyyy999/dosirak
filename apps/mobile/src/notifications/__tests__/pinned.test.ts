@@ -66,7 +66,7 @@ it('pin 보기를 지울 수 없는(sticky) 알림 하나로 띄우고, 같은 �
       title: '할 일 · 오늘 1개',
       sticky: true,
       autoDismiss: false,
-      data: { source: 'dosirak-pinned', deeplink: 'dosirak://collections/7?view=today' },
+      data: { source: 'dosirak-pinned', deeplink: 'dosirak://collections/7' },
     }),
     trigger: { channelId: 'pinned' },
   });

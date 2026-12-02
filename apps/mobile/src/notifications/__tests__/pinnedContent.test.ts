@@ -23,7 +23,7 @@ describe('buildPinnedContent', () => {
     expect(content).toMatchObject({
       title: '할 일 · 오늘 할 일 2개',
       body: '• 장보기 · 18:00\n• 빨래',
-      deeplink: 'dosirak://collections/7?view=today',
+      deeplink: 'dosirak://collections/7',
     });
   });
 

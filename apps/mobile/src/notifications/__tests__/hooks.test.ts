@@ -96,22 +96,21 @@ describe('useNotificationTapRouting', () => {
     expect(mockedNotifications.clearLastNotificationResponse).toHaveBeenCalledTimes(2);
   });
 
-  it('record_reminder의 완료·미루기는 로컬 알림도 정리하는 처리로 보낸다', async () => {
+  it('record_reminder 계획(record:{cid}:{rid}:…)의 버튼은 로컬 알림도 정리하는 처리로 보낸다', async () => {
     const data = {
-      planId: 'record_reminder:3:41:x',
-      kind: 'record_reminder',
-      recordId: 41,
+      planId: 'record:7:41:0123456789ab:0123456789:1764666000000000',
+      kind: 'reminder',
       actions: [
         { id: 'done', label: '완료' },
-        { id: 'snooze_10', label: '10분 뒤' },
+        { id: 'snooze', label: '미루기' },
       ],
     };
-    respond('snooze_10', data);
+    respond('snooze', data);
     await renderHook(() => useNotificationTapRouting());
     expect(mockedRecordReminder).toHaveBeenCalledWith({
-      planId: 'record_reminder:3:41:x',
-      actionId: 'snooze_10',
-      label: '10분 뒤',
+      planId: data.planId,
+      actionId: 'snooze',
+      label: '미루기',
       intent: { type: 'snooze', minutes: 10 },
       notificationId: 'n1',
       content: { title: '알림', data },

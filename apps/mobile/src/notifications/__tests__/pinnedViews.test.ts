@@ -1,4 +1,5 @@
 import { ApiError, apiFetch } from '@/api/client';
+import type { CollectionSpec } from '@/features/collections/types';
 import { listCollections } from '@/features/collections/api';
 import { TASKS, record } from '@/features/device-sync/testFixtures';
 
@@ -13,50 +14,65 @@ jest.mock('@/features/collections/api', () => ({ listCollections: jest.fn() }));
 const mockedFetch = jest.mocked(apiFetch);
 const mockedList = jest.mocked(listCollections);
 
-const spec = {
+/** B1a CollectionViewSpec 모양 그대로. */
+const spec: CollectionSpec = {
   ...TASKS,
   views: [
-    { key: 'today', name: '오늘', pin: true },
-    { key: 'all', name: '전체' },
-    { key: 'broken', pin: true },
+    {
+      key: 'today',
+      label: '오늘',
+      filter: [{ field: 'due', op: '오늘' }],
+      sort: [{ field: 'due', direction: 'asc' }],
+      limit: 50,
+      pin: true,
+    },
+    { key: 'all', label: '전체', filter: [], sort: [], limit: 50, pin: false },
   ],
 };
 
 beforeEach(() => jest.resetAllMocks());
 
 describe('pinnedViewsOf', () => {
-  it('pin=true이고 모양이 맞는 보기만, 보관된 컬렉션은 없음', () => {
-    expect(pinnedViewsOf({ spec, archived: false } as never)).toEqual([
-      { key: 'today', name: '오늘', pin: true },
-    ]);
-    expect(pinnedViewsOf({ spec, archived: true } as never)).toEqual([]);
+  it('pin=true 보기만, 보관된 컬렉션이나 보기가 없는 컬렉션은 없음', () => {
+    expect(pinnedViewsOf({ spec, archived: false }).map((v) => v.key)).toEqual(['today']);
+    expect(pinnedViewsOf({ spec, archived: true })).toEqual([]);
     expect(pinnedViewsOf({ spec: TASKS, archived: false })).toEqual([]);
   });
 });
 
 describe('loadPinnedViews', () => {
-  it('보기 기록을 받아 한 줄씩 만든다. 엔드포인트가 없으면(404) 건너뛴다', async () => {
+  it('GET /collections/{id}/views/{key} 결과로 한 줄씩 만든다. 그사이 지워진 보기(404)는 건너뛴다', async () => {
     mockedList.mockResolvedValue([
       { id: 7, agent_id: 1, key: 'tasks', name: '할 일', spec, archived: false },
       { id: 8, agent_id: 1, key: 'other', name: '기타', spec, archived: false },
     ] as never);
+    const items = Array.from({ length: 7 }, (_, i) => record(i + 1, { title: `일 ${i + 1}` }));
+    items[0] = record(1, { title: '장보기', memo: '우유' });
     mockedFetch.mockImplementation(async (path: string) => {
       if (path.startsWith('/collections/8/')) {
-        throw new ApiError(404, 'Not Found');
+        throw new ApiError(404, '보기를 찾을 수 없습니다.');
       }
-      return { items: [record(1, { title: '장보기', memo: '우유' })], total: 3 };
+      return { items, total: 9, limit: 50, offset: 0 };
     });
     const views = await loadPinnedViews();
-    expect(mockedFetch).toHaveBeenCalledWith('/collections/7/views/today/records?limit=5');
-    expect(views).toEqual([
-      {
-        collectionId: 7,
-        collectionName: '할 일',
-        viewKey: 'today',
-        viewName: '오늘',
-        total: 3,
-        items: [{ title: '장보기', detail: '우유' }],
-      },
-    ]);
+    expect(mockedFetch).toHaveBeenCalledWith('/collections/7/views/today');
+    expect(views).toHaveLength(1);
+    expect(views[0]).toMatchObject({
+      collectionId: 7,
+      collectionName: '할 일',
+      viewKey: 'today',
+      viewName: '오늘',
+      total: 9,
+    });
+    expect(views[0]?.items).toHaveLength(5);
+    expect(views[0]?.items[0]).toEqual({ title: '장보기', detail: '우유' });
+  });
+
+  it('404가 아닌 오류는 그대로 던진다(다음 갱신 때 다시)', async () => {
+    mockedList.mockResolvedValue([
+      { id: 7, agent_id: 1, key: 'tasks', name: '할 일', spec, archived: false },
+    ] as never);
+    mockedFetch.mockRejectedValue(new ApiError(500, 'boom'));
+    await expect(loadPinnedViews()).rejects.toThrow('boom');
   });
 });

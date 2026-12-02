@@ -38,11 +38,14 @@ describe('eligibleFields', () => {
       'last_day',
     ]);
     expect(eligibleFields(TASKS, 'done_field').map((f) => f.key)).toEqual(['done']);
+    // B1a 계산(computed) 필드도 제목·메모로 쓸 수 있다. 날짜 칸에는 못 쓴다.
     expect(eligibleFields(TASKS, 'title_field').map((f) => f.key)).toEqual([
       'title',
       'memo',
       'tags',
+      'left_min',
     ]);
+    expect(eligibleFields(TASKS, 'notes_field').map((f) => f.key)).toContain('left_min');
   });
 
   it('대상마다 쓰는 칸이 다르다(종료는 일정, 완료는 미리알림)', () => {

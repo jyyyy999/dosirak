@@ -17,6 +17,14 @@ export const TASKS: CollectionSpec = {
     { key: 'memo', label: '메모', type: 'text', required: false, hidden: false },
     { key: 'tags', label: '태그', type: 'tags', required: false, hidden: false },
     { key: 'old_due', label: '옛 마감', type: 'datetime', required: false, hidden: true },
+    {
+      key: 'left_min',
+      label: '남은 분',
+      type: 'computed',
+      formula: "date_diff(due, until, '분')",
+      required: false,
+      hidden: false,
+    },
   ],
   display: { primary_field: 'title', summaries: [] },
 } as CollectionSpec;

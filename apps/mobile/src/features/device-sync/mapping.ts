@@ -38,11 +38,21 @@ export const OPTIONAL_ROLES: readonly MappingRole[] = ['end_field', 'done_field'
 
 const DATE_TYPES: readonly FieldType[] = ['date', 'datetime'];
 const ROLE_TYPES: Record<MappingRole, readonly FieldType[]> = {
-  title_field: ['text', 'select', 'tags', 'number', 'integer'],
+  title_field: ['text', 'select', 'tags', 'number', 'integer', 'computed'],
   start_field: DATE_TYPES,
   end_field: DATE_TYPES,
   done_field: ['bool'],
-  notes_field: ['text', 'select', 'tags', 'number', 'integer', 'duration_min', 'date', 'datetime'],
+  notes_field: [
+    'text',
+    'select',
+    'tags',
+    'number',
+    'integer',
+    'duration_min',
+    'date',
+    'datetime',
+    'computed',
+  ],
 };
 
 /** 이 칸에 쓸 수 있는 필드(숨김 제외). 종료는 일정에만, 완료는 미리알림에만 쓴다. */

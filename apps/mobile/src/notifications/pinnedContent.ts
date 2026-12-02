@@ -67,7 +67,7 @@ export function buildPinnedContent(views: readonly PinnedViewData[]): PinnedCont
     const count = Math.max(first.total, first.items.length);
     title = `${viewTitle(first)} ${count}개`;
     body = itemLines(first, SINGLE_VIEW_ITEMS).join('\n');
-    deeplink = `dosirak://collections/${first.collectionId}?view=${encodeURIComponent(first.viewKey)}`;
+    deeplink = `dosirak://collections/${first.collectionId}`;
   } else {
     const sum = active.reduce((acc, v) => acc + Math.max(v.total, v.items.length), 0);
     title = `고정 보기 ${active.length}개 · ${sum}개 항목`;
