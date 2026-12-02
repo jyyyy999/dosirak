@@ -11,14 +11,13 @@ from app.blocks.ledger_input.common import (
     CANCELLATION,
     CLOCK,
     DATE,
-    ParsedCandidate,
     clean,
     local_datetime,
     transaction,
 )
 from app.engine.block import Block, RunContext, register_block
 from app.models import TransactionSource
-from app.schemas.data import DataKey, ParseFailure
+from app.schemas.data import DataKey, ParseFailure, TransactionCandidate
 
 WEB_MARKER = re.compile(r"\[\s*Web\s*발신\s*\]", re.I)
 # 발신처별로 다른 이용·매입 문구를 공통 승인·취소 문구와 함께 읽는다.
@@ -274,7 +273,7 @@ def _parse_pay_line(
     tail: str,
     now: datetime,
     payment_method: str | None,
-) -> ParsedCandidate:
+) -> TransactionCandidate:
     """ "결제수단 (연결계좌) · 가맹점" 형식. 금액과 상태는 "26,000원 결제" 줄에서 읽는다."""
     other: list[str] = []
     headline = None
@@ -306,7 +305,7 @@ def parse_sms(
     now: datetime,
     payment_method: str | None,
     foreign_rates: Mapping[str, float] = DEFAULT_FOREIGN_RATES,
-) -> ParsedCandidate:
+) -> TransactionCandidate:
     first_line, _, tail = text.partition("\n")
     detected = sender(first_line)
     if not detected:

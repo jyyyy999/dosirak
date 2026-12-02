@@ -36,7 +36,7 @@ describe('빠른 입력 결과', () => {
     );
     expect(result.saved).toBe(2);
     expect(result.pending).toHaveLength(1);
-    expect(result.pending[0]?.data.exercise).toBe('런지');
+    expect(result.pending[0]?.data?.exercise).toBe('런지');
   });
 
   it('결과에 기록 키가 없으면 아무것도 없다', () => {

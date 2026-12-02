@@ -5,14 +5,16 @@
 """
 
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.blocks.schedule.course_match import CourseRef, match_course
-from app.blocks.schedule.emit import emit_after_commit
+from app.engine import triggers
 from app.engine.block import Block, RunContext, register_block
+from app.engine.runner import after_commit
 from app.models import Assignment, Course
 from app.records.validation import validate_record
 from app.schemas.data import DataKey, RecordCandidate
@@ -134,5 +136,9 @@ class SaveAssignmentsBlock(Block[SaveAssignmentsConfig]):
             except ValueError as exc:
                 pending.append(_pending(payload, str(exc), assignment))
         if len(saved) > len(data.get(SAVED_ASSIGNMENT_IDS, [])):
-            emit_after_commit(ctx.db, ctx.user_id, "assignments")
+            after_commit(
+                ctx.db,
+                ("assignments", ctx.user_id),
+                partial(triggers.emit_data_changed, ctx.user_id, "assignments"),
+            )
         return {DataKey.RECORDS: [*others, *pending], SAVED_ASSIGNMENT_IDS: saved}

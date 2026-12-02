@@ -133,6 +133,39 @@ async def test_failures(
         assert db.get(AgentRun, run.id).finished_at is not None
 
 
+@pytest.mark.parametrize("fail", [False, True])
+async def test_commit_hook(
+    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch, fail: bool
+) -> None:
+    aid = seed(sessions, [{"block": "fake"}])
+    called = []
+
+    async def step(self: Fake, ctx: RunContext, data: dict, config: EmptyConfig) -> dict:
+        async def after_commit() -> None:
+            with sessions() as db:
+                called.append(db.scalar(select(User.id).where(User.device_token == "hook")))
+
+        ctx.db.add(User(device_token="hook"))
+        ctx.db.flush()
+        runner.after_commit(ctx.db, "hook", after_commit)
+        runner.after_commit(ctx.db, "hook", after_commit)
+        assert not called
+        if fail:
+            raise ValueError("rollback")
+        return {}
+
+    monkeypatch.setattr(Fake, "run", step)
+    with sessions() as db:
+        run = await runner.run_agent(aid, RunTrigger.MANUAL_INPUT, {"count": 0}, db=db)
+        db.commit()
+    assert run.status == ("failed" if fail else "succeeded")
+    if fail:
+        assert called == []
+    else:
+        (saved_id,) = called
+        assert saved_id is not None
+
+
 async def test_push(sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch) -> None:
     aid = seed(sessions, [{"block": "fake"}] * 2)
     with sessions.begin() as db:

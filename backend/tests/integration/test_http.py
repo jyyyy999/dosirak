@@ -1,16 +1,18 @@
 """마이그레이션된 DB로 전체 앱을 기동하고 사용자 동작·실행 결과를 HTTP로 검증한다."""
 
 import json
-import time
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from io import BytesIO
+from threading import Event
 from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from apscheduler.events import EVENT_JOB_EXECUTED
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi.testclient import TestClient
+from freezegun.api import FrozenDateTimeFactory
 from PIL import Image
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -286,7 +288,9 @@ def test_schedule_data_changes(client: TestClient) -> None:
 
 
 def test_restart_runs_enabled_schedule_once(
-    session_factory: sessionmaker[Session], scheduler: AsyncIOScheduler
+    session_factory: sessionmaker[Session],
+    scheduler: AsyncIOScheduler,
+    frozen_clock: FrozenDateTimeFactory,
 ) -> None:
 
     def test_db() -> Iterator[Session]:
@@ -316,14 +320,13 @@ def test_restart_runs_enabled_schedule_once(
         path = f"/agents/{enabled}/runs"
         before = {r["id"] for r in client.get(path).json()}
         disabled_history = client.get(f"/agents/{disabled}/runs").json()
-        deadline = time.monotonic() + 70
-        while time.monotonic() < deadline:
-            new = [r for r in client.get(path).json() if r["id"] not in before]
-            if new and new[0]["status"] == "succeeded":
-                break
-            time.sleep(0.25)
-        else:
-            pytest.fail("앱 재기동 후 예약 실행이 발생하지 않았습니다.")
+        executed = Event()
+        scheduler.add_listener(lambda _: executed.set(), EVENT_JOB_EXECUTED)
+        frozen_clock.tick(timedelta(minutes=1))
+        scheduler.wakeup()
+        assert executed.wait(timeout=5), "앱 재기동 후 예약 실행이 발생하지 않았습니다."
+        new = [r for r in client.get(path).json() if r["id"] not in before]
+        assert new and new[0]["status"] == "succeeded"
         assert client.get(f"/agents/{toggled}/runs").json() == toggled_history
         assert len(new) == 1 and new[0]["trigger"] == "schedule"
         assert client.get(f"/agents/{disabled}/runs").json() == disabled_history

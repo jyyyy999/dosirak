@@ -17,17 +17,6 @@ DATE_TIME = re.compile(rf"{DATE}(?:[ T]+(?:\([월화수목금토일]\)\s*)?{CLOC
 CANCELLATION = re.compile(r"취소|환불|반품")
 
 
-class ParsedCandidate(TransactionCandidate):
-    """입력 블록이 만든 후보. 일시·금액을 문자에서 읽지 못해 추정했는지 함께 표시한다.
-
-    TODO(w3): 공용 TransactionCandidate(schemas/data.py)에 두 필드를 올려 달라고 PR 본문
-    "인터페이스 변경 요청"에 적었다. 반영되면 이 하위 클래스는 없앤다.
-    """
-
-    occurred_at_estimated: bool = False
-    amount_estimated: bool = False
-
-
 def clean(value: str) -> str:
     return normalize("NFKC", value).strip()
 
@@ -84,10 +73,10 @@ def transaction(
     *,
     occurred_at_estimated: bool = False,
     amount_estimated: bool = False,
-) -> ParsedCandidate:
+) -> TransactionCandidate:
     occurred_at = occurred_at.astimezone(UTC)
     merchant = " ".join(merchant.split())
-    candidate = ParsedCandidate(
+    candidate = TransactionCandidate(
         occurred_at=occurred_at,
         amount=amount,
         merchant=merchant,

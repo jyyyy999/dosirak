@@ -16,9 +16,6 @@ from app.models import NotificationKind
 from app.schemas.data import NotificationPlanItem
 
 # 브리핑 종류는 NotificationKind에 아직 없다(공용 모델이라 W6이 못 바꿈. PR "인터페이스 변경 요청").
-# 모델에 BRIEFING이 생기면 자동으로 그 값을 쓴다.
-BRIEFING_KIND: NotificationKind = getattr(NotificationKind, "BRIEFING", NotificationKind.OTHER)
-
 _WEEKDAY_KO = "월화수목금토일"
 _BRIEFING_LIST_LIMIT = 3
 
@@ -235,7 +232,7 @@ def briefing_items(
                 items.append(
                     _item(
                         "briefing",
-                        BRIEFING_KIND,
+                        NotificationKind.BRIEFING,
                         day.isoformat(),
                         fire_at,
                         f"오늘의 브리핑 · {day.month}월 {day.day}일({weekday})",

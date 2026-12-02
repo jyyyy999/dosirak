@@ -14,7 +14,6 @@ from sqlalchemy.orm import Session
 
 from app.blocks.ledger_ai.service import confirm_pending, save_candidates
 from app.blocks.ledger_input.card_company import CARD_SENDERS, SENDER_PATTERNS
-from app.blocks.ledger_input.common import ParsedCandidate
 from app.blocks.ledger_input.sms_parse import (
     CARD_EVENTS,
     DEFAULT_FOREIGN_RATES,
@@ -27,7 +26,7 @@ from app.blocks.ledger_input.sms_parse import (
 )
 from app.engine.block import RunContext, get_block, merge_step_output
 from app.models import Agent, AgentRun, AgentVersion, TransactionSource, User
-from app.schemas.data import DataKey
+from app.schemas.data import DataKey, TransactionCandidate
 
 NOW = datetime(2026, 12, 1, 3, 0, tzinfo=UTC)  # 한국 시간 2026-12-01 12:00
 
@@ -42,7 +41,7 @@ NOV_15_1850 = datetime(2026, 11, 15, 9, 50, tzinfo=UTC)
 
 async def parse(
     text: str, now: datetime = NOW, config: SmsParseConfig | None = None
-) -> tuple[list[ParsedCandidate], list[Any]]:
+) -> tuple[list[TransactionCandidate], list[Any]]:
     block = SmsParseBlock()
     with Session() as db:
         ctx = RunContext(1, db, None, now)
@@ -50,7 +49,7 @@ async def parse(
     return output[DataKey.TRANSACTIONS], output[PARSE_FAILURES]
 
 
-async def parse_one(text: str, **kwargs: Any) -> ParsedCandidate:
+async def parse_one(text: str, **kwargs: Any) -> TransactionCandidate:
     candidates, failures = await parse(text, **kwargs)
     assert failures == []
     assert len(candidates) == 1
@@ -330,7 +329,7 @@ def test_every_sender_key_can_be_used_without_key_error() -> None:
 
 
 def test_parsed_candidate_is_a_transaction_candidate() -> None:
-    candidate = ParsedCandidate(
+    candidate = TransactionCandidate(
         occurred_at=NOW, amount=1, merchant="가", source=TransactionSource.SMS
     )
     assert candidate.occurred_at_estimated is False

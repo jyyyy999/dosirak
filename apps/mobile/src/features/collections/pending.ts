@@ -6,7 +6,7 @@
  */
 import type { AgentConfig, RunOut } from '@/features/types';
 
-import type { RecordCandidate, RecordRunSummary } from './types';
+import type { RecordCandidate } from './types';
 
 /** save_records의 기본 min_confidence와 같다. 이보다 낮으면 "추정"으로 보여준다. */
 export const ESTIMATE_CONFIDENCE = 0.7;
@@ -31,7 +31,7 @@ export type QuickRunResult = {
  * - 저장 블록이 없으면(saved_record_ids 없음) records 전부가 확인할 후보다.
  */
 export function readQuickRun(run: RunOut, collectionKey: string): QuickRunResult {
-  const summary = (run.output_summary ?? {}) as RecordRunSummary;
+  const summary = run.output_summary ?? {};
   const candidates = (summary.records ?? []).filter((c) => c.collection === collectionKey);
   return { saved: summary.saved_record_ids?.length ?? 0, pending: candidates };
 }
@@ -44,7 +44,7 @@ export function isLowConfidence(candidate: RecordCandidate): boolean {
 /** 필드 값이 추정인지: 서버가 estimated_fields로 표시했거나, 후보 신뢰도가 낮고 값이 있으면. */
 export function isEstimatedField(candidate: RecordCandidate, key: string): boolean {
   if (candidate.estimated_fields?.includes(key)) return true;
-  const value = candidate.data[key];
+  const value = candidate.data?.[key];
   return isLowConfidence(candidate) && value !== undefined && value !== null;
 }
 

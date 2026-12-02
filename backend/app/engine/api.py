@@ -69,6 +69,8 @@ async def _input(request: Request) -> dict[str, Any]:
         DataKey.TRANSACTIONS,
         DataKey.PENDING,
         DataKey.SAVED_TRANSACTION_IDS,
+        DataKey.RECORDS,
+        DataKey.SAVED_RECORD_IDS,
         DataKey.REPORT,
         DataKey.PARSE_FAILURES,
         DataKey.PUSH,

@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.blocks.schedule.config import SchedulePlanConfig
-from app.blocks.schedule.plan import BRIEFING_KIND, briefing_body, build_plan
+from app.blocks.schedule.plan import briefing_body, build_plan
 from app.models import NotificationKind
 
 from .helpers import NOW, assignment, course, seoul
@@ -237,7 +237,7 @@ def test_briefing_text_lists_classes_and_due_assignments() -> None:
         briefing_config(days_ahead=1),
         NOW,
     )
-    briefs = of_kind(items, BRIEFING_KIND)
+    briefs = of_kind(items, NotificationKind.BRIEFING)
     brief = next(i for i in briefs if i.plan_id.startswith("briefing-"))
     assert brief.fire_at == seoul(11, 30, 8, 0)
     assert brief.title == "오늘의 브리핑 · 11월 30일(월)"
@@ -316,10 +316,6 @@ def test_briefing_weekend_off_by_default_and_on_by_option() -> None:
     (brief,) = [i for i in on if i.plan_id.startswith("briefing-")]
     assert brief.fire_at == seoul(12, 5, 8, 0)
     assert brief.title == "오늘의 브리핑 · 12월 5일(토)"
-
-
-def test_briefing_kind_uses_other_until_model_adds_briefing() -> None:
-    assert BRIEFING_KIND == getattr(NotificationKind, "BRIEFING", NotificationKind.OTHER)
 
 
 # --- plan_id -------------------------------------------------------------------

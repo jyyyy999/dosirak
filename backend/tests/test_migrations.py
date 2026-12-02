@@ -1,15 +1,26 @@
 """Alembic 마이그레이션이 모델과 일치하는지 확인한다."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
-from sqlalchemy import Column, ForeignKey, Integer, MetaData, String, Table, create_engine, inspect
+from sqlalchemy import (
+    Column,
+    ForeignKey,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    create_engine,
+    inspect,
+    select,
+)
 
 from alembic import command
 from app.db import Base
-from app.models import User, budget_alert_claims
+from app.models import NotificationPlan, User, budget_alert_claims
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -67,4 +78,38 @@ def test_budget_alert_migration_preserves_existing_claims(tmp_path: Path) -> Non
     command.upgrade(config, "head")
     with engine.connect() as connection:
         assert connection.execute(budget_alert_claims.select()).one() == (1, "2026-12", "식비", 80)
+    engine.dispose()
+
+
+def test_briefing_migration_reclassifies_existing_rows(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'briefing.db'}"
+    config = _config(url)
+    command.upgrade(config, "0005")
+    engine = create_engine(url)
+    plans = NotificationPlan.__table__
+    with engine.begin() as connection:
+        connection.execute(User.__table__.insert().values(id=1, device_token="briefing-user"))
+        connection.execute(
+            plans.insert(),
+            [
+                {
+                    "user_id": 1,
+                    "plan_id": plan_id,
+                    "kind": "other",
+                    "fire_at": datetime(2026, 12, 7, tzinfo=UTC),
+                    "title": "알림",
+                }
+                for plan_id in ("briefing-2026-12-07", "other-1")
+            ],
+        )
+
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        rows = connection.execute(select(plans.c.plan_id, plans.c.kind))
+        kinds = {plan_id: kind for plan_id, kind in rows}
+    assert kinds == {"briefing-2026-12-07": "briefing", "other-1": "other"}
+
+    command.downgrade(config, "0005")
+    with engine.connect() as connection:
+        assert connection.execute(select(plans.c.kind)).scalars().all() == ["other", "other"]
     engine.dispose()

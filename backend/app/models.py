@@ -60,6 +60,7 @@ class RunStatus(StrEnum):
 class NotificationKind(StrEnum):
     CLASS = "class"  # 수업 시작 전 알림
     ASSIGNMENT = "assignment"  # 과제 마감 알림
+    BRIEFING = "briefing"  # 아침 브리핑
     REMINDER = "reminder"  # 에이전트(recurring_reminder)가 만든 반복 알림
     OTHER = "other"
 

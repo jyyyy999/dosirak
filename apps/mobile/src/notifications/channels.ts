@@ -37,7 +37,7 @@ export const CHANNELS: readonly ChannelSpec[] = [
 /** 서버 푸시(리포트·예산 알림)가 쓰는 채널. */
 export const REPORT_CHANNEL: ChannelId = 'report';
 
-/** 알림 종류 → 채널. 브리핑은 서버가 아직 'other'로 보내므로 같은 채널로 묶는다. */
+/** 기타 알림에는 브리핑 채널을 사용한다(이전에 저장된 브리핑 포함). */
 export function channelForKind(kind: PlanKind): ChannelId {
   switch (kind) {
     case 'class':
