@@ -1,0 +1,55 @@
+{
+  "meta": {
+    "description": "강의 녹음을 올리면 받아써서 핵심 개념·교수님 강조·예상문제로 정리해요",
+    "icon": "mic",
+    "category": "study"
+  },
+  "name": "강의 요약",
+  "triggers": [{ "type": "manual_input", "accepts": ["text"] }],
+  "steps": [
+    { "block": "voice_input", "config": { "max_minutes": 180, "language": "ko" } },
+    { "block": "chunk_text", "config": { "unit": "minutes", "minutes": 20 } },
+    {
+      "block": "llm_summarize",
+      "config": {
+        "format": "개조식",
+        "length": "시험 공부에 쓸 만큼 자세히",
+        "tone": "공부 노트처럼 간결하게",
+        "max_chars": 2000,
+        "instructions": "강의 녹취를 공부 노트로 정리합니다. 다음 세 부분을 마크다운으로 씁니다.\n1) '## 핵심 개념' 아래에 '| 개념 | 설명 |' 표. 전문 용어는 '자료구조(Data Structure)'처럼 영어를 함께 적습니다.\n2) '## 교수님 강조' 아래에 교수님이 강조하거나 시험에 나온다고 한 내용을 '⭐ '로 시작하는 목록으로 씁니다.\n3) '## 예상문제' 아래에 예상 시험문제 5개를 번호 목록으로 쓰고 문제마다 짧은 답을 붙입니다.\n녹취에 없는 내용은 지어내지 않습니다. 예시 노트가 있으면 그 문체와 구성을 따릅니다.",
+        "style_examples": []
+      }
+    },
+    { "block": "summary_record", "config": { "collection": "lecture_notes" } },
+    { "block": "save_records", "config": { "confirm_before_save": false } },
+    {
+      "block": "notion_export",
+      "config": {
+        "enabled": false,
+        "parent_page_id": "",
+        "path_template": "수업정리/{과목}/{날짜}",
+        "collection": "lecture_notes"
+      }
+    }
+  ],
+  "outputs": [],
+  "collections": [
+    {
+      "key": "lecture_notes",
+      "name": "강의 노트",
+      "fields": [
+        { "key": "date", "label": "날짜", "type": "date", "required": true },
+        { "key": "course", "label": "과목", "type": "select", "options": ["기타"] },
+        { "key": "summary", "label": "요약", "type": "text", "required": true },
+        { "key": "duration_min", "label": "원문 길이", "type": "duration_min" }
+      ],
+      "display": {
+        "primary_field": "course",
+        "summaries": [
+          { "field": null, "agg": "count", "period": "week", "label": "이번 주 강의" },
+          { "field": "duration_min", "agg": "sum", "period": "week", "label": "이번 주 녹음" }
+        ]
+      }
+    }
+  ]
+}
