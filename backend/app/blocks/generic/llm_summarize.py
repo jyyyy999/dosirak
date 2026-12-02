@@ -1,3 +1,4 @@
+import asyncio
 import json
 from typing import Any, Literal
 
@@ -8,6 +9,16 @@ from app.llm import LLMMessage, LLMUnavailable
 from app.schemas.data import DataKey
 
 from .reporting import PeriodConfig, period_data
+
+# chunk_text(A2)가 만드는 조각 목록 키. 조각이 둘 이상이면 조각별 요약 후 합친다(map-reduce).
+# TODO(w0): 공용 키가 되면 DataKey.CHUNKS로 옮긴다.
+CHUNKS_KEY = "chunks"
+MAP_CONCURRENCY = 4
+MAP_PROMPT = (
+    "긴 녹취·글의 한 부분({label})입니다. 나중에 다른 부분 요약과 합쳐 최종 요약을 만듭니다.\n"
+    "이 부분의 핵심 내용, 강조된 말, 용어를 빠짐없이 개조식으로 정리하세요(지어내지 않기).\n"
+    "최종 요약 지시(참고): {instructions}"
+)
 
 
 class SummarizeConfig(PeriodConfig):
@@ -35,6 +46,19 @@ class LLMSummarize(Block[SummarizeConfig]):
     ) -> dict[str, Any]:
         source = data.get(DataKey.TEXT)
         fallback = "현재 요약을 생성할 수 없습니다."
+        chunks = [_chunk(item) for item in data.get(CHUNKS_KEY) or []]
+        chunks = [chunk for chunk in chunks if chunk[1].strip()]
+        if len(chunks) == 1:
+            source = chunks[0][1]
+        elif chunks:
+            fallback = "요약을 만들지 못해 원문 앞부분을 남깁니다.\n" + " ".join(
+                c[1] for c in chunks
+            )
+            try:
+                source = await self._map(ctx, chunks, config)
+            except LLMUnavailable:
+                return {DataKey.SUMMARY: fallback[: config.max_chars]}
+            fallback = "최종 요약을 만들지 못해 부분 요약을 남깁니다.\n" + source
         if not source and config.collection:
             _, rows, fallback = period_data(ctx, config.collection, config.period)
             source = [{"occurred_at": r.occurred_at.isoformat(), "data": r.data} for r in rows]
@@ -63,3 +87,37 @@ class LLMSummarize(Block[SummarizeConfig]):
         except LLMUnavailable:
             summary = fallback
         return {DataKey.SUMMARY: summary[: config.max_chars]}
+
+    async def _map(
+        self, ctx: RunContext, chunks: list[tuple[str, str]], config: SummarizeConfig
+    ) -> str:
+        """조각마다 부분 요약(동시에 최대 MAP_CONCURRENCY개)을 만들어 시간 순서대로 잇는다."""
+        limit = asyncio.Semaphore(MAP_CONCURRENCY)
+
+        async def summarize(label: str, text: str) -> str:
+            prompt = MAP_PROMPT.format(label=label, instructions=config.instructions or "없음")
+            async with limit:
+                partial = await ctx.call_llm(
+                    self.name,
+                    [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
+                    "small",
+                )
+            return f"[{label}]\n{partial.strip()}"
+
+        partials = await asyncio.gather(*(summarize(label, text) for label, text in chunks))
+        return "\n\n".join(partials)
+
+
+def _chunk(item: Any) -> tuple[str, str]:
+    """chunks 항목(TextChunk 또는 dict) → (라벨, 글). 라벨은 '0:20:00~0:40:00' 또는 '조각 2'."""
+    raw = item.model_dump() if hasattr(item, "model_dump") else dict(item)
+    text = str(raw.get("text") or "")
+    start, end = raw.get("start_seconds"), raw.get("end_seconds")
+    if start is None or end is None:
+        return f"조각 {raw.get('index', '?')}", text
+
+    def clock(seconds: float) -> str:
+        whole = int(seconds)
+        return f"{whole // 3600:d}:{whole % 3600 // 60:02d}:{whole % 60:02d}"
+
+    return f"{clock(start)}~{clock(end)}", text
