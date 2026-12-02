@@ -29,6 +29,7 @@ def replace_agent_reminders(
         NotificationPlan.user_id == user_id,
         NotificationPlan.agent_id == agent_id,
         NotificationPlan.kind == NotificationKind.REMINDER,
+        ~NotificationPlan.plan_id.startswith("record:"),
     )
     db.execute(
         delete(NotificationPlan).where(*own, NotificationPlan.fire_at < now - PAST_RETENTION)

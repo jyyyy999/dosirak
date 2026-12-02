@@ -1,6 +1,8 @@
 import { apiFetch } from '@/api/client';
 import { queryClient } from '@/api/queryClient';
 
+import { refreshRecordNotifications } from './refreshRecords';
+
 /** POST /notifications/actions 응답. duplicate면 이미 기록된 버튼이다(다시 눌러도 기록은 하나). */
 export interface ActionResult {
   plan_id: string;
@@ -25,5 +27,6 @@ export async function sendNotificationAction(
   if (result.status === 'recorded') {
     void queryClient.invalidateQueries({ queryKey: ['collections'] });
   }
+  if (planId.startsWith('record:') && result.status !== 'noop') refreshRecordNotifications();
   return result;
 }

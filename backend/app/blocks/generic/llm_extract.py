@@ -46,7 +46,7 @@ def _field_schema(field: CollectionField) -> dict[str, Any]:
 
 
 def extraction_schema(spec: CollectionSpec) -> type[BaseModel]:
-    fields = [f for f in spec.fields if not f.hidden]
+    fields = [f for f in spec.fields if not f.hidden and f.type != "computed"]
     schema = {
         "type": "object",
         "properties": {f.key: _field_schema(f) for f in fields},

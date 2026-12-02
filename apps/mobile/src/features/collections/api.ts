@@ -33,6 +33,9 @@ export type RecordListParams = { from?: string; to?: string; limit?: number; off
 export const listRecords = (id: number, params: RecordListParams = {}): Promise<RecordPage> =>
   apiFetch(`/collections/${id}/records${query(params)}`);
 
+export const getView = (id: number, key: string): Promise<RecordPage> =>
+  apiFetch(`/collections/${id}/views/${encodeURIComponent(key)}`);
+
 export const getRecord = (id: number, recordId: number): Promise<RecordOut> =>
   apiFetch(`/collections/${id}/records/${recordId}`);
 

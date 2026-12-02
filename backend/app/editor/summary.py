@@ -391,6 +391,10 @@ def _field_change_lines(
         old_type = TYPE_LABELS.get(str(before.get("type")), str(before.get("type")))
         new_type = TYPE_LABELS.get(str(after.get("type")), str(after.get("type")))
         lines.append(f"{name}: 필드 '{label}' 타입 {old_type} → {new_type}")
+    if before.get("formula") != after.get("formula"):
+        lines.append(
+            f"{name}: 필드 '{label}' 계산식 {before.get('formula')} → {after.get('formula')}"
+        )
     if before.get("unit") != after.get("unit"):
         lines.append(
             f"{name}: 필드 '{label}' 단위 "
@@ -450,6 +454,11 @@ def _collection_lines(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> l
             continue
         if before.get("name") != name:
             lines.append(f"기록 이름: {before.get('name')} → {name}")
+        if before.get("views", []) != collection.get("views", []):
+            lines.append(
+                f"{name}: 보기 변경 {format_value(before.get('views', []))} → "
+                f"{format_value(collection.get('views', []))}"
+            )
         old_fields = {str(field.get("key")): field for field in before.get("fields", [])}
         new_fields = {str(field.get("key")): field for field in collection.get("fields", [])}
         for key, field in new_fields.items():

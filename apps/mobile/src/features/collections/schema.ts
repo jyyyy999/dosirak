@@ -26,6 +26,7 @@ import type {
 } from './types';
 
 export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
+  computed: '계산',
   text: '텍스트',
   number: '숫자',
   integer: '정수',
@@ -61,6 +62,10 @@ export const isMoneyField = (field: Pick<CollectionField, 'unit'>): boolean =>
 /** 화면에 보일 필드(숨김 제외, 스키마 순서 유지). */
 export function visibleFields(spec: CollectionSpec): CollectionField[] {
   return spec.fields.filter((f) => !f.hidden);
+}
+
+export function inputFields(spec: CollectionSpec): CollectionField[] {
+  return visibleFields(spec).filter((field) => field.type !== 'computed');
 }
 
 /**
@@ -108,6 +113,7 @@ export function formatNumeric(
 export function formatFieldValue(field: CollectionField, value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null;
   switch (field.type) {
+    case 'computed':
     case 'number':
     case 'integer':
     case 'duration_min':

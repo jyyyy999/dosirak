@@ -12,6 +12,8 @@ import { runAgent } from '@/features/api';
 import { keys as agentKeys } from '@/features/queries';
 import { addDays, seoulDateKey, seoulToIso } from '@/lib/format';
 
+import { refreshRecordNotifications } from '@/notifications/refreshRecords';
+
 import * as api from './api';
 import { chartBuckets } from './chart';
 import type { RecordCandidate, RecordData, RecordOut, SummaryPeriod } from './types';
@@ -108,6 +110,7 @@ export function useTodayCount(id: number, enabled = true) {
 function useInvalidateCollection() {
   const qc = useQueryClient();
   return (id: number) => {
+    refreshRecordNotifications();
     void qc.invalidateQueries({ queryKey: collectionKeys.detail(id) });
   };
 }

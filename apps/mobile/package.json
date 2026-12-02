@@ -21,6 +21,7 @@
     ]
   },
   "dependencies": {
+    "@expo/ui": "~58.0.30",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/netinfo": "12.0.1",
     "@tanstack/react-query": "^5.108.4",
@@ -37,6 +38,7 @@
     "expo-secure-store": "~58.0.3",
     "expo-share-intent": "^9.0.0",
     "expo-status-bar": "~58.0.5",
+    "expo-widgets": "~58.0.30",
     "nativewind": "^4.2.7",
     "react": "19.3.0",
     "react-dom": "19.3.0",

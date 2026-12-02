@@ -1,0 +1,59 @@
+{
+  "name": "할 일",
+  "meta": {
+    "description": "마감이 있는 할 일을 기록하고 완료할 때까지 알림을 받아요",
+    "icon": "list-checks",
+    "category": "life"
+  },
+  "triggers": [
+    { "type": "manual_input", "accepts": ["text"] },
+    { "type": "schedule", "cron": "5 0 * * *", "timezone": "Asia/Seoul" }
+  ],
+  "steps": [
+    { "block": "text_input", "config": {} },
+    {
+      "block": "llm_extract",
+      "config": {
+        "collection": "tasks",
+        "instructions": "할 일의 제목과 명시한 마감을 추출합니다."
+      }
+    },
+    { "block": "save_records", "config": {} },
+    {
+      "block": "record_reminder",
+      "config": {
+        "collection": "tasks",
+        "when_field": "due",
+        "until_field": "done",
+        "title_template": "{제목} 마감이에요",
+        "before": [10]
+      }
+    }
+  ],
+  "outputs": [],
+  "collections": [
+    {
+      "key": "tasks",
+      "name": "할 일",
+      "fields": [
+        { "key": "title", "label": "제목", "type": "text", "required": true },
+        { "key": "due", "label": "마감", "type": "datetime" },
+        { "key": "done", "label": "완료", "type": "bool" }
+      ],
+      "display": { "primary_field": "title" },
+      "views": [
+        {
+          "key": "today",
+          "label": "오늘 할 일",
+          "filter": [
+            { "field": "due", "op": "오늘" },
+            { "field": "done", "op": "!=", "value": true }
+          ],
+          "sort": [{ "field": "due", "direction": "asc" }],
+          "limit": 50,
+          "pin": true
+        }
+      ]
+    }
+  ]
+}

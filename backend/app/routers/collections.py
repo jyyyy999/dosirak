@@ -13,13 +13,15 @@ from pydantic import AwareDatetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.blocks.reminder.record_reminder import sync_record
 from app.db import utcnow
 from app.deps import CurrentUser, DbSession
 from app.models import Collection, Record, RecordSource
 from app.records.aggregate import SEOUL, needed_window, summarize_collection
-from app.records.service import load_spec, owned_collection, record_query
+from app.records.service import load_spec, lock_record, owned_collection, record_out, record_query
 from app.records.spec import SummaryPeriod
-from app.records.validation import RecordValidationError, validate_record
+from app.records.validation import RecordValidationError, project_record, validate_record
+from app.records.views import view_page
 from app.schemas.collections import (
     CollectionOut,
     CollectionSummaryOut,
@@ -108,8 +110,9 @@ def list_records(
     rows = db.scalars(
         query.order_by(Record.occurred_at.desc(), Record.id.desc()).limit(limit).offset(offset)
     )
+    spec = load_spec(collection)
     return RecordPage(
-        items=[RecordOut.model_validate(row) for row in rows],
+        items=[record_out(spec, row) for row in rows],
         total=total,
         limit=limit,
         offset=offset,
@@ -140,7 +143,8 @@ def create_record(
     )
     db.add(record)
     db.flush()
-    response = RecordOut.model_validate(record)
+    sync_record(db, collection, record, utcnow())
+    response = record_out(load_spec(collection), record)
     db.commit()
     return response
 
@@ -148,7 +152,7 @@ def create_record(
 @router.get("/{collection_id}/records/{record_id}", response_model=RecordOut, responses=_ERRORS)
 def get_record(collection_id: int, record_id: int, user: CurrentUser, db: DbSession) -> RecordOut:
     collection = _collection(db, user.id, collection_id)
-    return RecordOut.model_validate(_record(db, user.id, collection.id, record_id))
+    return record_out(load_spec(collection), _record(db, user.id, collection.id, record_id))
 
 
 @router.patch("/{collection_id}/records/{record_id}", response_model=RecordOut, responses=_ERRORS)
@@ -157,6 +161,7 @@ def update_record(
 ) -> RecordOut:
     collection = _collection(db, user.id, collection_id)
     _writable(collection)
+    lock_record(db, user.id, collection.id, record_id)
     record = _record(db, user.id, collection.id, record_id)
     changes = body.model_dump(exclude_unset=True)
     if "occurred_at" in changes:
@@ -171,7 +176,8 @@ def update_record(
         merged = {**record.data_json, **patch}
         record.data_json = {key: value for key, value in merged.items() if value is not None}
     db.flush()
-    response = RecordOut.model_validate(record)
+    sync_record(db, collection, record, utcnow())
+    response = record_out(load_spec(collection), record)
     db.commit()
     return response
 
@@ -183,7 +189,10 @@ def update_record(
 )
 def delete_record(collection_id: int, record_id: int, user: CurrentUser, db: DbSession) -> None:
     collection = _collection(db, user.id, collection_id)
-    db.delete(_record(db, user.id, collection.id, record_id))
+    lock_record(db, user.id, collection.id, record_id)
+    row = _record(db, user.id, collection.id, record_id)
+    sync_record(db, collection, row, utcnow(), [])
+    db.delete(row)
     db.commit()
 
 
@@ -205,7 +214,7 @@ def get_summary(
         query = record_query(
             user_id=user.id, collection_id=collection.id, start=window[0], end=window[1]
         )
-        rows = [(row.occurred_at, row.data_json) for row in db.scalars(query)]
+        rows = [(row.occurred_at, project_record(spec, row.data_json)) for row in db.scalars(query)]
     items = [
         SummaryItemOut(
             label=result.summary.label,
@@ -223,3 +232,18 @@ def get_summary(
     return CollectionSummaryOut(
         collection_id=collection.id, date=on.isoformat(), period=period, items=items
     )
+
+
+@router.get("/{collection_id}/views/{key}", response_model=RecordPage, responses=_ERRORS)
+def get_view(collection_id: int, key: str, user: CurrentUser, db: DbSession) -> RecordPage:
+    collection = _collection(db, user.id, collection_id)
+    spec = load_spec(collection)
+    view = next((v for v in spec.views if v.key == key), None)
+    if view is None:
+        raise HTTPException(404, "보기를 찾을 수 없습니다.")
+    query = record_query(user_id=user.id, collection_id=collection.id)
+    rows = db.scalars(query.order_by(Record.occurred_at.desc(), Record.id.desc()))
+    try:
+        return view_page(spec, view, [record_out(spec, row) for row in rows], utcnow())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc

@@ -10,12 +10,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models import Collection, Record, RecordSource
 from app.records.spec import CollectionSpec
-from app.records.validation import RecordValidationError, validate_record
+from app.records.validation import RecordValidationError, project_record, validate_record
 from app.schemas.collections import RecordOut
 from app.schemas.data import RecordCandidate
 
@@ -209,7 +209,24 @@ def add_records(
         raise RecordValidationError(errors)
     db.add_all(rows)
     db.flush()
+    from app.blocks.reminder.record_reminder import reminder_configs, sync_record
+
+    configs = reminder_configs(db, collection)
+    if configs:
+        for row in rows:
+            sync_record(db, collection, row, now, configs)
     return [row.id for row in rows]
+
+
+def lock_record(db: Session, user_id: int, collection_id: int, record_id: int) -> None:
+    # SQLite는 SELECT FOR UPDATE를 무시한다. 두 DB 모두에서 PATCH·버튼 요청을 직렬화한다.
+    db.execute(
+        update(Record)
+        .where(
+            Record.user_id == user_id, Record.collection_id == collection_id, Record.id == record_id
+        )
+        .values(id=Record.id, updated_at=Record.updated_at)
+    )
 
 
 def record_query(
@@ -247,4 +264,11 @@ def query_records(
     else:
         query = query.order_by(Record.occurred_at, Record.id)
     limit = max(1, min(limit, MAX_QUERY_LIMIT))
-    return [RecordOut.model_validate(row) for row in db.scalars(query.limit(limit))]
+    spec = load_spec(collection)
+    return [record_out(spec, row) for row in db.scalars(query.limit(limit))]
+
+
+def record_out(spec: CollectionSpec, row: Record) -> RecordOut:
+    return RecordOut.model_validate(row).model_copy(
+        update={"data": project_record(spec, row.data_json)}
+    )

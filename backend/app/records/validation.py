@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from typing import Any
 
+from app.records.formula import calculate
 from app.records.spec import CollectionField, CollectionSpec
 
 MAX_TEXT_CHARS = 2000
@@ -190,6 +191,9 @@ def validate_record(
         if field is None:
             errors[key] = "컬렉션에 없는 필드입니다."
             continue
+        if field.type == "computed":
+            errors[key] = "계산 필드는 직접 입력할 수 없습니다."
+            continue
         if field.hidden:
             if value is not None:
                 errors[key] = "숨긴 필드라 새 값을 쓸 수 없습니다."
@@ -222,4 +226,13 @@ def validate_record(
 
     if errors:
         raise RecordValidationError(errors)
+    if not partial:
+        project_record(spec, normalized)
     return normalized
+
+
+def project_record(spec: CollectionSpec, data: Mapping[str, Any]) -> dict[str, Any]:
+    try:
+        return calculate(spec.definitions(), data)
+    except ValueError as exc:
+        raise RecordValidationError({"formula": str(exc)}) from exc

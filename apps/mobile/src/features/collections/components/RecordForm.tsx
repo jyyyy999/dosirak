@@ -14,7 +14,7 @@ import {
   type Draft,
   type FieldErrors,
 } from '../form';
-import { visibleFields } from '../schema';
+import { inputFields } from '../schema';
 import type { CollectionField, CollectionSpec, RecordData } from '../types';
 import { FieldInput } from './FieldInput';
 
@@ -46,7 +46,7 @@ export function RecordFields({
 }) {
   return (
     <View className="gap-4">
-      {visibleFields(spec).map((field) => (
+      {inputFields(spec).map((field) => (
         <FieldInput
           key={field.key}
           field={field}
@@ -63,7 +63,7 @@ export function RecordFields({
 
 /** 폼 오류 중 화면의 어느 필드에도 붙지 않는 것(숨긴 필드 등)을 한 줄로. */
 export function strayErrors(spec: CollectionSpec, errors: FieldErrors): string | null {
-  const shown = new Set([...visibleFields(spec).map((f) => f.key), OCCURRED_AT_KEY]);
+  const shown = new Set([...inputFields(spec).map((f) => f.key), OCCURRED_AT_KEY]);
   const rest = Object.entries(errors).filter(([key]) => !shown.has(key));
   return rest.length ? rest.map(([key, reason]) => `${key}: ${reason}`).join('\n') : null;
 }

@@ -298,7 +298,10 @@ function PlainTextInput({ field, value, onChange, error, idPrefix = '' }: InputP
   );
 }
 
-const INPUTS: Record<CollectionField['type'], (props: InputProps) => JSX.Element> = {
+const INPUTS: Record<
+  Exclude<CollectionField['type'], 'computed'>,
+  (props: InputProps) => JSX.Element
+> = {
   text: PlainTextInput,
   number: NumberInput,
   integer: NumberInput,
@@ -312,6 +315,7 @@ const INPUTS: Record<CollectionField['type'], (props: InputProps) => JSX.Element
 
 /** 필드 하나: 라벨 + type별 입력 + 아래 오류 문구. */
 export function FieldInput(props: InputProps & { estimated?: boolean }) {
+  if (props.field.type === 'computed') return null;
   const Input = INPUTS[props.field.type];
   return (
     <View className="gap-1.5" testID={`${props.idPrefix ?? ''}field-row-${props.field.key}`}>
