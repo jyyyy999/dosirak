@@ -14,13 +14,14 @@ describe('channelForKind', () => {
     expect(channelForKind('other')).toBe('briefing');
   });
 
-  it('채널은 수업/과제/브리핑/반복 알림/리포트 다섯 개다', () => {
+  it('채널은 수업/과제/브리핑/반복 알림/리포트/고정 알림 여섯 개다', () => {
     expect(CHANNELS.map((c) => c.id)).toEqual([
       'class',
       'assignment',
       'briefing',
       'reminder',
       'report',
+      'pinned',
     ]);
     expect(CHANNELS.map((c) => c.name)).toEqual([
       '수업',
@@ -28,7 +29,12 @@ describe('channelForKind', () => {
       '아침 브리핑',
       '반복 알림',
       '리포트',
+      '고정 알림',
     ]);
+  });
+
+  it('고정 알림 채널은 소리·배너 없는 LOW다', () => {
+    expect(CHANNELS.find((c) => c.id === 'pinned')?.importance).toBe('LOW');
   });
 });
 

@@ -41,7 +41,17 @@ async function listScheduled(): Promise<ScheduledEntry[]> {
   }));
 }
 
+/**
+ * 계획의 기록 id(record_reminder). 완료 버튼을 누르면 같은 기록의 남은 알림을 바로 취소하는 데 쓴다.
+ * TODO(b1a): NotificationPlanItem에 record_id가 생기면 Schemas 타입으로 읽는다.
+ */
+export function recordIdOf(item: PlanItem): number | null {
+  const value = (item as PlanItem & { record_id?: unknown }).record_id;
+  return typeof value === 'number' ? value : null;
+}
+
 async function schedule(item: PlanItem): Promise<void> {
+  const recordId = recordIdOf(item);
   const categoryIdentifier = categoryIdForActions(item.actions);
   await Notifications.scheduleNotificationAsync({
     identifier: item.plan_id,
@@ -56,6 +66,7 @@ async function schedule(item: PlanItem): Promise<void> {
         planId: item.plan_id,
         kind: item.kind,
         deeplink: item.deeplink,
+        ...(recordId !== null ? { recordId } : {}),
         ...(categoryIdentifier ? { actions: buttonsForData(item) } : {}),
       },
     },

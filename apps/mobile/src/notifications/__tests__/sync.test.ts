@@ -144,6 +144,15 @@ describe('syncNotifications', () => {
   });
 });
 
+describe('record_reminder 계획', () => {
+  it('계획에 record_id가 있으면 data.recordId로 넣는다(완료 시 남은 알림 취소용)', async () => {
+    givenPlan({ ...planItem('record_reminder:3:41:a', 60, 'other'), record_id: 41 } as PlanItem);
+    await syncNotifications();
+    const request = mocked.scheduleNotificationAsync.mock.calls[0]?.[0];
+    expect(request?.content.data).toMatchObject({ planId: 'record_reminder:3:41:a', recordId: 41 });
+  });
+});
+
 describe('반복 알림(reminder)과 알림 버튼', () => {
   const actions = [
     { id: 'done', label: '먹었어요', record: { collection: 'meds', data: { taken: true } } },
