@@ -32,6 +32,7 @@ class TemplateOut(BaseModel):
 class AgentCreate(BaseModel):
     """template_key와 config 중 정확히 하나를 준다. name을 주면 설정의 name을 덮어쓴다."""
 
+    lunchbox_id: int | None = None
     template_key: str | None = None
     config: AgentConfig | None = None
     name: str | None = Field(default=None, min_length=1, max_length=100)
@@ -53,6 +54,7 @@ class AgentUpdate(BaseModel):
 
 
 class AgentOut(_ORM):
+    lunchbox_id: int | None = None
     id: int
     name: str
     template_key: str | None

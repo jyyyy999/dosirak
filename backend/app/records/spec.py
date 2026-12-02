@@ -240,23 +240,7 @@ class CollectionSpec(_Strict):
                 if clause.field not in by_key or by_key[clause.field].hidden:
                     raise ValueError(f"보기에 없는 필드를 지정했습니다: {clause.field}")
             for cond in view.filter:
-                if cond.op in ("오늘", "이번주", "지남") and by_key[cond.field].type not in (
-                    "date",
-                    "datetime",
-                ):
-                    raise ValueError("상대 날짜 필터에는 날짜 필드가 필요합니다.")
-                if cond.op in ("오늘", "이번주", "지남", "비어있음"):
-                    if cond.value is not None:
-                        raise ValueError(f"{cond.op} 조건에는 비교값을 지정하지 않습니다.")
-                elif cond.value is None:
-                    if cond.op in ("<", ">"):
-                        raise ValueError("크기 비교에는 값이 필요합니다.")
-                elif by_key[cond.field].type != "computed":
-                    from app.records.validation import validate_record
-
-                    cond.value = validate_record(self, {cond.field: cond.value}, partial=True)[
-                        cond.field
-                    ]
+                self.validate_filter(cond)
         primary = self.display.primary_field
         if primary is not None and primary not in by_key:
             raise ValueError(f"컬렉션 '{self.name}': primary_field '{primary}' 필드가 없습니다.")
@@ -289,6 +273,26 @@ class CollectionSpec(_Strict):
                     f"{TYPE_LABELS[target.type]}입니다."
                 )
         return self
+
+    def validate_filter(self, cond: ViewFilter) -> None:
+        by_key = self.field_map()
+        if cond.field not in by_key or by_key[cond.field].hidden:
+            raise ValueError("조건에서 고른 필드를 찾을 수 없습니다.")
+        if cond.op in ("오늘", "이번주", "지남") and by_key[cond.field].type not in (
+            "date",
+            "datetime",
+        ):
+            raise ValueError("상대 날짜 필터에는 날짜 필드가 필요합니다.")
+        if cond.op in ("오늘", "이번주", "지남", "비어있음"):
+            if cond.value is not None:
+                raise ValueError(f"{cond.op} 조건에는 비교값을 지정하지 않습니다.")
+        elif cond.value is None:
+            if cond.op in ("<", ">"):
+                raise ValueError("크기 비교에는 값이 필요합니다.")
+        elif by_key[cond.field].type != "computed":
+            from app.records.validation import validate_record
+
+            cond.value = validate_record(self, {cond.field: cond.value}, partial=True)[cond.field]
 
     def definitions(self) -> tuple[Definition, ...]:
         return tuple((f.key, f.label, f.type, f.formula) for f in self.fields if not f.hidden)

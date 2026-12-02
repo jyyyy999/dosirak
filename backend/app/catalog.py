@@ -1,0 +1,64 @@
+"""조립 화면용 재료 설명. 등록한 재료마다 항목을 명시한다."""
+
+from app.engine.block import BLOCK_REGISTRY
+
+# 이름, 설명, Tabler 아이콘, 분류
+CATALOG = {
+    "echo": ("입력 확인", "입력한 문구를 그대로 돌려줍니다.", "message", "출력"),
+    "condition": ("조건", "조건에 맞는 기록만 다음 단계로 보냅니다.", "filter", "조건"),
+    "device_export": (
+        "기기 내보내기",
+        "기록을 기기의 일정이나 미리알림과 연결합니다.",
+        "device-mobile",
+        "출력",
+    ),
+    "schedule_plan": (
+        "시간표 알림",
+        "수업과 과제 일정을 확인해 알림을 준비합니다.",
+        "calendar",
+        "언제",
+    ),
+    "save_assignments": ("과제 저장", "추출한 과제를 저장합니다.", "checklist", "기록"),
+    "recurring_reminder": ("반복 알림", "정해 둔 주기로 알립니다.", "repeat", "언제"),
+    "record_reminder": ("계속 알림", "기록의 날짜와 완료 여부에 맞춰 알립니다.", "bell", "언제"),
+    "voice_input": ("음성 입력", "녹음한 음성을 글로 옮깁니다.", "microphone", "기록"),
+    "summary_record": ("요약 저장", "요약한 내용을 기록으로 저장합니다.", "notes", "기록"),
+    "chunk_text": ("글 나누기", "긴 글을 처리할 수 있는 길이로 나눕니다.", "cut", "동작"),
+    "weekly_report": ("주간 지출 보고", "이번 주 지출을 정리합니다.", "calendar-week", "출력"),
+    "monthly_report": ("월간 지출 보고", "이번 달 지출을 정리합니다.", "calendar-month", "출력"),
+    "budget_alert": ("예산 알림", "지출이 예산 기준에 도달하면 알립니다.", "wallet", "출력"),
+    "sms_parse": ("결제 문자 읽기", "결제 문자에서 거래 내역을 읽습니다.", "message", "기록"),
+    "csv_parse": (
+        "명세서 읽기",
+        "명세서 파일에서 거래 내역을 읽습니다.",
+        "file-spreadsheet",
+        "기록",
+    ),
+    "save_transactions": ("거래 저장", "분류한 거래를 저장합니다.", "database", "기록"),
+    "receipt_extract": ("영수증 읽기", "영수증 사진에서 거래 내역을 읽습니다.", "receipt", "기록"),
+    "categorize": ("거래 분류", "거래를 지출 항목별로 분류합니다.", "tags", "동작"),
+    "subscription_reminder": (
+        "구독 결제 알림",
+        "다가오는 구독 결제일을 알려줍니다.",
+        "bell",
+        "언제",
+    ),
+    "notion_export": ("노션 내보내기", "정리한 내용을 노션에 보냅니다.", "external-link", "출력"),
+    "detect_subscriptions": ("구독 찾기", "반복되는 결제에서 구독을 찾습니다.", "search", "동작"),
+    "text_input": ("글 입력", "입력한 글을 정리합니다.", "pencil", "기록"),
+    "save_records": ("기록 저장", "확인한 내용을 냉장고에 저장합니다.", "database", "기록"),
+    "llm_summarize": ("요약", "글이나 기간별 기록을 요약합니다.", "list", "동작"),
+    "llm_extract": ("기록 추출", "입력에서 냉장고에 담을 값을 읽습니다.", "list-details", "동작"),
+    "digest_report": ("기록 보고", "기간별 기록을 모아 알려줍니다.", "report", "출력"),
+}
+
+
+def field_refs(name: str) -> list[str]:
+    refs = [
+        key for key in BLOCK_REGISTRY[name].config_schema.model_fields if key.endswith("_field")
+    ]
+    return refs + {
+        "condition": ["rules[].field"],
+        "record_reminder": ["where.rules[].field"],
+        "save_records": ["dedup_fields[]"],
+    }.get(name, [])

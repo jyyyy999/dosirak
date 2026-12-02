@@ -16,6 +16,7 @@ from app.routers import (
     auth,
     blocks,
     collections,
+    lunchboxes,
     notification_actions,
     reports,
     schedule,
@@ -46,6 +47,7 @@ def create_app() -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    app.include_router(lunchboxes.router)
     app.include_router(auth.router)
     app.include_router(templates.router)
     app.include_router(agents.router)
