@@ -170,8 +170,8 @@ describe('QuickInput 음성 입력', () => {
     await act(async () => progress.onUploaded?.());
     expect(screen.getByTestId('voice-progress')).toHaveTextContent(/받아쓰고 정리하는 중/);
 
-    await act(async () => upload.resolve(run({})));
-    expect(await screen.findByTestId('quick-notice')).toHaveTextContent(/녹음을 정리해 저장했어요/);
+    await act(async () => upload.resolve(run({ saved_record_ids: [41], records: [] })));
+    expect(await screen.findByTestId('quick-notice')).toHaveTextContent(/1건 저장했어요/);
     expect(await screen.findByTestId('voice-start')).toBeOnTheScreen();
   });
 

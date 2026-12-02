@@ -408,9 +408,6 @@ export function QuickInput({
     if (candidates.length) setPending({ runId: result.id, items: candidates });
     if (saved) {
       setNotice({ tone: 'blue', title: `${saved}건 저장했어요` });
-    } else if (source === 'voice' && !candidates.length) {
-      // TODO(w1): output_summary에 saved_record_ids가 오면 저장 건수를 보여준다.
-      setNotice({ tone: 'blue', title: '녹음을 정리해 저장했어요' });
     } else if (!candidates.length) {
       setNotice({
         tone: 'gray',

@@ -258,7 +258,9 @@ def test_lecture_recording_is_transcribed_summarized_and_saved(
     assert (usage["voice_input"]["calls"], usage["voice_input"]["cost_krw"]) == (5, 357)
     assert usage["llm_summarize"]["calls"] == 4
 
-    summary = client.get(f"/collections/{notes['id']}/summary", params={"period": "week"}).json()
+    summary = client.get(
+        f"/collections/{notes['id']}/summary", params={"period": "week", "date": "2026-12-02"}
+    ).json()
     assert {i["label"]: i["value"] for i in summary["items"]} == {
         "이번 주 강의": 1,
         "이번 주 녹음": 41,
