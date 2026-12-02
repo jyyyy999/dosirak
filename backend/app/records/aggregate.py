@@ -75,8 +75,12 @@ def aggregate(
         ), len(pairs)
     if summary.agg == "goal_seek":
         remaining = summary.total_count - len(numbers)
-        needed = summary.target * summary.total_count - sum(numbers)
-        return (round(needed / remaining, AVG_DIGITS) if remaining > 0 else None), len(numbers)
+        if remaining <= 0:
+            return None, len(numbers)
+        required_avg = (summary.target * summary.total_count - sum(numbers)) / remaining
+        if summary.max_value is not None and required_avg > summary.max_value:
+            return None, len(numbers)
+        return round(required_avg, AVG_DIGITS), len(numbers)
     if summary.agg == "sum":
         return sum(numbers), len(numbers)
     if not numbers:

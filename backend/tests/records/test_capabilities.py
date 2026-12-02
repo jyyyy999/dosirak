@@ -51,10 +51,19 @@ def test_reminder_lifecycle(client, auth_headers, frozen_clock):
     assert [a["id"] for a in before[0]["actions"]] == ["done", "snooze"]
     assert client.post(f"/agents/{aid}/run", headers=auth_headers, json={"data": {}}).is_success
     assert for_book() == before
+    frozen_clock.move_to("2026-12-07T22:20:00+09:00")
+    book_url = f"/collections/{cid}/records/{first['id']}"
     assert press(before[0], "snooze")["record_id"] == first["id"]
     assert press(before[0], "snooze")["status"] == "duplicate"
-    assert for_book()[0]["fire_at"] == "2026-12-07T13:30:00Z"
-    assert press(for_book()[0], "done")["status"] == "recorded"
+    assert (
+        client.get(book_url, headers=auth_headers).json()["data"]["due"]
+        == "2026-12-07T13:40:00+00:00"
+    )
+    after_snooze = for_book()
+    assert after_snooze[0]["fire_at"] == "2026-12-07T13:30:00Z"
+    frozen_clock.move_to("2026-12-07T22:30:00+09:00")
+    assert press(after_snooze[0], "done")["status"] == "recorded"
+    assert client.get(book_url, headers=auth_headers).json()["data"]["done"] is True
     assert not for_book()
     assert plans()
     url = f"/collections/{cid}/records/{second['id']}"
@@ -130,7 +139,9 @@ def formula_config(formula):
     [
         ("__import__('os')", "허용"),
         ("weight.real", "허용"),
-        ("1+" * 600, "1024"),
+        ("weight[0]", "허용되지 않는 문자"),
+        ("(" * 40 + "weight" + ")" * 40, "중첩 깊이"),
+        ("1+" * 600, "1024자까지"),
         ("hours+1", "순환"),
         ("other+1", "없는 필드"),
         ("avg(1,)", "필드"),
@@ -268,3 +279,65 @@ def test_default_escalation_offsets(client, auth_headers, frozen_clock):
         "2026-12-07T06:00:00Z",
         "2026-12-07T23:00:00Z",
     ]
+
+
+@pytest.mark.parametrize(("score", "expected"), [(59.999, None), (60, 100), (80, 80)])
+def test_goal_seek_maximum(client, auth_headers, score, expected):
+    cfg = workout_config()
+    cfg["collections"][0]["display"]["summaries"] = [
+        {
+            "field": "weight",
+            "agg": "goal_seek",
+            "target": 80,
+            "total_count": 2,
+            "max_value": 100,
+            "label": "목표",
+            "period": "day",
+        }
+    ]
+    _, cid = install(client, auth_headers, cfg)
+    add_record(client, auth_headers, cid, {"exercise": "운동", "weight": score})
+    summary = client.get(f"/collections/{cid}/summary", headers=auth_headers).json()["items"][0]
+    assert (summary["value"], summary["count"]) == (expected, 1)
+
+
+@pytest.mark.parametrize(
+    ("message", "operation", "value"),
+    [
+        ("할 일 재알림 간격 1시간으로", "/steps/3/config/escalation", [60]),
+        (
+            "오늘 보기에 우선순위 높음만",
+            "/collections/0/views/0/filter/-",
+            {"field": "priority", "op": "=", "value": "높음"},
+        ),
+    ],
+)
+def test_todo_editor_requests(
+    client, auth_headers, fake_llm, store, frozen_clock, message, operation, value
+):
+    frozen_clock.move_to("2026-12-07T10:00:00+09:00")
+    aid, cid = install(client, auth_headers, load_template("todo"))
+    for priority in ("낮음", "높음"):
+        add_record(
+            client,
+            auth_headers,
+            cid,
+            {"title": priority, "priority": priority, "due": "2026-12-07T12:00:00+09:00"},
+        )
+    fake_llm.queue(llm_response(op("add", operation, value)))
+    response = propose(client, auth_headers, aid, message)
+    assert response.is_success, response.text
+    proposal = response.json()
+    assert proposal["diff_summary"]
+    assert confirm(client, auth_headers, aid, proposal["proposal_id"]).is_success
+    if operation.endswith("escalation"):
+        items = client.get("/notifications/plan", headers=auth_headers).json()["items"]
+        assert [p["fire_at"] for p in items if p["title"] == "높음 마감이에요"][:4] == [
+            "2026-12-07T02:50:00Z",
+            "2026-12-07T03:00:00Z",
+            "2026-12-07T04:00:00Z",
+            "2026-12-07T05:00:00Z",
+        ]
+    else:
+        items = client.get(f"/collections/{cid}/views/today", headers=auth_headers).json()["items"]
+        assert [row["data"]["priority"] for row in items] == ["높음"]

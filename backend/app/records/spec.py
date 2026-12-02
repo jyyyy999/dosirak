@@ -175,6 +175,11 @@ class CollectionSummary(_Strict):
     )
     weight_field: str | None = Field(None, description="가중 평균에 쓸 가중치 필드")
     target: float | None = Field(None, allow_inf_nan=False, description="목표 평균")
+    max_value: float | None = Field(
+        None,
+        allow_inf_nan=False,
+        description="목표 역산에서 남은 각 항목이 받을 수 있는 최대값. 초과하면 결과는 null",
+    )
     total_count: int | None = Field(None, gt=0, description="목표 역산의 최종 항목 수")
     agg: AggFn = Field(description="sum·avg·max·min은 숫자형 필드만, count는 아무 필드나")
     period: SummaryPeriod = Field(description="day=오늘, week=이번 주, month=이번 달")

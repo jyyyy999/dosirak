@@ -38,7 +38,8 @@
       "fields": [
         { "key": "title", "label": "제목", "type": "text", "required": true },
         { "key": "due", "label": "마감", "type": "datetime" },
-        { "key": "done", "label": "완료", "type": "bool" }
+        { "key": "done", "label": "완료", "type": "bool" },
+        { "key": "priority", "label": "우선순위", "type": "select", "options": ["낮음", "보통", "높음"] }
       ],
       "display": { "primary_field": "title" },
       "views": [

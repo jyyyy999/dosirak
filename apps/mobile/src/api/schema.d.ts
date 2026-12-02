@@ -953,6 +953,11 @@ export interface components {
              */
             target?: number | null;
             /**
+             * Max Value
+             * @description 목표 역산에서 남은 각 항목이 받을 수 있는 최대값. 초과하면 결과는 null
+             */
+            max_value?: number | null;
+            /**
              * Total Count
              * @description 목표 역산의 최종 항목 수
              */

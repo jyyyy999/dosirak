@@ -7,11 +7,11 @@ import { decideResponse } from './actions';
 import { handleActionPress } from './handleAction';
 import { registerPushToken } from './pushToken';
 import { configureNotificationHandler, ensureNotificationChannels } from './setup';
-import { refreshRecordNotifications } from './refreshRecords';
+import { syncNotifications } from './sync';
 
 async function syncAndRegister(): Promise<void> {
   try {
-    refreshRecordNotifications();
+    await syncNotifications();
     await registerPushToken();
   } catch (error) {
     // 서버에 닿지 않는 등의 실패는 다음 포그라운드 복귀 때 다시 맞춘다.

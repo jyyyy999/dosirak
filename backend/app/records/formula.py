@@ -69,16 +69,18 @@ class Parser:
         self.pos += 1
         return True
 
-    def expression(self, power: int = 0) -> Node:
+    def expression(self, power: int = 0, depth: int = 0) -> Node:
+        if depth > 32:
+            raise ValueError("계산식의 중첩 깊이는 32단계까지입니다.")
         token = self.tokens[self.pos]
         if not token:
             raise ValueError("계산식에 값이 필요합니다.")
         self.pos += 1
         if token == "(":
-            left = self.expression()
+            left = self.expression(depth=depth + 1)
             self.close()
         elif token in ("+", "-"):
-            left = Node("unary", token, (self.expression(4),))
+            left = Node("unary", token, (self.expression(4, depth + 1),))
         elif token[0].isdigit():
             left = Node("literal", number(float(token) if "." in token else int(token)))
         elif token[0] in ("'", '"'):
@@ -86,9 +88,9 @@ class Parser:
         elif self.take("("):
             if token not in ARITY:
                 raise ValueError(f"허용되지 않는 함수입니다: {token}")
-            args = [self.expression()]
+            args = [self.expression(depth=depth + 1)]
             while self.take(","):
-                args.append(self.expression())
+                args.append(self.expression(depth=depth + 1))
             self.close()
             lo, hi = ARITY[token]
             if not lo <= len(args) <= hi or (token == "weighted_avg" and len(args) % 2):
@@ -104,7 +106,7 @@ class Parser:
             raise ValueError(f"계산식에서 알 수 없는 필드입니다: {token}")
         while POWER.get(op := self.tokens[self.pos], -1) >= power:
             self.pos += 1
-            left = Node("binary", op, (left, self.expression(POWER[op] + 1)))
+            left = Node("binary", op, (left, self.expression(POWER[op] + 1, depth + 1)))
         return left
 
     def close(self) -> None:

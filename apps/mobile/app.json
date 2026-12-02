@@ -8,11 +8,9 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "bundleIdentifier": "com.jyyyy999.dosirak",
       "supportsTablet": true
     },
     "android": {
-      "package": "com.jyyyy999.dosirak",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -27,28 +25,6 @@
     },
     "plugins": [
       "expo-router",
-      [
-        "expo-widgets",
-        {
-          "enableAndroid": true,
-          "widgets": [
-            {
-              "name": "PinnedViews",
-              "displayName": "고정 보기",
-              "description": "컬렉션에서 고정한 기록을 표시해요.",
-              "ios": {
-                "supportedFamilies": ["systemMedium", "systemLarge"],
-                "initialLayout": "src/widgets/PinnedViews.tsx"
-              },
-              "android": {
-                "targetCellWidth": 4,
-                "targetCellHeight": 2,
-                "initialLayout": "src/widgets/PinnedViews.android.tsx"
-              }
-            }
-          ]
-        }
-      ],
       "expo-secure-store",
       [
         "expo-image-picker",
