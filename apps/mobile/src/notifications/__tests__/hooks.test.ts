@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 
 import { handleActionPress } from '../handleAction';
 import { useNotificationTapRouting } from '../hooks';
+import { handleRecordReminderAction } from '../recordReminder';
 
 const mockPush = jest.fn();
 
@@ -13,6 +14,11 @@ jest.mock('expo-notifications', () => ({
   clearLastNotificationResponse: jest.fn(),
 }));
 jest.mock('../handleAction', () => ({ handleActionPress: jest.fn() }));
+jest.mock('../recordReminder', () => ({
+  ...jest.requireActual('../recordReminder'),
+  handleRecordReminderAction: jest.fn(),
+}));
+jest.mock('../pinned', () => ({ refreshPinnedNotification: jest.fn() }));
 jest.mock('../pushToken', () => ({ registerPushToken: jest.fn() }));
 jest.mock('../setup', () => ({
   configureNotificationHandler: jest.fn(),
@@ -22,6 +28,7 @@ jest.mock('../sync', () => ({ syncNotifications: jest.fn() }));
 
 const mockedNotifications = jest.mocked(Notifications);
 const mockedPress = jest.mocked(handleActionPress);
+const mockedRecordReminder = jest.mocked(handleRecordReminderAction);
 
 const DATA = {
   planId: 'reminder:3:2026-12-01T21:00:abc',
@@ -32,13 +39,14 @@ const DATA = {
 function respond(actionIdentifier: string, data: unknown = DATA): void {
   mockedNotifications.useLastNotificationResponse.mockReturnValue({
     actionIdentifier,
-    notification: { request: { content: { data } } },
+    notification: { request: { identifier: 'n1', content: { title: '알림', data } } },
   } as never);
 }
 
 beforeEach(() => {
   jest.resetAllMocks();
   mockedPress.mockResolvedValue({ status: 'queued' } as never);
+  mockedRecordReminder.mockResolvedValue();
 });
 
 describe('useNotificationTapRouting', () => {
@@ -86,5 +94,27 @@ describe('useNotificationTapRouting', () => {
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockedPress).not.toHaveBeenCalled();
     expect(mockedNotifications.clearLastNotificationResponse).toHaveBeenCalledTimes(2);
+  });
+
+  it('record_reminder 계획(record:{cid}:{rid}:…)의 버튼은 로컬 알림도 정리하는 처리로 보낸다', async () => {
+    const data = {
+      planId: 'record:7:41:0123456789ab:0123456789:1764666000000000',
+      kind: 'reminder',
+      actions: [
+        { id: 'done', label: '완료' },
+        { id: 'snooze', label: '미루기' },
+      ],
+    };
+    respond('snooze', data);
+    await renderHook(() => useNotificationTapRouting());
+    expect(mockedRecordReminder).toHaveBeenCalledWith({
+      planId: data.planId,
+      actionId: 'snooze',
+      label: '미루기',
+      intent: { type: 'snooze', minutes: 10 },
+      notificationId: 'n1',
+      content: { title: '알림', data },
+    });
+    expect(mockedPress).not.toHaveBeenCalled();
   });
 });

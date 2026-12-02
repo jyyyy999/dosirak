@@ -1,6 +1,25 @@
 import { apiFetch } from '@/api/client';
 import { queryClient } from '@/api/queryClient';
 
+import { cancelScheduledForRecord, parseRecordPlanId } from './recordPlan';
+import { syncNotifications } from './sync';
+
+/**
+ * record_reminder 버튼이 서버에 반영되면 서버가 그 기록의 계획을 다시 만든다.
+ * 오프라인 때 폰이 대신 예약한 미루기 알림을 지우고 새 계획을 받아 온다(큐 전송 결과를 기다리지 않는다).
+ */
+function refreshRecordPlan(planId: string): void {
+  const ref = parseRecordPlanId(planId);
+  if (!ref) {
+    return;
+  }
+  void cancelScheduledForRecord(ref, { snoozesOnly: true })
+    .then(() => syncNotifications())
+    .catch((error: unknown) => {
+      console.warn('알림 계획을 다시 맞추지 못했습니다.', error);
+    });
+}
+
 /** POST /notifications/actions 응답. duplicate면 이미 기록된 버튼이다(다시 눌러도 기록은 하나). */
 export interface ActionResult {
   plan_id: string;
@@ -25,5 +44,6 @@ export async function sendNotificationAction(
   if (result.status === 'recorded') {
     void queryClient.invalidateQueries({ queryKey: ['collections'] });
   }
+  refreshRecordPlan(planId);
   return result;
 }

@@ -1,13 +1,13 @@
 import type { PlanKind } from './types';
 
-export type ChannelId = 'class' | 'assignment' | 'briefing' | 'reminder' | 'report';
+export type ChannelId = 'class' | 'assignment' | 'briefing' | 'reminder' | 'report' | 'pinned';
 
 export interface ChannelSpec {
   id: ChannelId;
   name: string;
   description: string;
-  /** Android importance: 4 = DEFAULT, 5 = HIGH (expo-notifications AndroidImportance 값과 같다). */
-  importance: 'DEFAULT' | 'HIGH';
+  /** Android importance. LOW는 소리·배너 없이 알림 목록에만 보인다. */
+  importance: 'LOW' | 'DEFAULT' | 'HIGH';
 }
 
 /** 안드로이드 알림 채널. 사용자가 시스템 설정에서 종류별로 끌 수 있다. */
@@ -32,7 +32,16 @@ export const CHANNELS: readonly ChannelSpec[] = [
     description: '주간·월간 가계부 리포트와 예산 알림',
     importance: 'DEFAULT',
   },
+  {
+    id: 'pinned',
+    name: '고정 알림',
+    description: '고정(pin)한 보기를 지울 수 없는 알림으로 보여줘요',
+    importance: 'LOW',
+  },
 ];
+
+/** 고정 알림(pin 보기)이 쓰는 채널. */
+export const PINNED_CHANNEL: ChannelId = 'pinned';
 
 /** 서버 푸시(리포트·예산 알림)가 쓰는 채널. */
 export const REPORT_CHANNEL: ChannelId = 'report';
