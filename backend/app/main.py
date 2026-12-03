@@ -21,15 +21,18 @@ from app.routers import (
     reports,
     schedule,
     templates,
+    today,
     transactions,
     usage,
 )
+from app.today import briefing
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     load_blocks()
     async with triggers.lifespan(app):
+        briefing.register_job(triggers.scheduler)
         yield
 
 
@@ -62,6 +65,7 @@ def create_app() -> FastAPI:
     app.include_router(reports.router)
     app.include_router(usage.router)
     app.include_router(collections.router)
+    app.include_router(today.router)
     return app
 
 

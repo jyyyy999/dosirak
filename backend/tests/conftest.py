@@ -12,6 +12,7 @@ from app.db import Base, get_db
 from app.engine import runner, triggers
 from app.engine.block import SEOUL
 from app.main import create_app
+from app.today import briefing
 
 
 @pytest.fixture
@@ -44,7 +45,14 @@ def scheduler(
     monkeypatch.setattr(runner, "SessionLocal", session_factory)
     monkeypatch.setattr(triggers, "SessionLocal", session_factory)
     monkeypatch.setattr(triggers, "scheduler", scheduler)
+    # 앱이 등록하는 통합 브리핑 작업도 테스트 DB를 쓰고, 실제 푸시를 보내지 않게 한다.
+    monkeypatch.setattr(briefing, "SessionLocal", session_factory)
+    monkeypatch.setattr(briefing, "send_push", _no_push)
     return scheduler
+
+
+async def _no_push(token: str | None, items: object) -> dict[str, int]:
+    return {"accepted": 0, "failed": 0, "skipped": 0}
 
 
 @pytest.fixture

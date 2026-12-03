@@ -348,6 +348,10 @@ def test_assignment_change_rebuilds_plan_through_engine(me: Device, other: Devic
     assignments = [i for i in plan if i["kind"] == "assignment"]
     assert [i["title"] for i in assignments] == ["과제 마감 1일 전", "과제 마감 1시간 전"]
     assert "보고서" in assignments[0]["body"]
+    # 통합 브리핑(기본 켜짐)이 반찬별 브리핑을 대신한다. 끄면 반찬별 브리핑이 다시 내려온다.
+    assert not [i for i in plan if i["kind"] == "briefing"]
+    me.call("PUT", "/today/settings", json={"merge_briefings": False})
+    plan = me.call("GET", "/notifications/plan", params={"to": due_in(days=10)}).json()["items"]
     (briefing,) = [i for i in plan if i["kind"] == "briefing"]
     assert "보고서" in briefing["body"]
 
@@ -367,6 +371,9 @@ def test_course_change_rebuilds_plan_through_engine(me: Device) -> None:
     classes = [i for i in plan if i["kind"] == "class"]
     assert len(classes) == 7  # 요일마다 7일 안에 정확히 한 번
     assert all(i["deeplink"].startswith("dosirak://timetable?course=") for i in classes)
+    assert not any(i["kind"] == "briefing" for i in plan)  # 통합 브리핑이 대신한다
+    me.call("PUT", "/today/settings", json={"merge_briefings": False})
+    plan = me.call("GET", "/notifications/plan", params={"to": due_in(days=8)}).json()["items"]
     assert any(i["kind"] == "briefing" for i in plan)  # 템플릿 기본값: 브리핑 켜짐
 
     for course in me.call("GET", "/courses").json():
