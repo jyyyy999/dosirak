@@ -1,3 +1,4 @@
+import { displayCopy } from '@/features/lunchbox/catalog';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
@@ -65,7 +66,7 @@ export default function AgentDetailScreen() {
   };
 
   const confirmDelete = () => {
-    Alert.alert('에이전트를 삭제할까요?', '실행 기록과 버전 기록도 함께 사라져요.', [
+    Alert.alert('반찬을 삭제할까요?', '실행 기록과 버전 기록도 함께 사라져요.', [
       { text: '취소', style: 'cancel' },
       {
         text: '삭제',
@@ -119,7 +120,7 @@ export default function AgentDetailScreen() {
             </Text>
           </View>
           <Switch
-            accessibilityLabel="에이전트 켜기"
+            accessibilityLabel="반찬 켜기"
             value={data.enabled}
             onValueChange={(enabled) =>
               update.mutate(
@@ -208,7 +209,7 @@ export default function AgentDetailScreen() {
                   key={v.id}
                   testID={`version-${v.version}`}
                   title={`버전 ${v.version}`}
-                  subtitle={`${v.change_summary || '변경 내용 없음'}\n${formatDateTime(v.created_at)}`}
+                  subtitle={`${displayCopy(v.change_summary || '변경 내용 없음')}\n${formatDateTime(v.created_at)}`}
                   right={
                     isCurrent ? (
                       <Badge label="현재" tone="blue" />
@@ -230,7 +231,7 @@ export default function AgentDetailScreen() {
         </Card>
       ) : null}
 
-      <Button label="에이전트 삭제" variant="danger" onPress={confirmDelete} className="mt-4" />
+      <Button label="반찬 삭제" variant="danger" onPress={confirmDelete} className="mt-4" />
     </Screen>
   );
 }

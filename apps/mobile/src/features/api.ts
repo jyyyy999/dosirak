@@ -1,4 +1,4 @@
-import { ApiError, apiFetch } from '@/api/client';
+import { ApiError, apiFetch, type Schemas } from '@/api/client';
 
 import type {
   AgentCreate,
@@ -23,7 +23,6 @@ import type {
   TransactionUpdate,
   UsageSummary,
   WeeklyReport,
-  BlockMetadata,
 } from './types';
 
 /** fetch 자체가 실패했는지(오프라인·서버 꺼짐). ApiError는 서버가 응답한 것이라 제외. */
@@ -60,7 +59,7 @@ function query(params: Record<string, string | number | boolean | undefined | nu
 
 // --- 템플릿·에이전트 -----------------------------------------------------------
 
-export const listBlocks = (): Promise<BlockMetadata[]> => apiFetch('/blocks');
+export const listBlocks = (): Promise<Schemas['BlockMetadata'][]> => apiFetch('/blocks');
 
 export const listTemplates = (): Promise<TemplateOut[]> => apiFetch('/templates');
 

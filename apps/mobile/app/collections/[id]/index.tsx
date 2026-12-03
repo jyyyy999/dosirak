@@ -64,7 +64,7 @@ export default function CollectionScreen() {
         <Banner
           tone="gray"
           title="보관된 기록이에요"
-          description="에이전트 설정에서 빠져서 읽기와 삭제만 할 수 있어요"
+          description="반찬 설정에서 빠져서 읽기와 삭제만 할 수 있어요"
         />
       ) : null}
 

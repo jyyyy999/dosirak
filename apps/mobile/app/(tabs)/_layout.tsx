@@ -8,10 +8,9 @@ function TabIcon({ emoji, focused }: { emoji: string; focused: boolean }) {
 }
 
 const TABS = [
-  { name: 'index', title: '홈', emoji: '🏠' },
-  { name: 'agents', title: '에이전트', emoji: '🤖' },
-  { name: 'ledger', title: '가계부', emoji: '💳' },
-  { name: 'timetable', title: '시간표', emoji: '📅' },
+  { name: 'index', title: '오늘', emoji: '🏠' },
+  { name: 'lunchboxes', title: '도시락', emoji: '🍱' },
+  { name: 'fridge', title: '냉장고', emoji: '🧊' },
   { name: 'settings', title: '설정', emoji: '⚙️' },
 ] as const;
 
@@ -26,6 +25,9 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
       }}
     >
+      {(['agents', 'ledger', 'timetable'] as const).map((name) => (
+        <Tabs.Screen key={name} name={name} options={{ href: null }} />
+      ))}
       {TABS.map((tab) => (
         <Tabs.Screen
           key={tab.name}

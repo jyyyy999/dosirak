@@ -32,7 +32,11 @@ export type Assignment = Schemas['AssignmentOut'];
 export type AssignmentCreate = Schemas['AssignmentCreate'];
 export type AssignmentUpdate = Schemas['AssignmentUpdate'];
 
-export type BlockMetadata = Schemas['BlockMetadata'];
+/** 기존 설정 요약 카드가 사용하는 카탈로그 필드. */
+export type BlockMetadata = Pick<
+  Schemas['BlockMetadata'],
+  'name' | 'label' | 'description' | 'config_schema'
+>;
 export type ParseFailure = Schemas['ParseFailure'];
 
 export const INPUT_KINDS = ['sms_text', 'statement_file', 'receipt_image'] as const;

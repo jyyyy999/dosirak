@@ -51,7 +51,7 @@ export default function AddTransactionSheet() {
   const run = useLedgerRun(agent?.id);
   const handleOutcome = useLedgerOutcome();
 
-  // 설정을 아직 못 받았으면 템플릿 기본(셋 다 받음)으로 본다.
+  // 설정을 아직 못 받았으면 레시피 기본(셋 다 받음)으로 본다.
   const accepts = detail.data?.config
     ? acceptedInputs(detail.data.config)
     : ['sms_text', 'statement_file', 'receipt_image'];
@@ -132,13 +132,13 @@ export default function AddTransactionSheet() {
     return (
       <Screen edges={['bottom']}>
         <Card>
-          <Text className="text-lg font-bold text-gray-900">가계부 에이전트가 필요해요</Text>
+          <Text className="text-lg font-bold text-gray-900">가계부 반찬이 필요해요</Text>
           <Text className="mt-1 text-sm text-gray-500">
-            문자·영수증·명세서를 읽어 정리하려면 먼저 가계부 에이전트를 추가해 주세요. 직접 입력은
-            바로 할 수 있어요.
+            문자·영수증·명세서를 읽어 정리하려면 먼저 가계부 반찬을 추가해 주세요. 직접 입력은 바로
+            할 수 있어요.
           </Text>
           <Button
-            label="가계부 에이전트 추가"
+            label="가계부 반찬 추가"
             className="mt-4"
             loading={create.isPending}
             onPress={() =>
@@ -164,7 +164,7 @@ export default function AddTransactionSheet() {
       {busy ? (
         <View className="flex-row items-center gap-3 rounded-2xl bg-blue-50 p-4">
           <ActivityIndicator color="#3182F6" />
-          <Text className="text-sm font-medium text-blue-700">가계부 에이전트가 읽고 있어요…</Text>
+          <Text className="text-sm font-medium text-blue-700">가계부 반찬이 읽고 있어요…</Text>
         </View>
       ) : null}
       <Option

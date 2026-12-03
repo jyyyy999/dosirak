@@ -54,7 +54,7 @@ export default function HomeScreen() {
   const dueSoon = (assignments.data ?? [])
     .filter((a) => !a.done && daysUntil(a.due_at, now) >= 0 && daysUntil(a.due_at, now) <= 7)
     .slice(0, 3);
-  const agentName = (id: number) => agents.data?.find((a) => a.id === id)?.name ?? '에이전트';
+  const agentName = (id: number) => agents.data?.find((a) => a.id === id)?.name ?? '반찬';
   const pendingCount = pending.reduce((n, b) => n + b.candidates.length, 0);
 
   const refreshing =
@@ -176,8 +176,8 @@ export default function HomeScreen() {
 
       <Card>
         <CardTitle
-          title="최근 에이전트 실행"
-          action={<LinkText label="에이전트" onPress={() => router.push('/agents')} />}
+          title="최근 반찬 실행"
+          action={<LinkText label="반찬" onPress={() => router.push('/lunchboxes')} />}
         />
         {agents.isPending || (agents.isSuccess && runs.isPending) ? (
           <Loading />
@@ -186,10 +186,7 @@ export default function HomeScreen() {
         ) : runs.isError ? (
           <ErrorView error={runs.error} onRetry={() => void runs.refetch()} />
         ) : (runs.data ?? []).length === 0 ? (
-          <Empty
-            title="아직 실행 기록이 없어요"
-            description="에이전트 탭에서 에이전트를 추가해 보세요"
-          />
+          <Empty title="아직 실행 기록이 없어요" description="도시락 탭에서 반찬을 추가해 보세요" />
         ) : (
           (runs.data ?? []).map((run) => (
             <Row
