@@ -135,6 +135,10 @@ async def run_agent(
                 if k in data
             }
         )
+        # '오늘' 화면이 실행 결과를 한 줄로 보여줄 수 있게 사람이 읽는 결과(푸시 문구·요약)를 남긴다.
+        summary["messages"] = [item.model_dump(mode="json") for item in items]
+        if isinstance(data.get(DataKey.SUMMARY), str) and data[DataKey.SUMMARY].strip():
+            summary[DataKey.SUMMARY] = data[DataKey.SUMMARY][:500]
         db.commit()
     except Exception as exc:
         db.rollback()
