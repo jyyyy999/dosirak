@@ -27,21 +27,23 @@ class BlockMetadata(BaseModel):
 router = APIRouter(tags=["blocks"])
 
 
+def block_metadata(name: str) -> BlockMetadata:
+    block = BLOCK_REGISTRY[name]
+    return BlockMetadata(
+        name=name,
+        label=CATALOG[name][0],
+        display_name=CATALOG[name][0],
+        description=CATALOG[name][1],
+        icon=CATALOG[name][2],
+        category=CATALOG[name][3],
+        input_keys=list(block.input_keys),
+        output_keys=list(block.output_keys),
+        field_refs=field_refs(name),
+        text_templates=[k for k in block.config_schema.model_fields if k.endswith("_template")],
+        config_schema=block.config_schema.model_json_schema(),
+    )
+
+
 @router.get("/blocks")
 def list_blocks(user: CurrentUser) -> list[BlockMetadata]:
-    return [
-        BlockMetadata(
-            name=name,
-            label=CATALOG[name][0],
-            display_name=CATALOG[name][0],
-            description=CATALOG[name][1],
-            icon=CATALOG[name][2],
-            category=CATALOG[name][3],
-            input_keys=list(block.input_keys),
-            output_keys=list(block.output_keys),
-            field_refs=field_refs(name),
-            text_templates=[k for k in block.config_schema.model_fields if k.endswith("_template")],
-            config_schema=block.config_schema.model_json_schema(),
-        )
-        for name, block in sorted(BLOCK_REGISTRY.items())
-    ]
+    return [block_metadata(name) for name in sorted(BLOCK_REGISTRY)]

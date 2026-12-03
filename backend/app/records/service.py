@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.models import Collection, Record, RecordSource
+from app.models import Agent, Collection, Record, RecordSource
 from app.records.spec import CollectionSpec
 from app.records.validation import RecordValidationError, project_record, validate_record
 from app.schemas.collections import RecordOut
@@ -146,9 +146,32 @@ def _agent_collection(
     if not include_archived:
         query = query.where(Collection.archived.is_(False))
     row = db.scalar(query)
+    owner = db.scalar(select(Agent.id).where(Agent.id == agent_id, Agent.user_id == user_id))
+    if row is None and owner is not None:
+        row = shared_collections(db, user_id=user_id, exclude_agent_id=agent_id).get(key)
     if row is None:
         raise CollectionNotFound(f"컬렉션 '{key}'를 찾을 수 없습니다.")
     return row
+
+
+def shared_collections(
+    db: Session, *, user_id: int, exclude_agent_id: int | None = None
+) -> dict[str, Collection]:
+    """냉장고(사용자의 다른 반찬 컬렉션) key → 보관되지 않은 컬렉션. 같은 key는 먼저 만든 것.
+
+    반찬은 자기 컬렉션에 없는 key를 쓰면 여기서 찾은 냉장고 기록을 함께 쓴다(재사용).
+    """
+    query = select(Collection).where(
+        Collection.user_id == user_id,
+        Collection.archived.is_(False),
+        Collection.agent_id.is_not(None),
+    )
+    if exclude_agent_id is not None:
+        query = query.where(Collection.agent_id != exclude_agent_id)
+    result: dict[str, Collection] = {}
+    for row in db.scalars(query.order_by(Collection.id)):
+        result.setdefault(row.key, row)
+    return result
 
 
 def get_collection_view(
