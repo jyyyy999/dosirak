@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 JOB_ID = "today:briefing"
 CATCH_UP = timedelta(hours=1)
 BRIEFING_TITLE = "오늘의 도시락"
-DEEPLINK = "dosirak://today"
+DEEPLINK = "dosirak://"
 LIST_LIMIT = 3
 
 type Sender = Callable[[str | None, Sequence[PushItem]], Awaitable[dict[str, int]]]

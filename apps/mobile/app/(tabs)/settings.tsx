@@ -17,6 +17,7 @@ import {
 } from '@/components/ui';
 import { DeviceSyncSettingsCard } from '@/features/device-sync';
 import { PERMISSION_LABEL, useNotificationPermission } from '@/features/notificationPermission';
+import { BriefingSettingsCard } from '@/features/today';
 import { useBlocks, useUsageSummary } from '@/features/queries';
 import { blockLabel } from '@/lib/configView';
 import { formatMonth, formatWon } from '@/lib/format';
@@ -97,6 +98,8 @@ export default function SettingsScreen() {
           />
         ) : null}
       </Card>
+
+      <BriefingSettingsCard />
 
       <DeviceSyncSettingsCard />
 

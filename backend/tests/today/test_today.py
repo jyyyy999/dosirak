@@ -368,7 +368,7 @@ async def test_briefing_once_per_slot_and_skips_empty_day(
     assert push.body == preview["body"]
     assert "일정 3개: 11:00 과제 제출, 12:00 물 마시기, 18:00 보고서" in push.body
     assert "오늘 중 2개" in push.body
-    assert push.deeplink == "dosirak://today"
+    assert push.deeplink == "dosirak://"
 
     # 다른 사용자는 항목이 없다: 보내지 않고 생략으로 남긴다.
     rows = db.scalars(select(BriefingDelivery).order_by(BriefingDelivery.id)).all()
