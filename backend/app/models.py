@@ -322,9 +322,10 @@ class TodaySettings(Base):
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
-    # Asia/Seoul 벽시계 시각 HH:MM. NULL이면 그 브리핑을 보내지 않는다.
-    morning_briefing: Mapped[str | None] = mapped_column(String(5), default="08:00")
-    evening_briefing: Mapped[str | None] = mapped_column(String(5), default="21:00")
+    # Asia/Seoul 벽시계 시각 HH:MM. NULL이면 그 브리핑을 보내지 않는다(그래서 열 기본값을 두지
+    # 않는다. 기본값은 행이 없을 때 schemas.today.TodaySettingsIn이 준다).
+    morning_briefing: Mapped[str | None] = mapped_column(String(5))
+    evening_briefing: Mapped[str | None] = mapped_column(String(5))
     # 켜면 반찬별 브리핑 알림(kind=briefing)을 폰에 내려주지 않고 통합 브리핑 하나로 합친다.
     merge_briefings: Mapped[bool] = mapped_column(Boolean, default=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)

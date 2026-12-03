@@ -523,8 +523,10 @@ def result_items(
 
 
 def is_task(item: TodayItem) -> bool:
-    """완료할 수 있는 항목(요약의 '남은 일'에 센다)."""
-    return item.kind not in ("result", "class") and (item.done or bool(item.actions))
+    """완료할 수 있는 항목(요약의 '남은 일'에 센다). 미루기만 되는 항목은 세지 않는다."""
+    return item.kind not in ("result", "class") and (
+        item.done or any(action.id != "snooze" for action in item.actions)
+    )
 
 
 def summary_line(items: list[TodayItem], day: date, now: datetime) -> str:
