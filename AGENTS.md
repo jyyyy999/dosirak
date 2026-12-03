@@ -37,6 +37,7 @@ Expo 앱 + FastAPI 서버. 1인 개발 MVP, 사용자는 개발자 본인.
 - DB: SQLite(개발) / PostgreSQL(배포, `DATABASE_URL`). 배포는 Railway.
 
 ## 작업 방식
+- 작업 시작 전에 LESSONS.md를 읽는다. 작업 중 새 함정을 겪었다면 PR에 LESSONS.md 항목 추가를 포함한다.
 - 작업 하나 = 브랜치 하나 = PR 하나. main에 직접 push 금지.
 - 브랜치 이름: `w{번호}-{짧은설명}` (예: `w3-sms-parser`). 규칙 작업은 `r{번호}-...`
 - PR 제목: `[W3] 결제 문자 파서` 같은 형식. PR 본문은 `.github/pull_request_template.md`를 채운다.
