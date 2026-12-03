@@ -1,35 +1,29 @@
 import { displayCopy } from '@/features/lunchbox/catalog';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Modal, ScrollView, Text, View, Pressable } from 'react-native';
-import { apiFetch, ApiError } from '@/api/client';
+import { apiFetch, ApiError, type Schemas } from '@/api/client';
 import { Screen, Card } from '@/components/ui';
-import { useAgent } from '@/features/queries';
+import { useAgent, useBlocks } from '@/features/queries';
 import type { AgentConfig, AgentDetail, StepSpec } from '@/features/types';
 import { ConfigField } from '@/features/lunchbox/Form';
 import { Action, message } from '@/features/lunchbox/common';
 import { icon, summary, insert, move, type Ingredient } from '@/features/lunchbox/catalog';
 type Section = 'steps' | 'outputs';
 type Position = { section: Section; index: number };
-type Preview = { ok: boolean; errors: { path: string; message: string }[]; diff_summary: string[] };
+type Preview = Schemas['Preview'];
 
 export default function Assembly() {
   const { id } = useLocalSearchParams<{ id: string }>(),
     agent = useAgent(Number(id));
-  const metadata = useQuery({
-    queryKey: ['lunchbox-ingredients'],
-    queryFn: () => apiFetch<Ingredient[]>('/blocks'),
-    retry: false,
-  });
+  const metadata = useBlocks();
   return (
     <Screen>
       <Stack.Screen options={{ title: agent.data?.name ?? '반찬 조립' }} />
       {agent.error || metadata.error ? (
         <Text>{message(agent.error ?? metadata.error)}</Text>
-      ) : agent.data?.config &&
-        metadata.data?.length &&
-        metadata.data.every((m) => m.category && m.field_refs && m.text_templates) ? (
+      ) : agent.data?.config && agent.data.current_version != null && metadata.data?.length ? (
         <Editor
           key={id + '-' + agent.data.current_version}
           agent={agent.data}
@@ -37,7 +31,13 @@ export default function Assembly() {
           reload={() => agent.refetch()}
         />
       ) : (
-        <Text>{agent.isPending || metadata.isPending ? '불러오는 중' : '준비 중'}</Text>
+        <Text>
+          {agent.isPending || metadata.isPending
+            ? '불러오는 중'
+            : !agent.data?.config || agent.data.current_version == null
+              ? '저장된 반찬 설정이 없어요'
+              : '사용할 수 있는 재료가 없어요'}
+        </Text>
       )}
     </Screen>
   );
@@ -69,7 +69,10 @@ function Editor({
   useEffect(() => {
     let live = true;
     const timer = setTimeout(() => {
-      apiFetch<Preview>(path + '/validate', { method: 'POST', json: { config } })
+      apiFetch<Preview>(path + '/validate', {
+        method: 'POST',
+        json: { config } satisfies Schemas['DirectConfig'],
+      })
         .then((p) => {
           if (live) {
             setValidated({ config, preview: p });
@@ -104,12 +107,12 @@ function Editor({
     setSheet('drawer');
   }
   async function save() {
-    if (!preview?.ok || busy) return;
+    if (!preview?.ok || busy || agent.current_version == null) return;
     setBusy(true);
     try {
       await apiFetch(path, {
         method: 'PUT',
-        json: { config, base_version: agent.current_version },
+        json: { config, base_version: agent.current_version } satisfies Schemas['DirectSave'],
       });
       await cache.invalidateQueries();
       await reload();

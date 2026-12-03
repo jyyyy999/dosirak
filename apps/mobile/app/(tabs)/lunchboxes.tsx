@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Text, TextInput, View } from 'react-native';
-import { apiFetch } from '@/api/client';
+import { apiFetch, type Schemas } from '@/api/client';
 import { Card, Screen, Header } from '@/components/ui';
 import { Action, message, useBoxes } from '@/features/lunchbox/common';
 import { icon, move, type Box } from '@/features/lunchbox/catalog';
@@ -29,7 +29,9 @@ export default function Lunchboxes() {
   }
   function choose(box: Box, index: number) {
     if (moving !== null)
-      void change('/agents/' + moving + '/move', 'POST', { lunchbox_id: box.id });
+      void change('/agents/' + moving + '/move', 'POST', {
+        lunchbox_id: box.id,
+      } satisfies Schemas['Move']);
     else if (ordering !== null)
       void change('/lunchboxes/reorder', 'POST', {
         ids: move(
@@ -37,7 +39,7 @@ export default function Lunchboxes() {
           ordering,
           index,
         ),
-      });
+      } satisfies Schemas['Order']);
     else setEdit(box);
   }
   return (
@@ -68,7 +70,7 @@ export default function Lunchboxes() {
             onLongPress={() => setOrdering(index)}
           />
           <View className="flex-row flex-wrap">
-            {box.agents.map((a) => (
+            {box.agents?.map((a) => (
               <View key={a.id} className="w-1/2 p-2">
                 <Action
                   label={a.name}
@@ -107,7 +109,7 @@ export default function Lunchboxes() {
               void change(
                 edit.id ? '/lunchboxes/' + edit.id : '/lunchboxes',
                 edit.id ? 'PATCH' : 'POST',
-                { name: edit.name.trim(), icon: edit.icon.trim() },
+                { name: edit.name.trim(), icon: edit.icon.trim() } satisfies Schemas['BoxCreate'],
               )
             }
           />

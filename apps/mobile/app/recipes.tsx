@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text } from 'react-native';
-import { apiFetch } from '@/api/client';
+import { apiFetch, type Schemas } from '@/api/client';
 import { Card, Screen } from '@/components/ui';
 import { Action, message, useBoxes } from '@/features/lunchbox/common';
 import { icon, type Recipe } from '@/features/lunchbox/catalog';
@@ -24,14 +24,16 @@ export default function Recipes() {
     setBusy(true);
     setError('');
     try {
-      const dish = await apiFetch<{ id: number }>(
+      const dish = await apiFetch<Schemas['AgentDetail']>(
         key ? '/recipes/' + encodeURIComponent(key) + '/cook' : '/agents',
         {
           method: 'POST',
-          json: {
-            lunchbox_id: id,
-            ...(!key && { config: { name: '새 반찬', steps: [], outputs: [], triggers: [] } }),
-          },
+          json: key
+            ? ({ lunchbox_id: id } satisfies Schemas['Cook'])
+            : ({
+                lunchbox_id: id,
+                config: { name: '새 반찬', steps: [], outputs: [], triggers: [] },
+              } satisfies Schemas['AgentCreate']),
         },
       );
       await cache.invalidateQueries();

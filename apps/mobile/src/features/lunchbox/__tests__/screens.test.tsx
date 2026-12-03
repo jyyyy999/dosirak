@@ -4,8 +4,9 @@ import Fridge from '@/../app/(tabs)/fridge';
 import Recipes from '@/../app/recipes';
 import Assembly from '@/../app/agents/[id]/assemble';
 import { mockApi, renderScreen } from '@/testing/render';
+const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({
-  useRouter: () => ({}),
+  useRouter: () => ({ replace: mockReplace }),
   useLocalSearchParams: () => ({ id: '2' }),
   Stack: { Screen: () => null },
 }));
@@ -25,11 +26,15 @@ it('도시락에 재료 수와 오늘 실행 수를 표시한다', async () => {
   await renderScreen(<Lunchboxes />);
   expect(await screen.findByText('재료 3개 · 오늘 1건')).toBeOnTheScreen();
 });
-it('레시피 API가 없으면 준비 중을 표시한다', async () => {
-  mockApi({ ...auth, 'GET /lunchboxes': [] });
+it('레시피 조회 실패 시 서버 오류를 표시한다', async () => {
+  mockApi({
+    ...auth,
+    'GET /lunchboxes': [],
+    'GET /recipes': () => [503, { detail: '레시피를 불러오지 못했어요' }],
+  });
   await renderScreen(<Recipes />);
   await fireEvent.press(screen.getByText('레시피에서 고르기'));
-  expect(await screen.findByText('준비 중')).toBeOnTheScreen();
+  expect(await screen.findByText('레시피를 불러오지 못했어요')).toBeOnTheScreen();
 });
 it('기록에 연결된 반찬을 표시한다', async () => {
   mockApi({
@@ -40,14 +45,14 @@ it('기록에 연결된 반찬을 표시한다', async () => {
   await renderScreen(<Fridge />);
   expect(await screen.findByText('식단 — 약 먹을 시간에서 사용')).toBeOnTheScreen();
 });
-it('조립에 필요한 메타데이터가 없으면 준비 중을 표시한다', async () => {
+it('재료 목록이 비면 빈 상태를 표시한다', async () => {
   mockApi({
     ...auth,
-    'GET /agents/2': { id: 2, config: { name: '식단' } },
-    'GET /blocks': [{ name: 'echo' }],
+    'GET /agents/2': { id: 2, current_version: 1, config: { name: '식단' } },
+    'GET /blocks': [],
   });
   await renderScreen(<Assembly />);
-  expect(await screen.findByText('준비 중')).toBeOnTheScreen();
+  expect(await screen.findByText('사용할 수 있는 재료가 없어요')).toBeOnTheScreen();
 });
 
 it('재료를 넣고 변경 미리보기를 확인한 뒤 기준 버전과 함께 저장한다', async () => {
@@ -90,4 +95,33 @@ it('재료를 넣고 변경 미리보기를 확인한 뒤 기준 버전과 함�
       body: { base_version: 3, config: { ...config, outputs: [{ block: 'echo', config: {} }] } },
     }),
   );
+});
+
+it('선택한 레시피와 도시락으로 반찬을 만들고 조립 화면을 연다', async () => {
+  const { calls } = mockApi({
+    ...auth,
+    'GET /lunchboxes': [{ id: 3, name: '생활', icon: 'basket', position: 0, agents: [] }],
+    'GET /recipes': [
+      {
+        key: 'ledger',
+        name: '가계부',
+        description: '지출을 기록해요',
+        icon: 'wallet',
+        suggested_lunchbox: '생활',
+        ingredients: [{ display_name: '결제 문자 읽기', icon: 'message' }],
+      },
+    ],
+    'POST /recipes/ledger/cook': { id: 7 },
+  });
+  await renderScreen(<Recipes />);
+  await fireEvent.press(screen.getByText('레시피에서 고르기'));
+  expect(await screen.findByLabelText('결제 문자 읽기')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByText('이 레시피로 반찬 만들기'));
+  await fireEvent.press(await screen.findByText('생활'));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/agents/7/assemble'));
+  expect(calls).toContainEqual({
+    method: 'POST',
+    path: '/recipes/ledger/cook',
+    body: { lunchbox_id: 3 },
+  });
 });

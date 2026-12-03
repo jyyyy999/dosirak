@@ -21,6 +21,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lunchboxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Boxes */
+        get: operations["boxes_lunchboxes_get"];
+        put?: never;
+        /** Create */
+        post: operations["create_lunchboxes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lunchboxes/{box_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete */
+        delete: operations["delete_lunchboxes__box_id__delete"];
+        options?: never;
+        head?: never;
+        /** Patch */
+        patch: operations["patch_lunchboxes__box_id__patch"];
+        trace?: never;
+    };
+    "/lunchboxes/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reorder */
+        post: operations["reorder_lunchboxes_reorder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agent_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move */
+        post: operations["move_agents__agent_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recipes */
+        get: operations["recipes_recipes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recipes/{key}/cook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cook */
+        post: operations["cook_recipes__key__cook_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/device": {
         parameters: {
             query?: never;
@@ -274,6 +378,40 @@ export interface paths {
          * @description 대상 버전 설정을 복사한 새 버전을 만들고 현재 버전으로 지정한다.
          */
         post: operations["rollback_agents__agent_id__rollback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agent_id}/config/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Config */
+        post: operations["validate_config_agents__agent_id__config_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agent_id}/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Config */
+        put: operations["save_config_agents__agent_id__config_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -655,6 +793,8 @@ export interface components {
          * @description template_key와 config 중 정확히 하나를 준다. name을 주면 설정의 name을 덮어쓴다.
          */
         AgentCreate: {
+            /** Lunchbox Id */
+            lunchbox_id?: number | null;
             /** Template Key */
             template_key?: string | null;
             config?: components["schemas"]["AgentConfig"] | null;
@@ -663,6 +803,8 @@ export interface components {
         };
         /** AgentDetail */
         AgentDetail: {
+            /** Lunchbox Id */
+            lunchbox_id?: number | null;
             /** Id */
             id: number;
             /** Name */
@@ -687,6 +829,8 @@ export interface components {
         };
         /** AgentOut */
         AgentOut: {
+            /** Lunchbox Id */
+            lunchbox_id?: number | null;
             /** Id */
             id: number;
             /** Name */
@@ -702,6 +846,19 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** AgentSummary */
+        AgentSummary: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Ingredient Count */
+            ingredient_count: number;
+            /** Today Count */
+            today_count: number;
         };
         /**
          * AgentUpdate
@@ -790,6 +947,20 @@ export interface components {
         BlockMetadata: {
             /** Name */
             name: string;
+            /** Display Name */
+            display_name: string;
+            /** Icon */
+            icon: string;
+            /** Category */
+            category: string;
+            /** Field Refs */
+            field_refs: string[];
+            /** Text Templates */
+            text_templates: string[];
+            /** Input Keys */
+            input_keys: string[];
+            /** Output Keys */
+            output_keys: string[];
             /** Label */
             label: string;
             /** Description */
@@ -806,8 +977,58 @@ export interface components {
              * @enum {string}
              */
             kind: "statement_file" | "receipt_image";
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
+        };
+        /** BoxCreate */
+        BoxCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Icon
+             * @default basket
+             */
+            icon: string;
+        };
+        /** BoxDetail */
+        BoxDetail: {
+            /** Name */
+            name: string;
+            /**
+             * Icon
+             * @default basket
+             */
+            icon: string;
+            /** Id */
+            id: number;
+            /** Position */
+            position: number;
+            /** Agents */
+            agents?: components["schemas"]["AgentSummary"][];
+        };
+        /** BoxOut */
+        BoxOut: {
+            /** Name */
+            name: string;
+            /**
+             * Icon
+             * @default basket
+             */
+            icon: string;
+            /** Id */
+            id: number;
+            /** Position */
+            position: number;
+        };
+        /** BoxPatch */
+        BoxPatch: {
+            /** Name */
+            name?: string | null;
+            /** Icon */
+            icon?: string | null;
         };
         /** CategoryAmount */
         CategoryAmount: {
@@ -1018,6 +1239,13 @@ export interface components {
              */
             pin: boolean;
         };
+        /** Cook */
+        Cook: {
+            /** Lunchbox Id */
+            lunchbox_id: number;
+            /** Name */
+            name?: string | null;
+        };
         /** CourseCreate */
         CourseCreate: {
             /** Name */
@@ -1121,6 +1349,22 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** DirectConfig */
+        DirectConfig: {
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+        };
+        /** DirectSave */
+        DirectSave: {
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** Base Version */
+            base_version: number;
+        };
         /**
          * EditConfirmRequest
          * @description 수정안 확정. 기준 버전이 현재 버전과 다르면 409, 만료됐으면 410.
@@ -1187,6 +1431,22 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Ingredient */
+        Ingredient: {
+            /** Display Name */
+            display_name: string;
+            /** Icon */
+            icon: string;
+        };
+        /** Issue */
+        Issue: {
+            /** Step Index */
+            step_index: number | null;
+            /** Path */
+            path: string;
+            /** Message */
+            message: string;
+        };
         /**
          * ManualInputTrigger
          * @description 사용자가 앱에서 직접 입력하면 실행. accepts는 받는 입력 종류(=data 키 이름).
@@ -1239,6 +1499,11 @@ export interface components {
              * @description 정수 퍼센트(내림)
              */
             budget_used_percent?: number | null;
+        };
+        /** Move */
+        Move: {
+            /** Lunchbox Id */
+            lunchbox_id: number;
         };
         /**
          * NotificationAction
@@ -1337,6 +1602,11 @@ export interface components {
             /** Items */
             items: components["schemas"]["NotificationPlanItem"][];
         };
+        /** Order */
+        Order: {
+            /** Ids */
+            ids: number[];
+        };
         /**
          * OutputSpec
          * @description 출력 블록.
@@ -1366,10 +1636,34 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** Preview */
+        Preview: {
+            /** Ok */
+            ok: boolean;
+            /** Errors */
+            errors: components["schemas"]["Issue"][];
+            /** Diff Summary */
+            diff_summary: string[];
+        };
         /** PushTokenUpdate */
         PushTokenUpdate: {
             /** Expo Push Token */
             expo_push_token: string;
+        };
+        /** Recipe */
+        Recipe: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Icon */
+            icon: string;
+            /** Suggested Lunchbox */
+            suggested_lunchbox: string;
+            /** Ingredients */
+            ingredients: components["schemas"]["Ingredient"][];
         };
         /**
          * RecordCandidate
@@ -1880,6 +2174,242 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    boxes_lunchboxes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoxDetail"][];
+                };
+            };
+        };
+    };
+    create_lunchboxes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoxCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoxOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_lunchboxes__box_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                box_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_lunchboxes__box_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                box_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoxPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoxOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reorder_lunchboxes_reorder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Order"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_agents__agent_id__move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Move"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recipes_recipes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recipe"][];
+                };
+            };
+        };
+    };
+    cook_recipes__key__cook_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Cook"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2527,6 +3057,76 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    validate_config_agents__agent_id__config_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectConfig"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_config_agents__agent_id__config_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentVersionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

@@ -1,3 +1,4 @@
+import type { Schemas } from '@/api/client';
 import type { StepSpec } from '../types';
 
 export interface Schema {
@@ -11,28 +12,12 @@ export interface Schema {
   $ref?: string;
   $defs?: Record<string, Schema>;
 }
-export interface Ingredient {
-  name: string;
-  icon: string;
-  display_name: string;
-  description: string;
-  category: string;
-  field_refs: string[];
-  text_templates: string[];
-  config_schema: Schema;
-}
-export interface Box {
-  id: number;
-  name: string;
-  icon: string;
-  agents: { id: number; name: string; ingredient_count: number; today_count: number }[];
-}
-export interface Recipe {
-  key: string;
-  name: string;
-  description: string;
-  ingredients: { icon: string; display_name: string }[];
-}
+export type Ingredient = Pick<
+  Schemas['BlockMetadata'],
+  'name' | 'icon' | 'display_name' | 'category' | 'description' | 'field_refs' | 'text_templates'
+> & { config_schema: Schema };
+export type Box = Schemas['BoxDetail'];
+export type Recipe = Schemas['Recipe'];
 export function insert<T>(items: T[], index: number, item: T) {
   return [...items.slice(0, index), item, ...items.slice(index)];
 }
@@ -71,7 +56,7 @@ export function summary(step: StepSpec, meta?: Ingredient, collections: Collecti
       return name + particle + ' ' + rule.value + '일 때';
     }
   }
-  return meta?.description || meta?.display_name || '준비 중';
+  return meta?.description || meta?.display_name || '알 수 없는 재료';
 }
 const icons: Record<string, string> = {
   'device-mobile': '📱',
