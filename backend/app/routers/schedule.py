@@ -24,6 +24,7 @@ from app.schemas.schedule import (
     CourseUpdate,
     NotificationPlanOut,
 )
+from app.today.briefing import merges_briefings
 
 logger = logging.getLogger(__name__)
 
@@ -212,9 +213,16 @@ def get_notification_plan(
         raise HTTPException(422, "to는 from보다 늦어야 합니다.")
     replenish_reminders(db, user.id, now)
     db.commit()
+    # 통합 브리핑을 켜면 반찬별 브리핑은 폰에 내려주지 않는다(설정으로 되돌릴 수 있다).
+    merged = (
+        (NotificationPlan.kind != NotificationKind.BRIEFING,)
+        if merges_briefings(db, user.id)
+        else ()
+    )
     rows = db.scalars(
         select(NotificationPlan)
         .where(
+            *merged,
             NotificationPlan.user_id == user.id,
             NotificationPlan.fire_at >= start,
             NotificationPlan.fire_at < end,

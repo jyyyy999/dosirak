@@ -5,7 +5,13 @@ from app.engine.block import BLOCK_REGISTRY
 # 이름, 설명, Tabler 아이콘, 분류
 CATALOG = {
     "echo": ("입력 확인", "입력한 문구를 그대로 돌려줍니다.", "message", "출력"),
-    "condition": ("조건", "조건에 맞는 기록만 다음 단계로 보냅니다.", "filter", "조건"),
+    "condition": (
+        "조건",
+        "조건에 맞는 기록만 다음 단계로 보냅니다. 다른 냉장고에 같은 날 기록이 있는지도 볼 수 "
+        "있어요.",
+        "filter",
+        "조건",
+    ),
     "device_export": (
         "기기 내보내기",
         "기록을 기기의 일정이나 미리알림과 연결합니다.",
@@ -20,7 +26,12 @@ CATALOG = {
     ),
     "save_assignments": ("과제 저장", "추출한 과제를 저장합니다.", "checklist", "기록"),
     "recurring_reminder": ("반복 알림", "정해 둔 주기로 알립니다.", "repeat", "언제"),
-    "record_reminder": ("계속 알림", "기록의 날짜와 완료 여부에 맞춰 알립니다.", "bell", "언제"),
+    "record_reminder": (
+        "계속 알림",
+        "기록의 날짜와 완료 여부에 맞춰 알립니다. 조건이 맞으면 알림 시각을 옮길 수 있어요.",
+        "bell",
+        "언제",
+    ),
     "voice_input": ("음성 입력", "녹음한 음성을 글로 옮깁니다.", "microphone", "기록"),
     "summary_record": ("요약 저장", "요약한 내용을 기록으로 저장합니다.", "notes", "기록"),
     "chunk_text": ("글 나누기", "긴 글을 처리할 수 있는 길이로 나눕니다.", "cut", "동작"),
@@ -58,7 +69,12 @@ def field_refs(name: str) -> list[str]:
         key for key in BLOCK_REGISTRY[name].config_schema.model_fields if key.endswith("_field")
     ]
     return refs + {
-        "condition": ["rules[].field"],
-        "record_reminder": ["where.rules[].field"],
+        "condition": ["rules[].field", "rules[].date_field"],
+        "record_reminder": [
+            "where.rules[].field",
+            "where.rules[].date_field",
+            "shift_if[].when.rules[].field",
+            "shift_if[].when.rules[].date_field",
+        ],
         "save_records": ["dedup_fields[]"],
     }.get(name, [])

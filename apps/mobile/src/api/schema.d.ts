@@ -765,6 +765,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Today
+         * @description 모든 도시락의 반찬에서 그날 항목을 모은다. 시각이 있는 항목은 timeline(시간순),
+         *     없는 항목·기한이 지난 항목은 anytime('오늘 중').
+         */
+        get: operations["get_today_today_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/today/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Action
+         * @description 항목의 actions[].id(done·snooze·undo 또는 알림 버튼 id)를 실행한다.
+         */
+        post: operations["post_action_today_actions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/today/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_today_settings_get"];
+        /** Put Settings */
+        put: operations["put_settings_today_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/today/briefing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Briefing
+         * @description 지금 보낸다면 어떤 통합 브리핑이 갈지 미리 본다. 보낼 것이 없으면 title이 null.
+         */
+        get: operations["get_briefing_today_briefing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1029,6 +1108,21 @@ export interface components {
             name?: string | null;
             /** Icon */
             icon?: string | null;
+        };
+        /** BriefingPreview */
+        BriefingPreview: {
+            /**
+             * Slot
+             * @enum {string}
+             */
+            slot: "morning" | "evening";
+            /**
+             * Title
+             * @description 보낼 알림 제목. 보낼 것이 없으면 null
+             */
+            title: string | null;
+            /** Body */
+            body?: string | null;
         };
         /** CategoryAmount */
         CategoryAmount: {
@@ -1861,6 +1955,13 @@ export interface components {
              */
             timezone: "Asia/Seoul";
         };
+        /** SourceRef */
+        SourceRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** StepSpec */
         StepSpec: {
             /**
@@ -1922,6 +2023,153 @@ export interface components {
             /** Key */
             key: string;
             config: components["schemas"]["AgentConfig"];
+        };
+        /**
+         * TodayAction
+         * @description 항목 버튼. POST /today/actions에 item_id와 함께 id를 보낸다.
+         */
+        TodayAction: {
+            /**
+             * Id
+             * @description done=완료, snooze=미루기, undo=완료 취소, 그 밖은 알림 버튼 id
+             */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /** TodayActionIn */
+        TodayActionIn: {
+            /** Item Id */
+            item_id: string;
+            /** Action */
+            action: string;
+        };
+        /** TodayActionOut */
+        TodayActionOut: {
+            /** Item Id */
+            item_id: string;
+            /** Action */
+            action: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "snoozed" | "undone" | "recorded" | "duplicate";
+        };
+        /** TodayItem */
+        TodayItem: {
+            /**
+             * Id
+             * @description 항목 id. 예: record:3:12, plan:40, run:7:0
+             */
+            id: string;
+            /**
+             * Time
+             * @description 시각(UTC). null이면 '오늘 중' 그룹
+             */
+            time: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "record" | "follow_up" | "class" | "assignment" | "reminder" | "result";
+            /** Title */
+            title: string;
+            /**
+             * Subtitle
+             * @default
+             */
+            subtitle: string;
+            source: components["schemas"]["TodaySource"];
+            /** Actions */
+            actions?: components["schemas"]["TodayAction"][];
+            /**
+             * Done
+             * @default false
+             */
+            done: boolean;
+            /**
+             * Overdue
+             * @description 기한이 지났는데 아직 끝나지 않음
+             * @default false
+             */
+            overdue: boolean;
+            /** Deeplink */
+            deeplink?: string | null;
+        };
+        /** TodayOut */
+        TodayOut: {
+            /**
+             * Date
+             * @description Asia/Seoul 날짜 YYYY-MM-DD
+             */
+            date: string;
+            /**
+             * Summary
+             * @description 상단 한 줄 요약. 항목이 없으면 빈 문자열
+             */
+            summary: string;
+            /**
+             * Timeline
+             * @description 시각이 있는 항목, 시간순
+             */
+            timeline: components["schemas"]["TodayItem"][];
+            /**
+             * Anytime
+             * @description '오늘 중' 그룹(시각 없음·기한 지남)
+             */
+            anytime: components["schemas"]["TodayItem"][];
+        };
+        /** TodaySettingsIn */
+        TodaySettingsIn: {
+            /**
+             * Morning Briefing
+             * @description 아침 브리핑 시각(HH:MM). null이면 끔
+             * @default 08:00
+             */
+            morning_briefing: string | null;
+            /**
+             * Evening Briefing
+             * @description 저녁 브리핑 시각(HH:MM). null이면 끔
+             * @default 21:00
+             */
+            evening_briefing: string | null;
+            /**
+             * Merge Briefings
+             * @description 반찬별 브리핑 알림을 끄고 '오늘의 도시락' 하나로 합칠지. 끄면 원래대로
+             * @default true
+             */
+            merge_briefings: boolean;
+        };
+        /** TodaySettingsOut */
+        TodaySettingsOut: {
+            /**
+             * Morning Briefing
+             * @description 아침 브리핑 시각(HH:MM). null이면 끔
+             * @default 08:00
+             */
+            morning_briefing: string | null;
+            /**
+             * Evening Briefing
+             * @description 저녁 브리핑 시각(HH:MM). null이면 끔
+             * @default 21:00
+             */
+            evening_briefing: string | null;
+            /**
+             * Merge Briefings
+             * @description 반찬별 브리핑 알림을 끄고 '오늘의 도시락' 하나로 합칠지. 끄면 원래대로
+             * @default true
+             */
+            merge_briefings: boolean;
+        };
+        /**
+         * TodaySource
+         * @description 항목이 어디서 왔는지. 알 수 없는 칸은 null.
+         */
+        TodaySource: {
+            lunchbox?: components["schemas"]["SourceRef"] | null;
+            agent?: components["schemas"]["SourceRef"] | null;
+            collection?: components["schemas"]["SourceRef"] | null;
         };
         /**
          * TransactionCandidate
@@ -4205,6 +4453,155 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_today_today_get: {
+        parameters: {
+            query?: {
+                /** @description Asia/Seoul 날짜. 없으면 오늘 */
+                date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodayOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_action_today_actions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodayActionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodayActionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_today_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodaySettingsOut"];
+                };
+            };
+        };
+    };
+    put_settings_today_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodaySettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodaySettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_briefing_today_briefing_get: {
+        parameters: {
+            query?: {
+                slot?: "morning" | "evening";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefingPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

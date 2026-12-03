@@ -312,3 +312,36 @@ class Record(Base):
     source: Mapped[str] = mapped_column(String(20))  # RecordSource
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
+
+
+class TodaySettings(Base):
+    """'오늘' 화면과 통합 브리핑 설정. 행이 없으면 기본값(아침 08:00, 저녁 21:00, 합치기 켬)."""
+
+    __tablename__ = "today_settings"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Asia/Seoul 벽시계 시각 HH:MM. NULL이면 그 브리핑을 보내지 않는다(그래서 열 기본값을 두지
+    # 않는다. 기본값은 행이 없을 때 schemas.today.TodaySettingsIn이 준다).
+    morning_briefing: Mapped[str | None] = mapped_column(String(5))
+    evening_briefing: Mapped[str | None] = mapped_column(String(5))
+    # 켜면 반찬별 브리핑 알림(kind=briefing)을 폰에 내려주지 않고 통합 브리핑 하나로 합친다.
+    merge_briefings: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
+
+
+class BriefingDelivery(Base):
+    """통합 브리핑을 그날 그 시간대(아침·저녁)에 이미 처리했다는 표식. 하루 한 번만 보낸다."""
+
+    __tablename__ = "briefing_deliveries"
+    __table_args__ = (UniqueConstraint("user_id", "day", "slot"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    day: Mapped[str] = mapped_column(String(10))  # Asia/Seoul YYYY-MM-DD
+    slot: Mapped[str] = mapped_column(String(10))  # morning | evening
+    # sent: 보냄, empty: 알릴 항목이 없어 생략
+    status: Mapped[str] = mapped_column(String(10))
+    item_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

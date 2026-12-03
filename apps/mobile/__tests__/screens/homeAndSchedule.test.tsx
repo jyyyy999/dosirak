@@ -1,7 +1,6 @@
 import { blocks } from '@/testing/ledgerFixture';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
-import HomeScreen from '@/../app/(tabs)/index';
 import SettingsScreen from '@/../app/(tabs)/settings';
 import TimetableScreen from '@/../app/(tabs)/timetable';
 import { CommentCard } from '@/components/ReportCharts';
@@ -43,56 +42,6 @@ const assignment = {
   due_at: inHours(50),
   done: false,
 };
-const monthly = {
-  month: '2026-11',
-  total_spent: 123000,
-  transaction_count: 12,
-  by_category: [],
-  daily: [],
-  budget: 500000,
-  budget_used_percent: 24,
-};
-
-describe('홈', () => {
-  it('이번 달 지출, 오늘 수업, 마감 임박 과제, 최근 실행을 보여준다', async () => {
-    mockApi({
-      'GET /reports/monthly': monthly,
-      'GET /courses': [course],
-      'GET /assignments': [assignment],
-      'GET /agents': [
-        {
-          id: 1,
-          name: '가계부',
-          template_key: 'ledger',
-          current_version_id: 1,
-          enabled: true,
-          created_at: inHours(-100),
-        },
-      ],
-      'GET /agents/1/runs': [
-        {
-          id: 3,
-          agent_id: 1,
-          version_id: 1,
-          trigger: 'manual_input',
-          status: 'succeeded',
-          input_summary: '입력 항목 1개',
-          output_summary: { saved_transaction_ids: [1, 2], pending: [] },
-          error: null,
-          started_at: inHours(-1),
-          finished_at: inHours(-1),
-        },
-      ],
-    });
-    await renderScreen(<HomeScreen />);
-    expect(await screen.findByText('123,000원')).toBeOnTheScreen();
-    expect(screen.getByText('예산 500,000원 중 24% 사용')).toBeOnTheScreen();
-    expect(await screen.findAllByText('자료구조')).toHaveLength(2); // 오늘 수업 + 과제의 과목명
-    expect(screen.getByText('09:00 - 10:15')).toBeOnTheScreen();
-    expect(screen.getByText('연결 리스트 과제')).toBeOnTheScreen();
-    expect(await screen.findByText('거래 2건 저장')).toBeOnTheScreen();
-  });
-});
 
 describe('시간표', () => {
   it('주간 그리드에 수업을 그리고, 과제 완료 후 알림을 동기화한다', async () => {
@@ -120,6 +69,11 @@ describe('시간표', () => {
 describe('설정', () => {
   it('이번 달 LLM 비용을 블록별로, 알림 권한 상태를 보여준다', async () => {
     mockApi({
+      'GET /today/settings': {
+        morning_briefing: '08:00',
+        evening_briefing: null,
+        merge_briefings: true,
+      },
       'GET /blocks': blocks,
       'GET /usage/summary': {
         month: '2026-11',

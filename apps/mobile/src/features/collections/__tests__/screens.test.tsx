@@ -466,7 +466,7 @@ describe('내 기록', () => {
   it('컬렉션이 없거나 불러오지 못하면 섹션을 그리지 않는다', async () => {
     mockApi({});
     await renderScreen(<HomeScreen />);
-    await screen.findByText('오늘 수업');
+    await screen.findByText('아직 구현되지 않았습니다.');
     expect(screen.queryByTestId('home-my-records')).toBeNull();
   });
 

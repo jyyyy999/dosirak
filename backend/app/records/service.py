@@ -209,12 +209,18 @@ def add_records(
         raise RecordValidationError(errors)
     db.add_all(rows)
     db.flush()
-    from app.blocks.reminder.record_reminder import reminder_configs, sync_record
+    from app.blocks.reminder.record_reminder import (
+        refresh_linked_reminders,
+        reminder_configs,
+        sync_record,
+    )
 
     configs = reminder_configs(db, collection)
     if configs:
         for row in rows:
             sync_record(db, collection, row, now, configs)
+    if rows:
+        refresh_linked_reminders(db, user_id, collection.key, now)
     return [row.id for row in rows]
 
 
