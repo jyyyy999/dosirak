@@ -15,6 +15,7 @@ from app.editor import direct, service
 from app.editor.proposals import ProposalStore, get_proposal_store
 from app.editor.schemas import EditConfirmRequest, EditProposal, RollbackRequest
 from app.engine.block import CallLLMFn
+from app.llm.usage import DailyLLMLimitReached
 from app.schemas.agents import AgentVersionOut, EditProposeRequest
 
 router = APIRouter(prefix="/agents", tags=["agent-edit"])
@@ -58,6 +59,8 @@ async def propose_edit(
         )
     except service.EditorError as exc:
         raise _http(exc) from None
+    except DailyLLMLimitReached as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
     except llm.LLMUnavailable as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, f"AI 편집기를 지금 쓸 수 없습니다: {exc}"

@@ -4,6 +4,7 @@ from pydantic import Field
 
 from app.engine.block import Block, RunContext, register_block
 from app.llm import LLMUnavailable
+from app.llm.usage import DailyLLMLimitReached
 from app.records.spec import PERIOD_LABELS
 from app.schemas.data import DataKey, PushItem
 
@@ -42,6 +43,8 @@ class DigestReport(Block[DigestConfig]):
                     ],
                     "small",
                 )
+            except DailyLLMLimitReached:
+                raise
             except LLMUnavailable:
                 pass
         item = PushItem(

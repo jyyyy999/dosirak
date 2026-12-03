@@ -1,6 +1,8 @@
 import { QueryClient } from '@tanstack/react-query';
 
-import { ApiError } from './client';
+import { ApiError } from './error';
+
+export const deviceAuthKey = ['auth', 'device'] as const;
 
 export const queryClient = new QueryClient({
   defaultOptions: {

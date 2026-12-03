@@ -4,9 +4,11 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.blocks import load_blocks
+from app.config import get_settings
 from app.engine import api as engine_api
 from app.engine import triggers
 from app.records.validation import RecordValidationError
@@ -35,6 +37,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="dosirak API", version="0.1.0", lifespan=lifespan)
+    app.state.device_registration_limiter = auth.DeviceRegistrationLimiter()
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=get_settings().allowed_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     @app.exception_handler(RecordValidationError)
     async def invalid_record(request: Request, exc: RecordValidationError) -> JSONResponse:

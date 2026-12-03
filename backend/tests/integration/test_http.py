@@ -21,6 +21,7 @@ from app.db import get_db
 from app.engine import api
 from app.engine.block import SEOUL
 from app.llm import service as llm_service
+from app.llm import usage
 from app.llm.providers import ProviderResult
 from app.main import create_app
 from app.routers.agent_edit import get_llm_fn
@@ -181,6 +182,32 @@ def test_no_key_and_upload_validation(client: TestClient, monkeypatch: pytest.Mo
     report_agent = client.post("/agents", json={"config": config}).json()
     report = run(client, f"/agents/{report_agent['id']}")["output_summary"]["report"]
     assert report["comment"] is None and report["total_spent"] == 0
+
+
+def test_daily_limit_skips_run_and_returns_message(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = Settings(_env_file=None, daily_llm_limit_krw=1)
+    monkeypatch.setattr(usage, "get_settings", lambda: settings)
+    provider = AsyncMock()
+    provider.complete.return_value = ProviderResult("요약", "claude-haiku-5-5", 10_000, 2_000)
+    monkeypatch.setattr(llm_service, "get_provider", lambda _: provider)
+    client.headers.update(new_user_headers(client))
+    agent = client.post(
+        "/agents", json={"config": {"name": "요약", "steps": [{"block": "llm_summarize"}]}}
+    )
+    assert agent.status_code == 201, agent.text
+    path = f"/agents/{agent.json()['id']}"
+
+    run(client, path, text="오늘의 기록")
+    response = client.post(path + "/run", json={"input": {"text": "다른 기록"}})
+    assert response.status_code == 200
+    skipped = response.json()
+    assert (skipped["status"], skipped["error"]) == ("skipped_llm", "오늘 AI 사용량을 다 썼어요")
+    assert client.get(path + "/runs?limit=1").json() == [skipped]
+    edit = client.post(path + "/edit/propose", json={"message": "이름을 바꿔 주세요"})
+    assert (edit.status_code, edit.json()) == (503, {"detail": "오늘 AI 사용량을 다 썼어요"})
+    provider.complete.assert_awaited_once()
 
 
 def test_receipt_matches_statement_and_report_comment_is_scoped(

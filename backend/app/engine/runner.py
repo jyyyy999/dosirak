@@ -11,7 +11,7 @@ from app.db import SessionLocal, utcnow
 from app.engine.block import RunContext, get_block, merge_step_output, validate_agent_config
 from app.engine.push import send_push
 from app.llm import LLMUnavailable
-from app.llm.usage import restore_usage_after_rollback
+from app.llm.usage import DailyLLMLimitReached, restore_usage_after_rollback
 from app.models import Agent, AgentRun, AgentVersion, RunStatus, RunTrigger, User
 from app.schemas.data import INITIAL_LIST_KEYS, DataKey, PushItem
 
@@ -140,7 +140,11 @@ async def run_agent(
         db.rollback()
         restore_usage_after_rollback(db)
         run.status = RunStatus.SKIPPED_LLM if isinstance(exc, LLMUnavailable) else RunStatus.FAILED
-        run.error = f"{stage}: {str(exc) or type(exc).__name__}"
+        run.error = (
+            str(exc)
+            if isinstance(exc, DailyLLMLimitReached)
+            else f"{stage}: {str(exc) or type(exc).__name__}"
+        )
     finally:
         db.info.pop(_AFTER_COMMIT, None)
     if run.status not in (RunStatus.FAILED, RunStatus.SKIPPED_LLM):

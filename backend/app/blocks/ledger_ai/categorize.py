@@ -17,6 +17,7 @@ from app.blocks.ledger_ai.keywords import DEFAULT_CATEGORIES, DEFAULT_KEYWORDS
 from app.blocks.ledger_ai.matching import KeywordMatcher
 from app.engine.block import Block, RunContext, register_block
 from app.llm import LLMMessage, LLMUnavailable
+from app.llm.usage import DailyLLMLimitReached
 from app.models import CategoryRule
 from app.schemas.data import DataKey
 
@@ -148,6 +149,8 @@ class CategorizeBlock(Block[CategorizeConfig]):
         if config.use_llm and merchants:
             try:
                 llm_result = await classify_with_llm(ctx, merchants, config.categories)
+            except DailyLLMLimitReached:
+                raise
             except LLMUnavailable as exc:
                 logger.warning(
                     "LLM 분류를 건너뜁니다. 남은 거래는 '%s'로 둡니다: %s", FALLBACK_CATEGORY, exc

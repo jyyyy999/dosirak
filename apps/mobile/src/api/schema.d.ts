@@ -1339,6 +1339,11 @@ export interface components {
              */
             entity: "transactions" | "courses" | "assignments" | "category_rules";
         };
+        /** DeviceAuthRequest */
+        DeviceAuthRequest: {
+            /** Invite Code */
+            invite_code?: string | null;
+        };
         /**
          * DeviceAuthResponse
          * @description 익명 기기 토큰. 앱은 SecureStore에 저장하고 Authorization: Bearer로 보낸다.
@@ -2421,7 +2426,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeviceAuthRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {
@@ -2430,6 +2439,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviceAuthResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

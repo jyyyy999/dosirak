@@ -1,4 +1,5 @@
 import { ApiError, apiFetch, ensureDeviceToken } from '../client';
+import { deviceAuthKey, queryClient } from '../queryClient';
 
 const mockStore = new Map<string, string>();
 
@@ -25,6 +26,7 @@ function jsonResponse(status: number, body: unknown): Response {
 const fetchMock = jest.fn<Promise<Response>, [string, RequestInit?]>();
 
 beforeEach(() => {
+  queryClient.clear();
   mockStore.clear();
   fetchMock.mockReset();
   globalThis.fetch = fetchMock as unknown as typeof fetch;
@@ -49,6 +51,22 @@ describe('ensureDeviceToken', () => {
     mockStore.set('dosirak.deviceToken', 'saved');
     await expect(ensureDeviceToken()).resolves.toBe('saved');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('초대 코드를 보내고 발급이 성공한 경우에만 토큰을 저장한다', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(403, { detail: '초대 코드를 확인해 주세요.' }))
+      .mockResolvedValueOnce(jsonResponse(201, { user_id: 1, token: 'tok-1' }));
+
+    await expect(ensureDeviceToken('wrong')).rejects.toMatchObject({ status: 403 });
+    expect(mockStore.size).toBe(0);
+    await expect(ensureDeviceToken('invite')).resolves.toBe('tok-1');
+    expect(fetchMock).toHaveBeenLastCalledWith(expect.stringMatching(/\/auth\/device$/), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ invite_code: 'invite' }),
+    });
+    expect([...mockStore.values()]).toEqual(['tok-1']);
   });
 
   it('동시에 불려도 발급 요청은 한 번만 보낸다', async () => {
@@ -85,6 +103,17 @@ describe('apiFetch', () => {
     await expect(apiFetch('/agents')).resolves.toEqual({ ok: true });
     expect(authHeader(fetchMock.mock.calls[2])).toBe('Bearer fresh');
     expect(mockStore.get('dosirak.deviceToken')).toBe('fresh');
+  });
+
+  it('토큰 재발급에 초대 코드가 필요하면 첫 화면으로 돌아간다', async () => {
+    mockStore.set('dosirak.deviceToken', 'stale');
+    queryClient.setQueryData(deviceAuthKey, 'stale');
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(401, null))
+      .mockResolvedValueOnce(jsonResponse(403, { detail: '초대 코드를 확인해 주세요.' }));
+
+    await expect(apiFetch('/agents')).rejects.toMatchObject({ status: 403 });
+    expect(queryClient.getQueryData(deviceAuthKey)).toBeNull();
   });
 
   it('실패 응답은 detail을 담은 ApiError를 던진다', async () => {
