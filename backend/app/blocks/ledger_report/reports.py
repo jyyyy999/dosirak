@@ -18,6 +18,7 @@ from app.blocks.ledger_report.service import (
 )
 from app.engine.block import Block, RunContext, register_block
 from app.llm import LLMMessage, LLMUnavailable
+from app.llm.usage import DailyLLMLimitReached
 from app.schemas.data import DataKey, PushItem
 from app.schemas.reports import CategoryAmount, MonthlyReport, WeeklyReport
 
@@ -124,6 +125,8 @@ async def _comment(
         comment = await ctx.call_llm(
             block, messages, model_tier="small", response_schema=ReportComment
         )
+    except DailyLLMLimitReached:
+        raise
     except LLMUnavailable:
         return None
     text = "\n".join(comment.lines)

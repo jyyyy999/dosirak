@@ -1,21 +1,13 @@
 import { API_URL } from './config';
+import { ApiError } from './error';
+import { deviceAuthKey, queryClient } from './queryClient';
 import type { components } from './schema';
 import { clearStoredToken, getStoredToken, storeToken } from './token';
 
+export { ApiError } from './error';
+
 /** 백엔드 OpenAPI 스키마 타입. `npm run gen:api`로 갱신한다. */
 export type Schemas = components['schemas'];
-
-export class ApiError extends Error {
-  readonly status: number;
-  readonly detail: unknown;
-
-  constructor(status: number, detail: unknown) {
-    super(typeof detail === 'string' ? detail : `API 오류 (${status})`);
-    this.name = 'ApiError';
-    this.status = status;
-    this.detail = detail;
-  }
-}
 
 let registering: Promise<string> | null = null;
 
@@ -31,26 +23,42 @@ async function readDetail(response: Response): Promise<unknown> {
   }
 }
 
-async function registerDevice(): Promise<string> {
-  const response = await fetch(`${API_URL}/auth/device`, { method: 'POST' });
+async function registerDevice(inviteCode?: string): Promise<string> {
+  const body: Schemas['DeviceAuthRequest'] | undefined = inviteCode
+    ? { invite_code: inviteCode }
+    : undefined;
+  const response = await fetch(
+    `${API_URL}/auth/device`,
+    body
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }
+      : { method: 'POST' },
+  );
   if (!response.ok) {
+    if (response.status === 403 && queryClient.getQueryData(deviceAuthKey)) {
+      // 기존 토큰이 무효가 되어 재발급을 시도한 경우에도 초대 화면으로 돌아간다.
+      queryClient.setQueryData(deviceAuthKey, null);
+    }
     throw new ApiError(response.status, await readDetail(response));
   }
-  const body = (await response.json()) as Schemas['DeviceAuthResponse'];
-  await storeToken(body.token);
-  return body.token;
+  const device = (await response.json()) as Schemas['DeviceAuthResponse'];
+  await storeToken(device.token);
+  return device.token;
 }
 
 /**
  * 저장된 기기 토큰을 돌려준다. 없으면(첫 실행) /auth/device로 발급받아 저장한다.
  * 동시에 여러 번 불려도 발급 요청은 한 번만 보낸다.
  */
-export async function ensureDeviceToken(): Promise<string> {
+export async function ensureDeviceToken(inviteCode?: string): Promise<string> {
   const stored = await getStoredToken();
   if (stored) {
     return stored;
   }
-  registering ??= registerDevice().finally(() => {
+  registering ??= registerDevice(inviteCode).finally(() => {
     registering = null;
   });
   return registering;

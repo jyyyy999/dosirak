@@ -52,6 +52,7 @@ export function isEstimatedField(candidate: RecordCandidate, key: string): boole
 export function runFailureMessage(run: RunOut): string | null {
   if (run.status === 'failed') return run.error ?? '실행하지 못했어요';
   if (run.status === 'skipped_llm') {
+    if (run.error === '오늘 AI 사용량을 다 썼어요') return run.error;
     return 'AI를 지금 쓸 수 없어서 내용을 읽지 못했어요. 직접 입력으로 저장해 주세요.';
   }
   return null;

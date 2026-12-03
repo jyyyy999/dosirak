@@ -1,4 +1,3 @@
-import asyncio
 import json
 from typing import Any, Literal
 
@@ -6,6 +5,7 @@ from pydantic import Field
 
 from app.engine.block import Block, RunContext, register_block
 from app.llm import LLMMessage, LLMUnavailable
+from app.llm.usage import DailyLLMLimitReached
 from app.schemas.data import DataKey
 
 from .reporting import PeriodConfig, period_data
@@ -13,7 +13,6 @@ from .reporting import PeriodConfig, period_data
 # chunk_text(A2)가 만드는 조각 목록 키. 조각이 둘 이상이면 조각별 요약 후 합친다(map-reduce).
 # TODO(w0): 공용 키가 되면 DataKey.CHUNKS로 옮긴다.
 CHUNKS_KEY = "chunks"
-MAP_CONCURRENCY = 4
 MAP_PROMPT = (
     "긴 녹취·글의 한 부분({label})입니다. 나중에 다른 부분 요약과 합쳐 최종 요약을 만듭니다.\n"
     "이 부분의 핵심 내용, 강조된 말, 용어를 빠짐없이 개조식으로 정리하세요(지어내지 않기).\n"
@@ -56,6 +55,8 @@ class LLMSummarize(Block[SummarizeConfig]):
             )
             try:
                 source = await self._map(ctx, chunks, config)
+            except DailyLLMLimitReached:
+                raise
             except LLMUnavailable:
                 return {DataKey.SUMMARY: fallback[: config.max_chars]}
             fallback = "최종 요약을 만들지 못해 부분 요약을 남깁니다.\n" + source
@@ -84,6 +85,8 @@ class LLMSummarize(Block[SummarizeConfig]):
         ]
         try:
             summary = await ctx.call_llm(self.name, messages, "small")
+        except DailyLLMLimitReached:
+            raise
         except LLMUnavailable:
             summary = fallback
         return {DataKey.SUMMARY: summary[: config.max_chars]}
@@ -91,20 +94,16 @@ class LLMSummarize(Block[SummarizeConfig]):
     async def _map(
         self, ctx: RunContext, chunks: list[tuple[str, str]], config: SummarizeConfig
     ) -> str:
-        """조각마다 부분 요약(동시에 최대 MAP_CONCURRENCY개)을 만들어 시간 순서대로 잇는다."""
-        limit = asyncio.Semaphore(MAP_CONCURRENCY)
-
-        async def summarize(label: str, text: str) -> str:
+        """조각을 순서대로 요약해 다음 호출의 한도 검사에 직전 비용을 반영한다."""
+        partials: list[str] = []
+        for label, text in chunks:
             prompt = MAP_PROMPT.format(label=label, instructions=config.instructions or "없음")
-            async with limit:
-                partial = await ctx.call_llm(
-                    self.name,
-                    [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
-                    "small",
-                )
-            return f"[{label}]\n{partial.strip()}"
-
-        partials = await asyncio.gather(*(summarize(label, text) for label, text in chunks))
+            partial = await ctx.call_llm(
+                self.name,
+                [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
+                "small",
+            )
+            partials.append(f"[{label}]\n{partial.strip()}")
         return "\n\n".join(partials)
 
 

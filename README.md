@@ -17,6 +17,12 @@ backend/        FastAPI 서버 (Python 3.12)
 apps/mobile/    Expo 앱 (Expo Router, NativeWind, TanStack Query)
 ```
 
+## 배포
+
+Railway 레플리카와 Uvicorn 워커는 각각 **반드시 1개**로 유지한다. 각 프로세스에서 APScheduler가 실행되므로 프로세스가 늘어나면 알림과 리포트가 중복된다.
+
+[Railway 및 EAS 배포 절차](docs/DEPLOY.md)
+
 ## 로컬 실행
 
 환경변수는 `.env.example`을 참고한다(필수 값 없음, 기본은 SQLite).

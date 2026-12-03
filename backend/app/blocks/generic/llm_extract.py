@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, WithJsonSchema, create_model
 
 from app.engine.block import Block, EmptyConfig, RunContext, register_block
 from app.llm import LLMUnavailable
+from app.llm.usage import DailyLLMLimitReached
 from app.records.spec import CollectionField, CollectionSpec
 from app.records.validation import validate_record
 from app.schemas.data import DataKey, RecordCandidate
@@ -100,6 +101,8 @@ class LLMExtract(Block[ExtractConfig]):
                 config.model_tier,
                 response_schema=extraction_schema(view.spec),
             )
+        except DailyLLMLimitReached:
+            raise
         except LLMUnavailable:
             failures.append({"collection": view.key, "reason": "현재 기록을 추출할 수 없습니다."})
         else:

@@ -2,18 +2,19 @@
 
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.config import Settings
 from app.engine.block import RunContext
 from app.llm import LLMMessage, LLMUnavailable, call_llm, service
 from app.llm.providers import AnthropicProvider, OpenAIProvider, ProviderError, ProviderResult
 from app.llm.settings import LLMSettings
-from app.llm.usage import restore_usage_after_rollback
+from app.llm.usage import DailyLLMLimitReached, restore_usage_after_rollback
 from app.models import Agent, LLMUsage, User
 from tests.llm.conftest import Ctx, FakeProvider, make_settings
 
@@ -39,6 +40,51 @@ def result(text: str, model: str = "claude-opus-5-5", **kwargs: object) -> Provi
 
 def usage_rows(db: Session) -> list[LLMUsage]:
     return list(db.scalars(select(LLMUsage).order_by(LLMUsage.id)))
+
+
+async def test_daily_limit_is_per_user_and_resets_at_seoul_midnight(
+    ctx: Ctx, provider: FakeProvider, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.llm import usage
+
+    settings = Settings(_env_file=None, daily_llm_limit_krw=100)
+    monkeypatch.setattr(usage, "get_settings", lambda: settings)
+    end_of_day = datetime(2026, 12, 7, 14, 59, 59, tzinfo=UTC)
+    monkeypatch.setattr(usage, "utcnow", lambda: end_of_day)
+    other = User(device_token="other")
+    db.add(other)
+    db.flush()
+    db.add(
+        LLMUsage(
+            user_id=other.id, block="editor", model="test", cost_krw=500, created_at=end_of_day
+        )
+    )
+    db.flush()
+    provider.results.extend([result("첫 응답"), result("다음 날")])
+
+    assert await call_llm(ctx, "editor", MESSAGES, "smart") == "첫 응답"
+    row = db.scalar(select(LLMUsage).where(LLMUsage.user_id == ctx.user_id))
+    assert row is not None and row.cost_krw == 116
+    row.created_at = end_of_day
+    db.flush()
+    with pytest.raises(DailyLLMLimitReached, match="오늘 AI 사용량을 다 썼어요"):
+        await call_llm(ctx, "editor", MESSAGES, "smart")
+    assert len(provider.requests) == 1
+    monkeypatch.setattr(usage, "utcnow", lambda: end_of_day + timedelta(seconds=1))
+    assert await call_llm(ctx, "editor", MESSAGES, "smart") == "다음 날"
+
+
+async def test_daily_limit_blocks_schema_retry(
+    ctx: Ctx, provider: FakeProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.llm import usage
+
+    settings = Settings(_env_file=None, daily_llm_limit_krw=116)
+    monkeypatch.setattr(usage, "get_settings", lambda: settings)
+    provider.results.append(result("invalid json"))
+    with pytest.raises(DailyLLMLimitReached):
+        await call_llm(ctx, "editor", MESSAGES, "smart", response_schema=Category)
+    assert len(provider.requests) == 1
 
 
 async def test_text_response_records_usage(ctx: Ctx, provider: FakeProvider, db: Session) -> None:

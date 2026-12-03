@@ -1,9 +1,12 @@
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import Settings
 from app.deps import hash_token
 from app.models import User
+from app.routers import auth
 
 
 def test_device_token_issued_and_stored_hashed(client: TestClient, db: Session) -> None:
@@ -22,6 +25,42 @@ def test_each_call_creates_new_user(client: TestClient) -> None:
     second = client.post("/auth/device").json()
     assert first["user_id"] != second["user_id"]
     assert first["token"] != second["token"]
+
+
+def test_invite_code_required_when_configured(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = Settings(_env_file=None, invite_code="도시락-code")
+    monkeypatch.setattr(auth, "get_settings", lambda: settings)
+    for response in (
+        client.post("/auth/device"),
+        client.post("/auth/device", json={"invite_code": "wrong"}),
+    ):
+        assert response.status_code == 403
+        assert response.json() == {"detail": "초대 코드를 확인해 주세요."}
+    assert db.scalar(select(User.id)) is None
+    response = client.post("/auth/device", json={"invite_code": "도시락-code"})
+    assert response.status_code == 201 and response.json()["token"]
+
+
+def test_registration_limit_counts_failures_per_ip_and_resets(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = Settings(_env_file=None, invite_code="test-code", railway_environment_id="railway")
+    monkeypatch.setattr(auth, "get_settings", lambda: settings)
+    now = 100.0
+    monkeypatch.setattr(auth, "monotonic", lambda: now)
+    original_ip = {"X-Real-IP": "192.0.2.1"}
+    for _ in range(10):
+        assert client.post("/auth/device", headers=original_ip).status_code == 403
+    payload = {"invite_code": "test-code"}
+    blocked = client.post("/auth/device", json=payload, headers=original_ip)
+    assert blocked.status_code == 429
+    assert blocked.headers["Retry-After"] == "60"
+    other = client.post("/auth/device", json=payload, headers={"X-Real-IP": "192.0.2.2"})
+    assert other.status_code == 201
+    now += 60
+    assert client.post("/auth/device", json=payload, headers=original_ip).status_code == 201
 
 
 def test_missing_token_is_401(client: TestClient) -> None:

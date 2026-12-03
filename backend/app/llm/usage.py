@@ -7,19 +7,50 @@
   엔진은 rollback 직후 restore_usage_after_rollback(db)를 불러 다시 남긴다.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
+from app.db import utcnow
+from app.llm import LLMUnavailable
 from app.models import Agent, LLMUsage
 from app.schemas.reports import UsageByKey, UsageSummary
 
 SEOUL = ZoneInfo("Asia/Seoul")
 _PENDING_KEY = "dosirak.llm_usage_pending"
 NO_AGENT_LABEL = "(에이전트 없음)"
+
+
+class DailyLLMLimitReached(LLMUnavailable):
+    def __init__(self) -> None:
+        super().__init__("오늘 AI 사용량을 다 썼어요")
+
+
+def check_daily_limit(db: Session, user_id: int) -> None:
+    limit = get_settings().daily_llm_limit_krw
+    if limit == 0:
+        raise DailyLLMLimitReached
+    if db.get_bind().dialect.name == "postgresql":
+        # 같은 사용자의 다른 트랜잭션은 기존 사용량 기록이 커밋될 때까지 호출할 수 없다.
+        # 동기 DB 호출이 이벤트 루프를 막지 않도록 잠금 경합 시 대기하지 않는다.
+        if not db.scalar(select(func.pg_try_advisory_xact_lock(0x444F5349, user_id))):
+            raise LLMUnavailable("AI가 다른 요청을 처리 중이에요. 잠시 후 다시 시도해 주세요.")
+    today = utcnow().astimezone(SEOUL).date()
+    start = datetime.combine(today, time.min, SEOUL)
+    end = start + timedelta(days=1)
+    spent = db.scalar(
+        select(func.coalesce(func.sum(LLMUsage.cost_krw), 0)).where(
+            LLMUsage.user_id == user_id,
+            LLMUsage.created_at >= start,
+            LLMUsage.created_at < end,
+        )
+    )
+    if spent >= limit:
+        raise DailyLLMLimitReached
 
 
 def record_usage(

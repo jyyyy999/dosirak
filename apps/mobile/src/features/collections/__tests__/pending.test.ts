@@ -57,6 +57,9 @@ describe('빠른 입력 결과', () => {
   it('실패·AI 건너뜀 문구', () => {
     expect(runFailureMessage(run({}, 'failed'))).toBe('llm_extract: 실패');
     expect(runFailureMessage(run({}, 'skipped_llm'))).toContain('AI를 지금 쓸 수 없어서');
+    expect(
+      runFailureMessage({ ...run({}, 'skipped_llm'), error: '오늘 AI 사용량을 다 썼어요' }),
+    ).toBe('오늘 AI 사용량을 다 썼어요');
     expect(runFailureMessage(run({}))).toBeNull();
   });
 });

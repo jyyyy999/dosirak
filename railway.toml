@@ -1,0 +1,9 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "backend/Dockerfile"
+
+[deploy]
+healthcheckPath = "/health"
+healthcheckTimeout = 120
+# APScheduler가 프로세스 안에서 실행되므로 알림과 리포트 중복 방지를 위해 반드시 1개.
+numReplicas = 1

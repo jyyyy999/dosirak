@@ -9,6 +9,7 @@ import logging
 
 from pydantic import BaseModel, ValidationError
 
+from app.config import get_settings
 from app.llm import LLMContext, LLMMessage, LLMUnavailable, ModelTier
 from app.llm.pricing import load_price_table
 from app.llm.providers import (
@@ -20,7 +21,7 @@ from app.llm.providers import (
     ProviderResult,
 )
 from app.llm.settings import LLMSettings, get_llm_settings
-from app.llm.usage import record_usage
+from app.llm.usage import check_daily_limit, record_usage
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +62,15 @@ def _cost_krw(model: str, input_tokens: int, output_tokens: int) -> int:
     return cost
 
 
-def _record(ctx: LLMContext, block: str, result: ProviderResult) -> None:
+def _record(
+    ctx: LLMContext, block: str, result: ProviderResult, *, priced_model: str | None
+) -> None:
+    model = result.model
+    if priced_model is not None and load_price_table().find(model) is None:
+        model = priced_model
+    cost = _cost_krw(model, result.input_tokens, result.output_tokens)
+    if priced_model is not None and (result.input_tokens or result.output_tokens):
+        cost = max(1, cost)
     record_usage(
         ctx.db,
         user_id=ctx.user_id,
@@ -70,7 +79,7 @@ def _record(ctx: LLMContext, block: str, result: ProviderResult) -> None:
         model=result.model,
         input_tokens=result.input_tokens,
         output_tokens=result.output_tokens,
-        cost_krw=_cost_krw(result.model, result.input_tokens, result.output_tokens),
+        cost_krw=cost,
     )
 
 
@@ -90,8 +99,11 @@ async def call_llm_impl(
     response_schema: type[BaseModel] | None = None,
 ) -> str | BaseModel:
     settings = load_settings()
-    provider = get_provider(settings)
     model = settings.model_for(model_tier)
+    production = get_settings().app_env == "production"
+    if production and load_price_table().find(model) is None:
+        raise LLMUnavailable("AI 모델의 비용 설정을 확인해 주세요.")
+    provider = get_provider(settings)
 
     attempt_messages = list(messages)
     last_error: ValidationError | None = None
@@ -102,12 +114,12 @@ async def call_llm_impl(
             response_schema=response_schema,
             max_output_tokens=settings.llm_max_output_tokens,
         )
+        check_daily_limit(ctx.db, ctx.user_id)
         try:
             result = await provider.complete(request)
         except ProviderError as exc:
             raise LLMUnavailable(f"LLM 호출에 실패했습니다({provider.name}): {exc}") from exc
-
-        _record(ctx, block, result)
+        _record(ctx, block, result, priced_model=model if production else None)
         if result.finish == "refused":
             raise LLMUnavailable("LLM이 요청을 거절했습니다.")
         if result.finish == "truncated":
