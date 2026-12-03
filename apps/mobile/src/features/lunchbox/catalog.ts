@@ -35,17 +35,30 @@ export function chip(text: string, field: string, start = text.length, end = sta
 export function form(schema: Schema) {
   return Object.entries(schema.properties ?? {});
 }
-type CollectionLabels = { key: string; name: string; fields: { key: string; label: string }[] }[];
+export type CollectionLabels = {
+  key: string;
+  name: string;
+  fields: { key: string; label: string }[];
+}[];
+/** 재료 카드 한 줄 요약. 서버 `backend/app/compose/cards.py`의 card_summary와 같은 문장을 만든다. */
 export function summary(step: StepSpec, meta?: Ingredient, collections: CollectionLabels = []) {
-  const values = step.config ?? {};
+  const values = (step.config ?? {}) as Record<string, unknown>;
   const source = collections.find((c) => c.key === values.collection);
   if (meta?.category === '언제' && source) return source.name + '의 시간이 되면';
   for (const key of meta?.text_templates ?? [])
     if (typeof values[key] === 'string' && values[key]) return String(values[key]);
+  if (Array.isArray(values.schedules)) {
+    const items = values.schedules.filter(
+      (s): s is Record<string, unknown> => typeof s === 'object' && s !== null && !Array.isArray(s),
+    );
+    const times = items.map((s) => s.time).filter((t): t is string => typeof t === 'string' && !!t);
+    const title = items[0]?.title;
+    if (times.length && typeof title === 'string' && title) return times.join(', ') + '에 ' + title;
+  }
   if (meta?.category === '언제' && values.collection)
     return String(values.collection) + '의 시간이 되면';
   if (meta?.category === '조건' && Array.isArray(values.rules)) {
-    const rule = values.rules[0];
+    const rule = values.rules[0] as Record<string, unknown> | undefined;
     if (rule?.op === '=') {
       const field = (source?.fields ?? collections.flatMap((c) => c.fields)).find(
         (f) => f.key === rule.field,
@@ -53,9 +66,15 @@ export function summary(step: StepSpec, meta?: Ingredient, collections: Collecti
       const name = String(field?.label ?? rule.field);
       const last = name.charCodeAt(name.length - 1);
       const particle = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 === 0 ? '가' : '이';
-      return name + particle + ' ' + rule.value + '일 때';
+      return name + particle + ' ' + String(rule.value) + '일 때';
+    }
+    if (rule?.op === 'exists_in' || rule?.op === 'not_exists_in') {
+      const other = collections.find((c) => c.key === rule.collection);
+      const name = other?.name ?? String(rule.collection);
+      return name + ' 기록이 ' + (rule.op === 'exists_in' ? '있으면' : '없으면');
     }
   }
+  if (typeof values.title === 'string' && values.title) return values.title;
   return meta?.description || meta?.display_name || '알 수 없는 재료';
 }
 const icons: Record<string, string> = {
