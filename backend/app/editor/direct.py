@@ -14,7 +14,7 @@ from app.editor import service
 from app.editor.summary import summarize_config_diff
 from app.engine.block import BLOCK_REGISTRY, AgentConfig, ManualInputTrigger
 from app.models import Agent, AgentVersion
-from app.records.spec import check_collection_transition
+from app.records.spec import ViewFilter, check_collection_transition
 from app.schemas.data import INITIAL_LIST_KEYS
 
 
@@ -124,6 +124,8 @@ def inspect_config(
             rules = options if isinstance(options, Rules) else getattr(options, "where", None)
             if rules is not None:
                 for j, rule in enumerate(rules.rules):
+                    if not isinstance(rule, ViewFilter):
+                        continue
                     for candidate in candidates:
                         if rule.field in candidate.field_map():
                             try:

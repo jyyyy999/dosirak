@@ -13,7 +13,7 @@ from pydantic import AwareDatetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.blocks.reminder.record_reminder import sync_record
+from app.blocks.reminder.record_reminder import refresh_linked_reminders, sync_record
 from app.db import utcnow
 from app.deps import CurrentUser, DbSession
 from app.models import Collection, Record, RecordSource
@@ -144,6 +144,7 @@ def create_record(
     db.add(record)
     db.flush()
     sync_record(db, collection, record, utcnow())
+    refresh_linked_reminders(db, user.id, collection.key, utcnow())
     response = record_out(load_spec(collection), record)
     db.commit()
     return response
@@ -177,6 +178,7 @@ def update_record(
         record.data_json = {key: value for key, value in merged.items() if value is not None}
     db.flush()
     sync_record(db, collection, record, utcnow())
+    refresh_linked_reminders(db, user.id, collection.key, utcnow())
     response = record_out(load_spec(collection), record)
     db.commit()
     return response
@@ -193,6 +195,8 @@ def delete_record(collection_id: int, record_id: int, user: CurrentUser, db: DbS
     row = _record(db, user.id, collection.id, record_id)
     sync_record(db, collection, row, utcnow(), [])
     db.delete(row)
+    db.flush()
+    refresh_linked_reminders(db, user.id, collection.key, utcnow())
     db.commit()
 
 

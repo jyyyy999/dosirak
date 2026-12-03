@@ -5,11 +5,11 @@ import re
 from datetime import UTC, datetime, time, timedelta
 from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.blocks.generic.condition import Rules
+from app.blocks.generic.condition import RecordLookup, Rules
 from app.engine.block import SEOUL, Block, EmptyConfig, RunContext, register_block
 from app.models import Agent, AgentVersion, Collection, NotificationKind, NotificationPlan, Record
 from app.records.service import load_spec, lock_record, owned_collection, record_query
@@ -33,6 +33,34 @@ class Button(EmptyConfig):
     minutes: Minutes = 10
 
 
+class ShiftRule(EmptyConfig):
+    """조건이 참이면 알림 기준 시각(when_field)을 옮긴다. 기록 값은 바꾸지 않는다."""
+
+    when: Rules = Field(
+        description=(
+            "이 조건이 참이면 옮긴다. 다른 기록 참조(exists_in·not_exists_in)를 쓰면 "
+            "기준 날짜는 이 기록의 알림 날짜다"
+        )
+    )
+    to: Wall | None = Field(default=None, description="같은 날 이 시각(HH:MM, 서울)으로 옮긴다")
+    minutes: int | None = Field(
+        default=None, ge=-1440, le=1440, description="또는 이만큼(분) 옮긴다. 음수는 앞당김"
+    )
+
+    @model_validator(mode="after")
+    def _one_target(self) -> "ShiftRule":
+        if (self.to is None) == (self.minutes is None):
+            raise ValueError("시각 이동은 to(HH:MM)와 minutes 중 하나만 정해야 합니다.")
+        return self
+
+    def apply(self, due: datetime) -> datetime:
+        if self.minutes is not None:
+            return due + timedelta(minutes=self.minutes)
+        assert self.to is not None
+        local = due.astimezone(SEOUL)
+        return datetime.combine(local.date(), time.fromisoformat(self.to), SEOUL)
+
+
 class ReminderConfig(EmptyConfig):
     where: Rules | None = None
     collection: str
@@ -52,12 +80,22 @@ class ReminderConfig(EmptyConfig):
         ],
         max_length=2,
     )
+    shift_if: list[ShiftRule] = Field(
+        default_factory=list,
+        max_length=5,
+        description=(
+            "조건이 참이면 알림 시각을 옮기는 규칙. 위에서부터 처음 맞는 하나만 쓴다. 예: 알바 "
+            "근무 기록이 같은 날 있으면 저녁으로 → {'when': {'rules': [{'op': 'exists_in', "
+            "'collection': 'shifts'}]}, 'to': '20:00'}"
+        ),
+    )
 
     def check_fields(self, spec: CollectionSpec) -> None:
         fields = {f.key: f.type for f in spec.fields if not f.hidden}
         if self.where:
-            for rule in self.where.rules:
-                spec.validate_filter(rule)
+            self.where.check(spec)
+        for rule in self.shift_if:
+            rule.when.check(spec)
         if fields.get(self.when_field) != "datetime" or fields.get(self.until_field) != "bool":
             raise ValueError(
                 "알림의 when_field는 날짜·시간, until_field는 예/아니오 필드여야 합니다."
@@ -66,9 +104,31 @@ class ReminderConfig(EmptyConfig):
             raise ValueError("알림 버튼 id가 중복됩니다.")
 
     def digest(self) -> str:
-        return hashlib.sha256(
-            self.model_dump_json(exclude={"where"} if self.where is None else set()).encode()
-        ).hexdigest()[:12]
+        # 기본값인 선택 항목은 빼서 항목이 추가되기 전에 만든 계획 id가 그대로 유지되게 한다.
+        exclude = {"where"} if self.where is None else set()
+        if not self.shift_if:
+            exclude.add("shift_if")
+        return hashlib.sha256(self.model_dump_json(exclude=exclude).encode()).hexdigest()[:12]
+
+    def shifted(
+        self,
+        due: datetime,
+        data: dict[str, Any],
+        spec: CollectionSpec,
+        now: datetime,
+        lookup: RecordLookup,
+    ) -> datetime:
+        """shift_if 중 처음 맞는 규칙으로 옮긴 알림 기준 시각. 맞는 규칙이 없으면 due."""
+        for rule in self.shift_if:
+            if rule.when.accepts(data, spec, now, lookup, anchor=due):
+                return rule.apply(due)
+        return due
+
+    def linked_collections(self) -> set[str]:
+        """where·shift_if가 참조하는 다른 냉장고 key."""
+        rules = [self.where] if self.where else []
+        rules.extend(rule.when for rule in self.shift_if)
+        return {ref.collection for item in rules for ref in item.refs()}
 
 
 def fire_times(due: datetime, config: ReminderConfig, now: datetime) -> list[datetime]:
@@ -149,14 +209,16 @@ def sync_record(
     keep_past = set()
     spec = load_spec(collection)
     configs = reminder_configs(db, collection) if configs is None else configs
+    lookup = RecordLookup(db, collection.user_id, collection.agent_id)
     for config in configs:
         config.check_fields(spec)
         data = project_record(spec, row.data_json)
-        if config.where and not config.where.accepts(data, spec, now):
-            continue
         if data.get(config.until_field) or not data.get(config.when_field):
             continue
         due = datetime.fromisoformat(data[config.when_field])
+        if config.where and not config.where.accepts(data, spec, now, lookup, anchor=due):
+            continue
+        due = config.shifted(due, data, spec, now, lookup)
         values = {**{f.label: data.get(f.key, "") for f in spec.fields}, **data}
 
         title = render(config.title_template, values)[:200]
@@ -227,10 +289,54 @@ def replenish_reminders(db: Session, user_id: int, now: datetime) -> None:
     db.flush()
 
 
+def refresh_linked_reminders(db: Session, user_id: int, changed_key: str, now: datetime) -> None:
+    """다른 냉장고(changed_key)를 참조하는 계속 알림을 다시 계획한다.
+
+    where·shift_if의 다른 기록 참조는 상대 기록이 바뀌어야 결과가 달라지므로, 기록을 추가·수정·
+    삭제한 뒤 부른다. 완료되지 않은 기록만 다시 계산한다(flush까지만).
+    """
+    rows = db.execute(
+        select(Collection, AgentVersion.config_json)
+        .join(Agent, Agent.id == Collection.agent_id)
+        .join(
+            AgentVersion,
+            (AgentVersion.id == Agent.current_version_id) & (AgentVersion.agent_id == Agent.id),
+        )
+        .where(
+            Collection.user_id == user_id,
+            Collection.archived.is_(False),
+            Agent.user_id == user_id,
+            Agent.enabled.is_(True),
+        )
+    )
+    for collection, raw in rows:
+        steps = [*raw.get("steps", []), *raw.get("outputs", [])]
+        if not any(
+            step["block"] == "record_reminder"
+            and step["config"].get("collection") == collection.key
+            and (step["config"].get("shift_if") or step["config"].get("where"))
+            for step in steps
+        ):
+            continue
+        configs = reminder_configs(db, collection)
+        if not any(changed_key in config.linked_collections() for config in configs):
+            continue
+        for record in db.scalars(
+            record_query(user_id=user_id, collection_id=collection.id).with_for_update()
+        ):
+            if all(record.data_json.get(config.until_field) for config in configs):
+                continue
+            sync_record(db, collection, record, now, configs)
+    db.flush()
+
+
 @register_block
 class RecordReminder(Block[ReminderConfig]):
     name = "record_reminder"
-    description = "컬렉션의 날짜·시간을 기준으로 완료할 때까지 기록별 알림을 계획합니다."
+    description = (
+        "컬렉션의 날짜·시간을 기준으로 완료할 때까지 기록별 알림을 계획합니다. shift_if로 "
+        "조건(다른 기록 참조 exists_in 포함)이 참이면 알림 시각을 옮길 수 있습니다."
+    )
     config_schema = ReminderConfig
     input_keys = ()
     output_keys = (DataKey.NOTIFICATIONS,)
