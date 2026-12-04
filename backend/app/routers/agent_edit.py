@@ -15,6 +15,7 @@ from app.editor import direct, service
 from app.editor.proposals import ProposalStore, get_proposal_store
 from app.editor.schemas import EditConfirmRequest, EditProposal, RollbackRequest
 from app.engine.block import CallLLMFn
+from app.friendly.normalize import FriendlyConfigError, expand_friendly
 from app.llm.usage import DailyLLMLimitReached
 from app.schemas.agents import AgentVersionOut, EditProposeRequest
 
@@ -119,7 +120,14 @@ def validate_config(
 ) -> direct.Preview:
     try:
         agent = service._get_agent(db, user_id=user.id, agent_id=agent_id)
-        return direct.inspect_config(db, agent, service._current_version(db, agent), body.config)
+        current = service._current_version(db, agent)
+        try:
+            # 문장 화면은 cron 대신 요일·시각 빈칸에 값을 써서 보낸다(app.friendly).
+            config = expand_friendly(body.config)
+        except FriendlyConfigError as exc:
+            issue = direct.Issue(step_index=None, path=exc.path, message=exc.message)
+            return direct.Preview(ok=False, errors=[issue], diff_summary=[])
+        return direct.inspect_config(db, agent, current, config)
     except service.EditorError as exc:
         raise _http(exc) from None
 
@@ -130,8 +138,14 @@ async def save_config(
 ) -> AgentVersionOut:
     try:
         agent = service._get_agent(db, user_id=user.id, agent_id=agent_id)
+        try:
+            config = expand_friendly(body.config)
+        except FriendlyConfigError as exc:
+            issue = direct.Issue(step_index=None, path=exc.path, message=exc.message)
+            preview = direct.Preview(ok=False, errors=[issue], diff_summary=[])
+            raise service.EditorError(422, preview.model_dump()) from None
         version = await direct.save(
-            db, agent, service._current_version(db, agent), body.config, body.base_version
+            db, agent, service._current_version(db, agent), config, body.base_version
         )
     except service.EditorError as exc:
         raise _http(exc) from None

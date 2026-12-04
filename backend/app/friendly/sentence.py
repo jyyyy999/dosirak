@@ -66,6 +66,8 @@ _ENTITIES = {
     "assignments": "과제",
     "category_rules": "분류 규칙",
 }
+# 화면에 보이면 안 되는 개발 용어(AGENTS.md 용어표).
+_DEV_TERMS = ("컬렉션", "필드", "카테고리", "에이전트", "블록", "템플릿", " 키", "키(")
 _OPS = {"=": "인", "!=": "이 아닌", "<": " 미만인", ">": " 초과인"}
 _DATE_OPS = {"오늘": "오늘인", "이번주": "이번 주인", "지남": "지난", "비어있음": "비어 있는"}
 
@@ -127,6 +129,8 @@ class CollectionLike(Protocol):
 def _korean(text: str | None) -> str | None:
     """화면에 그대로 보여도 되는 한국어 문구만 남긴다(영문 키·자리표시자가 섞이면 버림)."""
     if not text or any(c.isascii() and c.isalpha() for c in text) or "{" in text:
+        return None
+    if any(term in text for term in _DEV_TERMS):
         return None
     return text if any("가" <= c <= "힣" for c in text) else None
 
@@ -465,30 +469,40 @@ class Builder:
 
     # --- 시간 -----------------------------------------------------------------------------
 
-    def when_parts(self, cron: str, here: Path, noun: str) -> list[Part]:
+    def when_parts(self, cron: str, here: Path, noun: str, suffix: str = "에 ") -> list[Part]:
         """cron을 요일·시각 빈칸으로. here는 cron을 가진 객체의 경로(가상 경로 times·weekdays)."""
         slots = cron_to_slots(cron)
         if slots is None:
-            return [TextPart(text="직접 설정된 시간에 ")]
+            return [TextPart(text=f"직접 설정된 시간{suffix}")]
         return [
             self.slot("weekdays", [*here, "weekdays"], slots.weekdays, {}, title=f"{noun} 요일"),
             TextPart(text=" "),
             self.slot("times", [*here, "times"], slots.times, {}, title=f"{noun} 시각"),
-            TextPart(text="에 "),
+            TextPart(text=suffix),
         ]
+
+    def trigger_parts(self, config: AgentConfig) -> list[Part]:
+        """'수업이 바뀔 때, 매일 08:00에 ' 처럼 반찬이 언제 실행되는지."""
+        parts: list[Part] = []
+        for i, trigger in enumerate(config.triggers):
+            last = i == len(config.triggers) - 1
+            if isinstance(trigger, ScheduleTrigger):
+                parts.extend(
+                    self.when_parts(trigger.cron, ["triggers", i], "실행", "에 " if last else ", ")
+                )
+                continue
+            if isinstance(trigger, DataChangedTrigger):
+                entity = _ENTITIES.get(trigger.entity, "기록")
+                text = f"{entity}{particle(entity, '가', '이')} 바뀔 때"
+            else:
+                text = "직접 입력할 때"
+            parts.append(TextPart(text=text + (" " if last else ", ")))
+        return parts
 
     # --- 반찬 전체 ------------------------------------------------------------------------
 
     def agent(self, config: AgentConfig) -> list[Part]:
-        parts: list[Part] = []
-        for i, trigger in enumerate(config.triggers):
-            if isinstance(trigger, ScheduleTrigger):
-                parts.extend(self.when_parts(trigger.cron, ["triggers", i], "실행"))
-            elif isinstance(trigger, DataChangedTrigger):
-                entity = _ENTITIES.get(trigger.entity, "기록")
-                parts.append(TextPart(text=f"{entity}{particle(entity, '가', '이')} 바뀌면 "))
-            else:
-                parts.append(TextPart(text="직접 입력하면 "))
+        parts = self.trigger_parts(config)
         source = None
         steps = config.steps
         i = 0

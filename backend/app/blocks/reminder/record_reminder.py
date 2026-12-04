@@ -31,8 +31,8 @@ NextDay = Annotated[str, Field(pattern=r"^다음날 (?:[01]\d|2[0-3]):[0-5]\d$")
 
 
 class QuietHours(EmptyConfig):
-    start: Wall = Field(default="23:00", title="시작 시각")
-    end: Wall = Field(default="07:30", title="종료 시각")
+    start: Wall = Field(default="23:00", title="조용한 시간 시작")
+    end: Wall = Field(default="07:30", title="조용한 시간 끝")
 
 
 class Button(EmptyConfig):

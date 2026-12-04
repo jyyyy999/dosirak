@@ -19,6 +19,7 @@ from app.routers import (
     blocks,
     collections,
     compose,
+    friendly,
     lunchboxes,
     notification_actions,
     reports,
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
     app.include_router(engine_api.router)
     app.include_router(blocks.router)
     app.include_router(agent_edit.router)
+    app.include_router(friendly.router)
     app.include_router(transactions.router)
     app.include_router(schedule.courses_router)
     app.include_router(schedule.assignments_router)
