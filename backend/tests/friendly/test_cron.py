@@ -20,9 +20,9 @@ from app.friendly.normalize import FriendlyConfigError, expand_friendly
     [
         ("0 8 * * *", "매일 08:00"),
         ("0 21 * * mon-fri", "평일 21:00"),
-        ("0 8 * * mon", "매주 월 08:00"),
+        ("0 8 * * mon", "매주 월요일 08:00"),
         ("30 10 * * sat,sun", "주말 10:30"),
-        ("0 8,21 * * mon,wed", "매주 월·수 08:00, 21:00"),
+        ("0 8,21 * * mon,wed", "매주 월·수요일 08:00, 21:00"),
         ("5 0 * * *", "매일 00:05"),
     ],
 )
@@ -30,6 +30,10 @@ def test_cron_text_round_trip(cron: str, text: str) -> None:
     assert describe_cron(cron) == text
     assert parse_schedule_text(text) == cron
     assert describe_cron(parse_schedule_text(text)) == text
+
+
+def test_weekday_without_suffix_is_still_read() -> None:
+    assert parse_schedule_text("매주 월·수 08:00") == "0 8 * * mon,wed"
 
 
 @pytest.mark.parametrize("cron", ["0 9 1 * *", "*/10 * * * *", "0 9 * 3 *", "0 9-18 * * *"])
@@ -52,7 +56,7 @@ def test_times_with_different_minutes_split_into_crons() -> None:
 
 
 @pytest.mark.parametrize(
-    "text", ["가끔 08:00", "매일", "매일 25:00", "매주 월 08:00, 09:30", "매주 월요일 08:00"]
+    "text", ["가끔 08:00", "매일", "매일 25:00", "매주 월 08:00, 09:30", "매주 월욜 08:00"]
 )
 def test_bad_text_is_rejected(text: str) -> None:
     with pytest.raises(CronTextError):

@@ -5,7 +5,9 @@
     "category": "health"
   },
   "name": "복용 알림",
-  "triggers": [{ "type": "schedule", "cron": "5 0 * * *", "timezone": "Asia/Seoul" }],
+  "triggers": [
+    { "type": "schedule", "cron": "5 0 * * *", "timezone": "Asia/Seoul", "internal": true }
+  ],
   "steps": [
     {
       "block": "recurring_reminder",

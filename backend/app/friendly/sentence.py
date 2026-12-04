@@ -17,7 +17,14 @@ from pydantic import BaseModel, Field
 
 from app.catalog import CATALOG, SENTENCES, SentencePart
 from app.engine.block import BLOCK_REGISTRY, AgentConfig, DataChangedTrigger, ScheduleTrigger
-from app.friendly.cron import WEEKDAY_LABELS, WEEKDAYS, cron_to_slots, weekdays_text
+from app.friendly.cron import (
+    CUSTOM_LABEL,
+    WEEKDAY_LABELS,
+    WEEKDAYS,
+    cron_to_slots,
+    monthly_text,
+    weekdays_text,
+)
 
 INPUT_PIPELINE = ("text_input", "llm_extract", "save_records")
 SlotKind = Literal[
@@ -57,14 +64,8 @@ TERMS: dict[str, str] = {
     "smart": "꼼꼼하게",
     "exists_in": "기록이 있음",
     "not_exists_in": "기록이 없음",
-    "true": "켜기",
-    "false": "끄기",
-}
-_ENTITIES = {
-    "transactions": "거래",
-    "courses": "수업",
-    "assignments": "과제",
-    "category_rules": "분류 규칙",
+    "true": "켜요",
+    "false": "꺼요",
 }
 # 화면에 보이면 안 되는 개발 용어(AGENTS.md 용어표).
 _DEV_TERMS = ("컬렉션", "필드", "카테고리", "에이전트", "블록", "템플릿", " 키", "키(")
@@ -138,6 +139,14 @@ def _korean(text: str | None) -> str | None:
 def particle(word: str, vowel: str, consonant: str) -> str:
     last = ord(word[-1]) if word else 0
     return vowel if 0xAC00 <= last <= 0xD7A3 and (last - 0xAC00) % 28 == 0 else consonant
+
+
+def object_particle(text: Any) -> str:
+    """따옴표로 감싼 글 뒤의 목적격 조사. 끝 문장부호는 건너뛰고, 한글로 끝나지 않으면 '을(를)'."""
+    word = str(text or "").rstrip(" ?!.,~…'\"")
+    if not word or not "가" <= word[-1] <= "힣":
+        return "을(를)"
+    return particle(word, "를", "을")
 
 
 # ---------------------------------------------------------------------------
@@ -284,7 +293,10 @@ class Builder:
         if kind != "values":
             return None
         if item.get("type") == "boolean":
-            return [Choice(value=True, label="켜기"), Choice(value=False, label="끄기")]
+            return [
+                Choice(value=True, label=TERMS["true"]),
+                Choice(value=False, label=TERMS["false"]),
+            ]
         enum = item.get("enum") or ([item["const"]] if "const" in item else None)
         if enum:
             return [
@@ -347,7 +359,7 @@ class Builder:
                 parts.append(TextPart(text=item["text"]))
                 continue
             parts.extend(self._template_slot(block, item, values, base, collection))
-        return parts
+        return _drop_repeated_record_word(parts)
 
     def _template_slot(
         self, block: str, item: SentencePart, values: Mapping[str, Any], base: Path, collection: Any
@@ -457,14 +469,14 @@ class Builder:
                     )
                 )
                 parts.append(TextPart(text="에 "))
+            title = schedule.get("title")
+            parts.append(TextPart(text="'"))
             parts.append(
                 self.slot(
-                    "text",
-                    [*here, "title"],
-                    schedule.get("title"),
-                    schema_at(block, [*item_schema, "title"]),
+                    "text", [*here, "title"], title, schema_at(block, [*item_schema, "title"])
                 )
             )
+            parts.append(TextPart(text="'" + object_particle(title)))
         return parts or [TextPart(text="정한 알림이 없어요. 그래도")]
 
     # --- 시간 -----------------------------------------------------------------------------
@@ -473,7 +485,7 @@ class Builder:
         """cron을 요일·시각 빈칸으로. here는 cron을 가진 객체의 경로(가상 경로 times·weekdays)."""
         slots = cron_to_slots(cron)
         if slots is None:
-            return [TextPart(text=f"직접 설정된 시간{suffix}")]
+            return [TextPart(text=f"{monthly_text(cron) or CUSTOM_LABEL}{suffix}")]
         return [
             self.slot("weekdays", [*here, "weekdays"], slots.weekdays, {}, title=f"{noun} 요일"),
             TextPart(text=" "),
@@ -482,21 +494,25 @@ class Builder:
         ]
 
     def trigger_parts(self, config: AgentConfig) -> list[Part]:
-        """'수업이 바뀔 때, 매일 08:00에 ' 처럼 반찬이 언제 실행되는지."""
+        """'매일 08:00에 ' 처럼 반찬이 언제 실행되는지.
+
+        내부 실행(internal 표시)과 데이터 변경 트리거는 사용자가 정한 때가 아니라서 넣지 않는다.
+        빈칸 경로는 원래 트리거 순서(triggers[i])를 그대로 쓴다.
+        """
+        shown = [
+            (i, t)
+            for i, t in enumerate(config.triggers)
+            if not getattr(t, "internal", False) and not isinstance(t, DataChangedTrigger)
+        ]
         parts: list[Part] = []
-        for i, trigger in enumerate(config.triggers):
-            last = i == len(config.triggers) - 1
+        for n, (i, trigger) in enumerate(shown):
+            last = n == len(shown) - 1
             if isinstance(trigger, ScheduleTrigger):
                 parts.extend(
                     self.when_parts(trigger.cron, ["triggers", i], "실행", "에 " if last else ", ")
                 )
                 continue
-            if isinstance(trigger, DataChangedTrigger):
-                entity = _ENTITIES.get(trigger.entity, "기록")
-                text = f"{entity}{particle(entity, '가', '이')} 바뀔 때"
-            else:
-                text = "직접 입력할 때"
-            parts.append(TextPart(text=text + (" " if last else ", ")))
+            parts.append(TextPart(text="직접 입력할 때" + (" " if last else ", ")))
         return parts
 
     # --- 반찬 전체 ------------------------------------------------------------------------
@@ -542,6 +558,26 @@ class Builder:
         return merge_text(parts)
 
 
+def _collection_name(part: SlotPart) -> str:
+    return next((o.label for o in part.slot.options or [] if o.value == part.value), "")
+
+
+def _drop_repeated_record_word(parts: list[Part]) -> list[Part]:
+    """'복용 기록 기록을'처럼 냉장고 이름이 '기록'으로 끝나면 뒤에 붙는 ' 기록'을 뺀다."""
+    result = list(parts)
+    for i, part in enumerate(result[:-1]):
+        after = result[i + 1]
+        if (
+            isinstance(part, SlotPart)
+            and part.slot.kind == "collection"
+            and _collection_name(part).endswith("기록")
+            and isinstance(after, TextPart)
+            and after.text.startswith(" 기록")
+        ):
+            result[i + 1] = TextPart(text=after.text.removeprefix(" 기록"))
+    return result
+
+
 def merge_text(parts: Sequence[Part]) -> list[Part]:
     """이어진 글 조각을 합치고 앞뒤 공백을 정리한다."""
     merged: list[Part] = []
@@ -574,7 +610,7 @@ def slot_label(slot: Slot, value: Any) -> str:
     if isinstance(value, list):
         if not value:
             return "매일" if slot.kind == "weekdays" else "없음"
-        return " · ".join(slot_label(slot, v) for v in value)
+        return "·".join(slot_label(slot, v) for v in value)
     if value is None or value == "":
         return "비어 있음"
     options = slot.options or []
@@ -584,7 +620,7 @@ def slot_label(slot: Slot, value: Any) -> str:
     if slot.kind in ("collection", "field"):
         return "선택 안 됨"
     if isinstance(value, bool):
-        return "켜기" if value else "끄기"
+        return TERMS[str(value).lower()]
     if isinstance(value, int | float):
         number = int(value) if float(value).is_integer() else value
         return f"{number:,}{slot.unit or ''}"

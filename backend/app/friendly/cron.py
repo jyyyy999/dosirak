@@ -1,6 +1,6 @@
 """cron ↔ 사람이 읽는 시간 표현 변환.
 
-화면에는 cron 문자열을 보여주지 않는다. "매일 08:00", "평일 21:00", "매주 월 08:00"처럼 읽고,
+화면에는 cron 문자열을 보여주지 않는다. "매일 08:00", "평일 21:00", "매주 월요일 08:00"처럼 읽고,
 문장 빈칸에서는 요일(weekdays)과 시각(times)으로 나눠 고친 뒤 다시 cron으로 합친다.
 일·월 칸을 쓰거나 범위·간격(*/5 등)을 쓰는 cron은 표현하지 않고 "직접 설정된 시간"으로 둔다.
 """
@@ -64,6 +64,19 @@ def cron_to_slots(cron: str) -> CronSlots | None:
     return CronSlots([f"{h:02d}:{m:02d}" for h in hours for m in minutes], days)
 
 
+def monthly_text(cron: str) -> str | None:
+    """매달 같은 날·시각 cron이면 '매달 1일 09:00'. 빈칸으로 고칠 수는 없어 글로만 보여준다."""
+    parts = cron.lower().split()
+    if len(parts) != 5:
+        return None
+    minute, hour, day, month, weekday = parts
+    minutes, hours, days = _numbers(minute, 59), _numbers(hour, 23), _numbers(day, 31)
+    if month != "*" or weekday != "*" or not minutes or not hours or not days or 0 in days:
+        return None
+    times = ", ".join(f"{h:02d}:{m:02d}" for h in hours for m in minutes)
+    return "매달 " + "·".join(f"{d}일" for d in days) + " " + times
+
+
 def weekday_token(weekdays: Sequence[str]) -> str:
     """요일 목록을 cron 요일 칸으로. 비었거나 7일 모두면 '*', 이어지면 'mon-fri'."""
     unknown = [d for d in weekdays if d not in WEEKDAYS]
@@ -116,7 +129,7 @@ def weekdays_text(weekdays: Sequence[str]) -> str:
         return "평일"
     if ordered == list(WEEKDAYS[5:]):
         return "주말"
-    return "매주 " + "·".join(WEEKDAY_LABELS[d] for d in ordered)
+    return "매주 " + "·".join(WEEKDAY_LABELS[d] for d in ordered) + "요일"
 
 
 def describe_cron(cron: str) -> str:
@@ -128,16 +141,17 @@ def describe_cron(cron: str) -> str:
 
 
 def parse_schedule_text(text: str) -> str:
-    """describe_cron의 반대. '매주 월·수 08:00, 21:00' → '0 8,21 * * mon,wed'.
+    """describe_cron의 반대. '매주 월·수요일 08:00, 21:00' → '0 8,21 * * mon,wed'.
 
     Raises:
         CronTextError: 표현을 읽을 수 없거나 cron 한 줄로 합칠 수 없음.
     """
     found = re.fullmatch(
-        r"\s*(매일|평일|주말|매주 ([월화수목금토일](?:·[월화수목금토일])*))\s+(.+?)\s*", text
+        r"\s*(매일|평일|주말|매주 ([월화수목금토일](?:·[월화수목금토일])*)(?:요일)?)\s+(.+?)\s*",
+        text,
     )
     if found is None:
-        raise CronTextError("'매일 08:00', '평일 21:00', '매주 월 08:00'처럼 적어 주세요.")
+        raise CronTextError("'매일 08:00', '평일 21:00', '매주 월요일 08:00'처럼 적어 주세요.")
     labels = {label: day for day, label in WEEKDAY_LABELS.items()}
     named = {"매일": [], "평일": list(WEEKDAYS[:5]), "주말": list(WEEKDAYS[5:])}
     days = named[found[1]] if found[1] in named else [labels[c] for c in found[2].split("·")]

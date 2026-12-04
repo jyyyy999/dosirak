@@ -455,7 +455,7 @@ def test_subscription_detection_reminder_and_monthly_digest(
 def test_subscription_template_runs_daily_and_on_transactions(client: TestClient) -> None:
     config = client.get("/templates/subscription", headers=new_user_headers(client)).json()
     triggers = config["config"]["triggers"]
-    assert {"type": "data_changed", "entity": "transactions"} in triggers
+    assert {"type": "data_changed", "entity": "transactions", "internal": True} in triggers
     assert any(t["type"] == "schedule" and t["cron"] == "10 0 * * *" for t in triggers)
     (output,) = config["config"]["outputs"]
     assert output["trigger"]["cron"] == "0 9 1 * *"

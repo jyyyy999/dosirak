@@ -305,6 +305,25 @@ class _StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+def _drop_schema_default(schema: dict[str, Any]) -> None:
+    schema.pop("default", None)
+
+
+def _internal_field() -> Any:
+    """트리거를 설정 문장에 보이지 않게 하는 표시(계획 재생성·데이터 변경 반응 등 내부 실행).
+
+    실행에는 영향이 없다. 기본값 False는 저장할 때 빼서 기존 설정과 같은 JSON을 유지한다.
+    응답에서 빠질 수 있어 JSON Schema에 default를 적지 않는다(앱 타입이 선택 필드가 되게).
+    """
+    return Field(
+        default=False,
+        exclude_if=lambda value: not value,
+        description="true면 사용자가 정한 시각이 아닌 내부 실행이라 설정 문장에 보이지 않는다. "
+        "적지 않으면 false.",
+        json_schema_extra=_drop_schema_default,
+    )
+
+
 class ManualInputTrigger(_StrictModel):
     """사용자가 앱에서 직접 입력하면 실행. accepts는 받는 입력 종류(=data 키 이름)."""
 
@@ -324,6 +343,7 @@ class ScheduleTrigger(_StrictModel):
     type: Literal["schedule"] = "schedule"
     cron: str = Field(description="5필드 cron. 예: '0 21 * * sun' = 매주 일요일 21:00")
     timezone: Literal["Asia/Seoul"] = "Asia/Seoul"
+    internal: bool = _internal_field()
 
     @field_validator("cron")
     @classmethod
@@ -350,6 +370,7 @@ class DataChangedTrigger(_StrictModel):
 
     type: Literal["data_changed"] = "data_changed"
     entity: DataEntity
+    internal: bool = _internal_field()
 
 
 Trigger = Annotated[

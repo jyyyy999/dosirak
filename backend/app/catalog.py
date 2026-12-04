@@ -127,7 +127,7 @@ def _yes_no(yes: str, no: str) -> dict[str, str]:
 
 
 _PERIODS = {"day": "하루", "week": "한 주", "month": "한 달"}
-_CONFIRM = _yes_no("확인을 받아요", "바로 저장해요")
+_CONFIRM = _yes_no("확인을 받아요", "확인하지 않아요")
 
 SENTENCES: dict[str, list[SentencePart]] = {
     "active_period": [
@@ -172,19 +172,23 @@ SENTENCES: dict[str, list[SentencePart]] = {
         _s("target", "values", labels={"calendar": "일정", "reminders": "미리 알림"}),
         _t("에 내보내요."),
     ],
+    # 수업 알림 시점은 과목(Course.notify_before_min)마다 정해서 빈칸으로 두지 않는다.
+    # 계획 기간(days_ahead)은 내부 값이라 문장에 넣지 않는다.
     "schedule_plan": [
-        _t("앞으로 "),
-        _s("days_ahead", "number"),
-        _t(" 동안 수업 시작 "),
-        _s("notify_before_min", "duration", empty="과목마다 정한 시간"),
-        _t(" 전, 과제 마감 "),
+        _t("수업 시작 전(과목마다 정한 시간)과 과제 마감 "),
         _s("assignment_remind_before_hours", "number"),
         _t(" 전에 알리고, "),
         _s("briefing_time", "time"),
         _t("에 오늘 브리핑을 "),
         _s("briefing_enabled", "values", labels=_yes_no("보내요", "보내지 않아요")),
-        _t(". 주말 브리핑은 "),
-        _s("briefing_on_weekends", "values", labels=_yes_no("보내요", "쉬어요")),
+        _t("(주말엔 ", when="briefing_enabled"),
+        _s(
+            "briefing_on_weekends",
+            "values",
+            labels=_yes_no("보내요", "쉬어요"),
+            when="briefing_enabled",
+        ),
+        _t(")", when="briefing_enabled"),
         _t("."),
     ],
     "save_assignments": [
@@ -293,9 +297,9 @@ SENTENCES: dict[str, list[SentencePart]] = {
         _s("days_before", "number"),
         _t(" 전 "),
         _s("time", "time"),
-        _t("에 "),
+        _t("에 '"),
         _s("title", "text_template"),
-        _t(" 알려줘요."),
+        _t("'라고 알려줘요."),
     ],
     "notion_export": [
         _t("정리한 내용을 노션 "),
@@ -309,9 +313,9 @@ SENTENCES: dict[str, list[SentencePart]] = {
         _s("lookback_days", "number"),
         _t(" 동안 "),
         _s("min_occurrences", "number"),
-        _t(" 이상 반복된 결제를 "),
+        _t(" 이상 반복된 결제를 찾아 "),
         _s("collection", "collection"),
-        _t("에 구독으로 정리해요."),
+        _t("에 모아요."),
     ],
     "text_input": [_t("입력한 글을 최대 "), _s("max_chars", "number"), _t("까지 정리해요.")],
     "save_records": [
@@ -320,10 +324,11 @@ SENTENCES: dict[str, list[SentencePart]] = {
         _t("."),
     ],
     "llm_summarize": [
-        _s("collection", "collection"),
-        _t(" 기록을 "),
-        _s("period", "values", labels=_PERIODS),
-        _t(" 단위로 "),
+        _s("collection", "collection", when="collection"),
+        _t(" 기록을 ", when="collection"),
+        _s("period", "values", labels=_PERIODS, when="collection"),
+        _t(" 단위로 ", when="collection"),
+        _t("받은 글을 ", when={"collection": None}),
         _s("length", "text"),
         _t(" "),
         _s("tone", "text"),

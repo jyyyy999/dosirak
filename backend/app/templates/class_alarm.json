@@ -6,9 +6,9 @@
   },
   "name": "수업 알림",
   "triggers": [
-    { "type": "data_changed", "entity": "courses" },
-    { "type": "data_changed", "entity": "assignments" },
-    { "type": "schedule", "cron": "5 0 * * *", "timezone": "Asia/Seoul" }
+    { "type": "data_changed", "entity": "courses", "internal": true },
+    { "type": "data_changed", "entity": "assignments", "internal": true },
+    { "type": "schedule", "cron": "5 0 * * *", "timezone": "Asia/Seoul", "internal": true }
   ],
   "steps": [
     {
