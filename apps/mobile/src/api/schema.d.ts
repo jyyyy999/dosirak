@@ -478,6 +478,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/{agent_id}/sentence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sentence */
+        get: operations["get_sentence_agents__agent_id__sentence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agent_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Upcoming
+         * @description 초안 설정으로 앞으로 7일 동안 일어날 일(최대 10개). 저장하거나 보내지 않는다.
+         */
+        post: operations["preview_upcoming_agents__agent_id__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agent_id}/test-fire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Fire
+         * @description 초안 설정에서 가장 먼저 일어날 알림 하나를 '[미리보기]'를 붙여 지금 푸시로 보낸다.
+         */
+        post: operations["test_fire_agents__agent_id__test_fire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transactions": {
         parameters: {
             query?: never;
@@ -1108,6 +1165,13 @@ export interface components {
             config_schema: {
                 [key: string]: unknown;
             };
+            /**
+             * Sentence
+             * @description 문장 틀. {text} 또는 {slot: config 경로, kind} 순서열(app.catalog.SENTENCES)
+             */
+            sentence?: {
+                [key: string]: unknown;
+            }[];
         };
         /** Body_upload_run_agents__agent_id__run_upload_post */
         Body_upload_run_agents__agent_id__run_upload_post: {
@@ -1195,6 +1259,13 @@ export interface components {
             amount: number;
             /** Count */
             count: number;
+        };
+        /** Choice */
+        Choice: {
+            /** Value */
+            value: string | number | boolean;
+            /** Label */
+            label: string;
         };
         /** CollectionBrief */
         CollectionBrief: {
@@ -1625,6 +1696,16 @@ export interface components {
             /** Base Version */
             base_version: number;
         };
+        /** DraftConfig */
+        DraftConfig: {
+            /**
+             * Config
+             * @description 저장 전 반찬 설정 초안. 문장 빈칸의 요일·시각 포함
+             */
+            config: {
+                [key: string]: unknown;
+            };
+        };
         /**
          * EditConfirmRequest
          * @description 수정안 확정. 기준 버전이 현재 버전과 다르면 409, 만료됐으면 410.
@@ -1783,15 +1864,16 @@ export interface components {
          */
         NotificationAction: {
             /**
-             * Id
+             * 버튼 동작
              * @description 계획 안에서 고유한 버튼 id
              */
             id: string;
             /**
-             * Label
+             * 버튼 이름
              * @description 버튼에 보이는 한국어 문구
              */
             label: string;
+            /** 누르면 남길 기록 */
             record?: components["schemas"]["NotificationActionRecord"] | null;
         };
         /** NotificationActionIn */
@@ -1822,9 +1904,9 @@ export interface components {
          * @description 알림 버튼을 누르면 저장할 기록. collection은 계획의 에이전트가 가진 컬렉션 key.
          */
         NotificationActionRecord: {
-            /** Collection */
+            /** 냉장고 기록 */
             collection: string;
-            /** Data */
+            /** 기록할 값 */
             data?: {
                 [key: string]: unknown;
             };
@@ -2128,6 +2210,43 @@ export interface components {
              */
             timezone: "Asia/Seoul";
         };
+        /** Sentence */
+        Sentence: {
+            /** Parts */
+            parts: (components["schemas"]["TextPart"] | components["schemas"]["SlotPart"])[];
+        };
+        /** Slot */
+        Slot: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "collection" | "field" | "values" | "time" | "times" | "weekdays" | "duration" | "number" | "text_template" | "text";
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /** Options */
+            options?: components["schemas"]["Choice"][] | null;
+            /** Unit */
+            unit?: string | null;
+            /** Multiple */
+            multiple?: boolean | null;
+            /** Minimum */
+            minimum?: number | null;
+            /** Maximum */
+            maximum?: number | null;
+            /** Step */
+            step?: number | null;
+        };
+        /** SlotPart */
+        SlotPart: {
+            slot: components["schemas"]["Slot"];
+            /** Path */
+            path: (string | number)[];
+            /** Value */
+            value?: unknown;
+        };
         /** SourceRef */
         SourceRef: {
             /** Id */
@@ -2196,6 +2315,16 @@ export interface components {
             /** Key */
             key: string;
             config: components["schemas"]["AgentConfig"];
+        };
+        /**
+         * TestFireOut
+         * @description 성공하면 빈 객체.
+         */
+        TestFireOut: Record<string, never>;
+        /** TextPart */
+        TextPart: {
+            /** Text */
+            text: string;
         };
         /**
          * TodayAction
@@ -2495,6 +2624,21 @@ export interface components {
             /** Memo */
             memo?: string | null;
         };
+        /** UpcomingEvent */
+        UpcomingEvent: {
+            /** Text */
+            text: string;
+        };
+        /** UpcomingOut */
+        UpcomingOut: {
+            /**
+             * Assumed Record
+             * @description 관련 기록이 없어 예시 기록 1개를 가정했는지
+             */
+            assumed_record: boolean;
+            /** Events */
+            events: components["schemas"]["UpcomingEvent"][];
+        };
         /** UsageByKey */
         UsageByKey: {
             /**
@@ -2548,14 +2692,14 @@ export interface components {
         };
         /** ViewFilter */
         ViewFilter: {
-            /** Field */
+            /** 기록 항목 */
             field: string;
             /**
-             * Op
+             * 비교 방식
              * @enum {string}
              */
             op: "=" | "!=" | "<" | ">" | "오늘" | "이번주" | "지남" | "비어있음";
-            /** Value */
+            /** 비교할 값 */
             value?: string | number | boolean | string[] | null;
         };
         /** ViewSort */
@@ -3771,6 +3915,114 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    get_sentence_agents__agent_id__sentence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sentence"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_upcoming_agents__agent_id__preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftConfig"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpcomingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_fire_agents__agent_id__test_fire_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftConfig"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestFireOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 하루 시험 발송 횟수 초과 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
