@@ -144,8 +144,11 @@ class LLMUsage(Base):
     )
     block: Mapped[str] = mapped_column(String(50))  # 블록 이름 또는 "editor"
     model: Mapped[str] = mapped_column(String(100))
-    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)  # 전체 입력(캐시 포함)
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    # input_tokens 중 프롬프트 캐시에 쓴 토큰과 캐시에서 읽은 토큰(단가가 다르다).
+    cache_creation_input_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    cache_read_input_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     cost_krw: Mapped[int] = mapped_column(Integer, default=0)  # 원 단위 정수(반올림)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 

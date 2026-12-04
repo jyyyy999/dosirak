@@ -63,6 +63,8 @@ def record_usage(
     input_tokens: int,
     output_tokens: int,
     cost_krw: int,
+    cache_creation_input_tokens: int = 0,
+    cache_read_input_tokens: int = 0,
 ) -> LLMUsage:
     values: dict[str, Any] = {
         "user_id": user_id,
@@ -71,6 +73,8 @@ def record_usage(
         "model": model[:100],
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
+        "cache_creation_input_tokens": cache_creation_input_tokens,
+        "cache_read_input_tokens": cache_read_input_tokens,
         "cost_krw": cost_krw,
     }
     row = LLMUsage(**values)

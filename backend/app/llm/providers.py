@@ -7,6 +7,8 @@
   - Anthropic: output_config.format(json_schema). 스키마는 SDK의 transform_schema로 변환.
     최신 모델(Opus 5.5·Sonnet 5.5)은 강제 tool_choice를 거부하므로 도구 호출 대신 이것을 쓴다.
   - OpenAI: response_format(json_schema, strict). 스키마는 SDK의 strict 변환을 쓴다.
+- 메시지의 cache_prefix(캐시 지시)는 Anthropic에서 그 경계에 cache_control(5분)을 둔다.
+  OpenAI는 긴 접두사를 자동 캐시하므로 따로 보내지 않는다.
 - 결과 검증(Pydantic)과 재시도, 사용량 기록은 service.py가 한다.
 """
 
@@ -46,9 +48,11 @@ class ProviderRequest:
 class ProviderResult:
     text: str  # 응답 텍스트. 구조화 출력이면 JSON 문자열
     model: str  # 실제로 응답한 모델(단가 조회용). 대체 모델이 답했으면 그 이름
-    input_tokens: int
+    input_tokens: int  # 전체 입력(캐시 쓰기·읽기 포함)
     output_tokens: int
     finish: FinishReason = "ok"
+    cache_creation_tokens: int = 0  # input_tokens 중 캐시에 쓴 토큰
+    cache_read_tokens: int = 0  # input_tokens 중 캐시에서 읽은 토큰
 
 
 class LLMProvider(Protocol):
@@ -68,15 +72,43 @@ def _text_of(content: str | list[TextPart | ImagePart]) -> str:
 # ---------------------------------------------------------------------------
 
 
+CACHE_CONTROL: dict[str, str] = {"type": "ephemeral"}  # 5분 TTL
+
+
+def _cache_split(message: LLMMessage) -> tuple[str, str] | None:
+    """캐시 지시가 있는 문자열 메시지를 (캐시할 앞부분, 나머지)로 나눈다. 없으면 None."""
+    content = message["content"]
+    prefix = message.get("cache_prefix") or 0
+    if prefix <= 0 or not isinstance(content, str):
+        return None
+    return content[:prefix], content[prefix:]
+
+
+def _text_blocks(head: str, tail: str) -> list[dict[str, Any]]:
+    blocks: list[dict[str, Any]] = []
+    if head:
+        blocks.append({"type": "text", "text": head, "cache_control": dict(CACHE_CONTROL)})
+    if tail:
+        blocks.append({"type": "text", "text": tail})
+    return blocks
+
+
 def to_anthropic_messages(
     messages: list[LLMMessage],
-) -> tuple[str | None, list[dict[str, Any]]]:
-    """system 메시지는 최상위 system 문자열로 모으고 나머지는 Messages API 형식으로 바꾼다."""
-    system_parts: list[str] = []
+) -> tuple[str | list[dict[str, Any]] | None, list[dict[str, Any]]]:
+    """system 메시지는 최상위 system으로 모으고 나머지는 Messages API 형식으로 바꾼다.
+
+    캐시 지시가 없으면 system은 문자열(이전과 같음), 있으면 cache_control을 단 text 블록 목록이다.
+    """
+    system_messages: list[LLMMessage] = []
     converted: list[dict[str, Any]] = []
     for message in messages:
         if message["role"] == "system":
-            system_parts.append(_text_of(message["content"]))
+            system_messages.append(message)
+            continue
+        split = _cache_split(message)
+        if split is not None:
+            converted.append({"role": message["role"], "content": _text_blocks(*split)})
             continue
         content = message["content"]
         if isinstance(content, str):
@@ -98,8 +130,19 @@ def to_anthropic_messages(
                     }
                 )
         converted.append({"role": message["role"], "content": blocks})
-    system = "\n\n".join(part for part in system_parts if part) or None
-    return system, converted
+
+    if not any(_cache_split(message) for message in system_messages):
+        texts = [_text_of(message["content"]) for message in system_messages]
+        return "\n\n".join(text for text in texts if text) or None, converted
+    system_blocks: list[dict[str, Any]] = []
+    for i, message in enumerate(system_messages):
+        sep = "\n\n" if i < len(system_messages) - 1 else ""
+        split = _cache_split(message)
+        if split is not None:
+            system_blocks.extend(_text_blocks(split[0], split[1] + sep))
+        elif text := _text_of(message["content"]):
+            system_blocks.append({"type": "text", "text": text + sep})
+    return system_blocks or None, converted
 
 
 class AnthropicProvider:
@@ -142,11 +185,9 @@ class AnthropicProvider:
         # 생각(thinking) 블록은 건너뛰고 text 블록만 모은다.
         text = "".join(block.text for block in response.content if block.type == "text")
         usage = response.usage
-        input_tokens = (
-            usage.input_tokens
-            + (getattr(usage, "cache_creation_input_tokens", None) or 0)
-            + (getattr(usage, "cache_read_input_tokens", None) or 0)
-        )
+        cache_creation = getattr(usage, "cache_creation_input_tokens", None) or 0
+        cache_read = getattr(usage, "cache_read_input_tokens", None) or 0
+        input_tokens = usage.input_tokens + cache_creation + cache_read
         finish: FinishReason = "ok"
         if response.stop_reason == "refusal":
             finish = "refused"
@@ -158,6 +199,8 @@ class AnthropicProvider:
             input_tokens=input_tokens,
             output_tokens=usage.output_tokens,
             finish=finish,
+            cache_creation_tokens=cache_creation,
+            cache_read_tokens=cache_read,
         )
 
 

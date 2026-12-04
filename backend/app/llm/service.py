@@ -54,8 +54,14 @@ def get_provider(settings: LLMSettings) -> LLMProvider:
     return OpenAIProvider(api_key=api_key, timeout=settings.llm_timeout_seconds)
 
 
-def _cost_krw(model: str, input_tokens: int, output_tokens: int) -> int:
-    cost = load_price_table().cost_krw(model, input_tokens, output_tokens)
+def _cost_krw(model: str, result: ProviderResult) -> int:
+    cost = load_price_table().cost_krw(
+        model,
+        result.input_tokens,
+        result.output_tokens,
+        cache_creation_tokens=result.cache_creation_tokens,
+        cache_read_tokens=result.cache_read_tokens,
+    )
     if cost is None:
         logger.warning("pricing.toml에 단가가 없는 모델입니다(비용 0으로 기록): %s", model)
         return 0
@@ -68,7 +74,7 @@ def _record(
     model = result.model
     if priced_model is not None and load_price_table().find(model) is None:
         model = priced_model
-    cost = _cost_krw(model, result.input_tokens, result.output_tokens)
+    cost = _cost_krw(model, result)
     if priced_model is not None and (result.input_tokens or result.output_tokens):
         cost = max(1, cost)
     record_usage(
@@ -80,6 +86,8 @@ def _record(
         input_tokens=result.input_tokens,
         output_tokens=result.output_tokens,
         cost_krw=cost,
+        cache_creation_input_tokens=result.cache_creation_tokens,
+        cache_read_input_tokens=result.cache_read_tokens,
     )
 
 
@@ -99,7 +107,7 @@ async def call_llm_impl(
     response_schema: type[BaseModel] | None = None,
 ) -> str | BaseModel:
     settings = load_settings()
-    model = settings.model_for(model_tier)
+    model = settings.model_for(model_tier, block=block)
     production = get_settings().app_env == "production"
     if production and load_price_table().find(model) is None:
         raise LLMUnavailable("AI 모델의 비용 설정을 확인해 주세요.")

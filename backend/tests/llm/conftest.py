@@ -19,6 +19,7 @@ _LLM_ENV = (
     "LLM_MODEL_SMALL",
     "LLM_MODEL_VISION",
     "LLM_MODEL_SMART",
+    "LLM_MODEL_COMPOSE",
 )
 
 
