@@ -4,6 +4,11 @@ export { summary, inputSummary, groupIngredients, type CollectionLabels } from '
 export interface Schema {
   type?: string;
   title?: string;
+  description?: string;
+  /** 서버 json_schema_extra의 단위(일·시간·분·원·% 등) */
+  unit?: string;
+  minimum?: number;
+  maximum?: number;
   properties?: Record<string, Schema>;
   default?: unknown;
   items?: Schema;
@@ -35,32 +40,6 @@ export function chip(text: string, field: string, start = text.length, end = sta
 export function form(schema: Schema) {
   return Object.entries(schema.properties ?? {});
 }
-const icons: Record<string, string> = {
-  'device-mobile': '📱',
-  'calendar-week': '📆',
-  checklist: '☑️',
-  cut: '✂️',
-  'file-spreadsheet': '📑',
-  'external-link': '↗️',
-  search: '🔍',
-  list: '📋',
-  'list-details': '📋',
-  basket: '🍱',
-  bell: '🔔',
-  calendar: '📅',
-  filter: '🔎',
-  database: '🗃️',
-  receipt: '🧾',
-  microphone: '🎙️',
-  message: '💬',
-  report: '📊',
-  repeat: '🔁',
-  wallet: '👛',
-  notes: '📝',
-  tags: '🏷️',
-  pencil: '✏️',
-};
-export const icon = (key: string) => icons[key] ?? (/^[a-z-]+$/.test(key) ? '🥣' : key);
 
 /** 이전 버전에서 저장한 서버 설명도 현재 화면 용어로 표시한다. */
 export function displayCopy(text: string) {

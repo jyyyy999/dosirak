@@ -3,7 +3,8 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
 
-import { ConfigCards } from '@/components/ConfigCards';
+import { SentenceCard } from '@/features/lunchbox/SentenceCard';
+import { TalkButton } from '@/features/lunchbox/FriendlyControls';
 import { colors } from '@/components/theme';
 import { CollectionFieldsCard } from '@/features/collections';
 import {
@@ -131,12 +132,7 @@ export default function AgentDetailScreen() {
             trackColor={{ true: colors.primary, false: colors.border }}
           />
         </View>
-        <Button
-          testID="open-edit"
-          label="💬 말로 바꾸기"
-          className="mt-4"
-          onPress={() => router.push(`/agents/${id}/edit`)}
-        />
+        <TalkButton onPress={() => router.push(`/agents/${id}/edit`)} />
       </Card>
 
       <Segmented<Tab>
@@ -151,7 +147,12 @@ export default function AgentDetailScreen() {
 
       {tab === 'config' ? (
         data.config ? (
-          <ConfigCards config={data.config} />
+          <SentenceCard
+            key={id + '-' + currentVersion}
+            agent={data}
+            reload={agent.refetch}
+            onAdvanced={() => router.push(`/agents/${id}/assemble`)}
+          />
         ) : (
           <Card>
             <Empty title="설정이 없어요" />

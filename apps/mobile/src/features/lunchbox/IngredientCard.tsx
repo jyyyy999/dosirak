@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Card } from '@/components/ui';
-import { icon } from './catalog';
+import { CategoryIcon } from './FriendlyControls';
 
 /** 조립 화면과 말로 만들기 미리보기가 함께 쓰는 재료 카드. */
 export function IngredientCard({
@@ -20,10 +20,16 @@ export function IngredientCard({
   const [showSummary, setShowSummary] = useState(false);
   return (
     <Card>
-      <Text>
-        {icon(iconKey ?? '')} {category} · {displayName}
+      <View className="mb-2 flex-row items-center gap-2">
+        <CategoryIcon category={category} iconKey={iconKey} />
+        <Text className="text-lg font-bold">{displayName}</Text>
+      </View>
+      <Text
+        className="text-base leading-6 text-gray-700"
+        numberOfLines={showSummary ? undefined : 2}
+      >
+        {summary}
       </Text>
-      <Text numberOfLines={showSummary ? undefined : 2}>{summary}</Text>
       {Array.from(summary).length > 55 && (
         <Text
           accessibilityRole="button"

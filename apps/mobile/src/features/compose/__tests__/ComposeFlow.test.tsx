@@ -10,6 +10,7 @@ const mockReplace = jest.fn();
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   useRouter: () => ({ replace: mockReplace, push: mockPush }),
+  useLocalSearchParams: () => ({}),
   Stack: { Screen: () => null },
 }));
 const auth = { 'POST /auth/device': { token: 'test' } };
@@ -45,7 +46,7 @@ it('말로 만들기에서 예시 칩으로 제안을 받고 이대로 담는다
   await fireEvent.press(screen.getByText('말로 만들기'));
   await fireEvent.press(screen.getByText('아침 8시 저녁 9시에 약 먹으라고 알려줘'));
   expect(await screen.findByText('식단의 시간이 되면')).toBeOnTheScreen();
-  expect(screen.getByText('🔔 언제 · 계속 알림')).toBeOnTheScreen();
+  expect(screen.getByText('계속 알림')).toBeOnTheScreen();
   expect(screen.getByText('냉장고에서 가져옴: 식단')).toBeOnTheScreen();
   expect(screen.getByText('「생활」에 담겨요')).toBeOnTheScreen();
   await fireEvent.press(screen.getByText('이대로 담기'));
@@ -174,13 +175,13 @@ it('기록 입력 묶음을 펼쳐 선택한 재료만 편집한다', async () =
   await preview.unmount();
 
   await renderScreen(<Editor mode={{ kind: 'draft', draft }} ingredients={ingredients} />);
-  await fireEvent.changeText(screen.getByLabelText('저장 기준'), '0.9');
-  await fireEvent.press(screen.getByText('닫기'));
+  await fireEvent.changeText(screen.getByLabelText('저장 기준 직접 입력'), '0.9');
+  await fireEvent.press(screen.getByText('저장'));
   expect(screen.getByText('말로 기록하기 → 물 마시기(시각, 잔 수)')).toBeOnTheScreen();
   expect(screen.queryByLabelText('기록 저장 고치기')).toBeNull();
   await fireEvent.press(screen.getByText('재료 3개 펼치기'));
   await fireEvent.press(screen.getByLabelText('글 입력 고치기'));
-  expect(screen.getByLabelText('최대 글자 수')).toBeOnTheScreen();
+  expect(screen.getByLabelText('최대 글자 수 직접 입력')).toBeOnTheScreen();
   await waitFor(() =>
     expect(calls).toContainEqual({
       method: 'POST',

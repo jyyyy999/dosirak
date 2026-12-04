@@ -419,7 +419,7 @@ describe('에이전트 상세의 컬렉션 필드 카드', () => {
       'GET /collections': [],
     });
     await renderScreen(<AgentDetailScreen />);
-    await screen.findByText('말로 바꾸기', { exact: false });
+    await screen.findByTestId('open-edit');
     expect(screen.queryByTestId('collection-fields-card')).toBeNull();
   });
 });

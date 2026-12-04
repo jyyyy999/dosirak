@@ -11,7 +11,7 @@ export default function DraftAssembly() {
   const draft = getDraft(),
     metadata = useBlocks();
   return (
-    <Screen>
+    <Screen scroll={false} edges={['bottom']}>
       <Stack.Screen options={{ title: draft?.config.name ?? '반찬 조립' }} />
       {!draft ? (
         <Text>고칠 반찬이 없어요. 다시 말해 주세요.</Text>

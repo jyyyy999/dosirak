@@ -1,118 +1,89 @@
-import { useState } from 'react';
-import { Text, TextInput, View, Switch } from 'react-native';
-import { Action } from './common';
-import { chip, form, type Ingredient, type Schema } from './catalog';
+import { Text, View } from 'react-native';
+import { Chip } from './FriendlyControls';
+import { SlotPicker } from './SlotPicker';
+import { type Ingredient, type Schema } from './catalog';
+import { makeSlot, resolve, timingWord, type Choice } from './slots';
 type Props = {
   meta: Ingredient;
   schema: Schema;
   path: string;
   value: unknown;
-  fields: { key: string; label: string }[];
-  onChange: (value: unknown) => void;
+  fields: Choice[];
+  collections: Choice[];
+  onChange: (v: unknown) => void;
 };
 export function ConfigField(props: Props) {
-  const { meta, path, value, fields, onChange } = props;
-  const [cursor, setCursor] = useState<{ start: number; end: number }>();
-  let schema = props.schema;
-  schema = schema.anyOf?.find((s) => s.type !== 'null') ?? schema;
-  if (schema.$ref) schema = meta.config_schema.$defs?.[schema.$ref.split('/').pop()!] ?? schema;
-  const label = schema.title ?? path;
+  const { meta, path, fields, collections, onChange } = props;
+  const schema = resolve(props.schema, meta, props.value),
+    value = props.value ?? schema.default;
+  const key = path.split('.').pop() ?? '';
+  const slot = makeSlot(key, path, schema, meta, value);
   if (schema.properties) {
     const obj = (value ?? {}) as Record<string, unknown>;
     return (
-      <View>
-        {form(schema).map(([key, child]) => (
-          <ConfigField
-            {...props}
-            key={key}
-            schema={child}
-            path={path ? path + '.' + key : key}
-            value={obj[key]}
-            onChange={(v) => onChange({ ...obj, [key]: v })}
-          />
-        ))}
+      <View className="gap-4">
+        {Object.entries(schema.properties)
+          .filter(
+            ([k]) =>
+              !['cron', 'deeplink'].includes(k) && (k !== 'id' || schema.properties?.id?.enum),
+          )
+          .map(([k, s]) => (
+            <ConfigField
+              {...props}
+              key={k}
+              schema={s}
+              path={path ? path + '.' + k : k}
+              value={obj[k]}
+              onChange={(v) => onChange({ ...obj, [k]: v })}
+            />
+          ))}
       </View>
     );
   }
-  if (schema.type === 'array' && schema.items) {
-    const list = Array.isArray(value) ? value : [];
+  if (schema.items && resolve(schema.items, meta).properties) {
+    const items: unknown[] = Array.isArray(value) ? value : [];
     return (
-      <View>
-        <Text>{label}</Text>
-        {list.map((v, i) => (
-          <View key={i}>
+      <View className="gap-3 rounded-2xl bg-gray-50 p-4">
+        <Text className="text-lg font-bold">{slot.title}</Text>
+        {items.map((v, i) => (
+          <View key={i} className="gap-2">
             <ConfigField
               {...props}
               path={path + '[]'}
               schema={schema.items!}
               value={v}
-              onChange={(next) => onChange(list.map((old, j) => (j === i ? next : old)))}
+              onChange={(next) => onChange(items.map((old, j) => (j === i ? next : old)))}
             />
-            <Action label="항목 삭제" onPress={() => onChange(list.filter((_, j) => j !== i))} />
+            <Chip
+              label={slot.title + ' ' + (i + 1) + ' ✕'}
+              onPress={() => onChange(items.filter((_, j) => j !== i))}
+            />
           </View>
         ))}
-        <Action
-          label="항목 추가"
-          onPress={() => onChange([...list, schema.items?.default ?? null])}
-        />
+        <Chip label={'+ ' + slot.title + ' 추가'} onPress={() => onChange([...items, {}])} />
       </View>
     );
   }
-  const text = String(value ?? schema.default ?? '');
-  if (meta.field_refs.includes(path))
-    return (
-      <View>
-        <Text>
-          {label} · {text}
-        </Text>
-        {fields.map((f) => (
-          <Action key={f.key} label={f.label} onPress={() => onChange(f.key)} />
-        ))}
-      </View>
-    );
-  if (schema.enum)
-    return (
-      <View>
-        <Text>
-          {label} · {text}
-        </Text>
-        {schema.enum.map((v) => (
-          <Action key={String(v)} label={String(v)} onPress={() => onChange(v)} />
-        ))}
-      </View>
-    );
-  if (schema.type === 'boolean')
-    return (
-      <View>
-        <Text>{label}</Text>
-        <Switch value={Boolean(value ?? schema.default)} onValueChange={onChange} />
-      </View>
-    );
+  if (
+    schema.type === 'object' ||
+    (value != null && typeof value === 'object' && !Array.isArray(value))
+  )
+    return <Text>{slot.title} 설정은 말로 바꾸기에서 고칠 수 있어요.</Text>;
+  if (slot.kind === 'collection') slot.options = collections;
+  if (slot.kind === 'field') slot.options = fields;
   return (
-    <View>
-      <Text>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        value={text}
-        onSelectionChange={(e) => setCursor(e.nativeEvent.selection)}
-        onChangeText={(s) =>
-          onChange(
-            ['integer', 'number'].includes(schema.type ?? '') &&
-              s.trim() &&
-              Number.isFinite(Number(s))
-              ? Number(s)
-              : s,
-          )
-        }
+    <View className="gap-3 rounded-2xl bg-gray-50 p-4">
+      <Text className="text-lg font-bold text-gray-900">{slot.title}</Text>
+      <Text className="text-base text-gray-600">
+        {slot.description ?? slot.title + ' 설정을 골라 주세요.'}
+      </Text>
+      <SlotPicker
+        slot={slot}
+        fields={fields}
+        value={value}
+        onChange={onChange}
+        timing={timingWord(path)}
       />
-      {meta.text_templates.includes(path) &&
-        fields.map((f) => (
-          <Action
-            key={f.key}
-            label={f.label}
-            onPress={() => onChange(chip(text, f.label, cursor?.start, cursor?.end))}
-          />
-        ))}
     </View>
   );
 }

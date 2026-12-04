@@ -55,10 +55,10 @@ describe('에이전트 상세', () => {
       'GET /agents/1/versions': versions,
     });
     await renderScreen(<AgentDetailScreen />);
-    expect(await screen.findByText('예산 알림')).toBeOnTheScreen();
-    expect(screen.getByText('500,000원')).toBeOnTheScreen();
-    expect(screen.getByText('카테고리 분류')).toBeOnTheScreen();
-    expect(screen.getByText('예약 · 일요일 21시')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('월 예산 고치기')).toBeOnTheScreen();
+    expect(screen.getByText(/500,000원/)).toBeOnTheScreen();
+    expect(screen.getByText(/일요일 21시/)).toBeOnTheScreen();
+    expect(screen.getByText('재료로 자세히 보기')).toBeOnTheScreen();
   });
 
   it('버전 기록에서 이전 버전을 되돌린다', async () => {

@@ -1,18 +1,26 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Text } from 'react-native';
-import { Screen } from '@/components/ui';
+import { Button, Card, Screen } from '@/components/ui';
 import { useAgent, useBlocks } from '@/features/queries';
-import { message } from '@/features/lunchbox/common';
 import { Editor } from '@/features/lunchbox/Editor';
 export default function Assembly() {
   const { id } = useLocalSearchParams<{ id: string }>(),
     agent = useAgent(Number(id));
   const metadata = useBlocks();
   return (
-    <Screen>
+    <Screen scroll={false} edges={['bottom']}>
       <Stack.Screen options={{ title: agent.data?.name ?? '반찬 조립' }} />
       {agent.error || metadata.error ? (
-        <Text>{message(agent.error ?? metadata.error)}</Text>
+        <Card>
+          <Text>반찬이나 재료 목록을 불러오지 못했어요.</Text>
+          <Button
+            label="다시 불러오기"
+            onPress={() => {
+              void agent.refetch();
+              void metadata.refetch();
+            }}
+          />
+        </Card>
       ) : agent.data?.config && agent.data.current_version != null && metadata.data?.length ? (
         <Editor
           key={id + '-' + agent.data.current_version}

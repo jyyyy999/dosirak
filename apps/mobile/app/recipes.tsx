@@ -1,19 +1,21 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 import { apiFetch, type Schemas } from '@/api/client';
 import { Card, Screen } from '@/components/ui';
 import { Action, message, useBoxes } from '@/features/lunchbox/common';
-import { icon, type Recipe } from '@/features/lunchbox/catalog';
+import { type Recipe } from '@/features/lunchbox/catalog';
+import { CategoryIcon } from '@/features/lunchbox/FriendlyControls';
 import { ComposeFlow } from '@/features/compose/ComposeFlow';
 export default function Recipes() {
+  const params = useLocalSearchParams<{ talk?: string; box?: string }>();
   const router = useRouter(),
     cache = useQueryClient(),
     boxes = useBoxes();
   const [key, select] = useState<string | null>(null),
     [browse, setBrowse] = useState(false),
-    [talk, setTalk] = useState(false),
+    [talk, setTalk] = useState(params.talk === '1'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const recipes = useQuery({
@@ -39,7 +41,7 @@ export default function Recipes() {
         },
       );
       await cache.invalidateQueries();
-      router.replace(`/agents/${dish.id}/assemble`);
+      router.replace(`/agents/${dish.id}`);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -50,7 +52,7 @@ export default function Recipes() {
     <Screen>
       <Stack.Screen options={{ title: '반찬 담기' }} />
       {talk ? (
-        <ComposeFlow />
+        <ComposeFlow lunchboxId={params.box ? Number(params.box) : undefined} />
       ) : key !== null ? (
         <Card>
           <Text>도시락 선택</Text>
@@ -68,9 +70,15 @@ export default function Recipes() {
             <Card key={r.key}>
               <Text>{r.name}</Text>
               <Text>{r.description}</Text>
-              <Text accessibilityLabel={r.ingredients.map((i) => i.display_name).join(', ')}>
-                {r.ingredients.map((i) => icon(i.icon)).join(' ')}
-              </Text>
+              <View
+                accessible
+                accessibilityLabel={r.ingredients.map((i) => i.display_name).join(', ')}
+                className="flex-row flex-wrap gap-2"
+              >
+                {r.ingredients.map((i, n) => (
+                  <CategoryIcon key={n} iconKey={i.icon} />
+                ))}
+              </View>
               <Action label="이 레시피로 반찬 만들기" onPress={() => select(r.key)} />
             </Card>
           ))}

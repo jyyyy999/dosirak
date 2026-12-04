@@ -8,12 +8,15 @@ import { confirmAgent, validateDraft } from '@/features/compose/api';
 import { composeErrorMessage } from '@/features/compose/view';
 import { setDraft, type Draft } from '@/features/compose/draft';
 import type { AgentConfig, AgentDetail, StepSpec } from '@/features/types';
+import { Button, Card } from '@/components/ui';
+import { Sheet, TalkButton, Glyph, CategoryIcon } from './FriendlyControls';
+import { UpcomingCard } from './UpcomingCard';
+import { friendly } from './slots';
 import { ConfigField } from './Form';
 import { Action, message } from './common';
 import {
   displayCopy,
   groupIngredients,
-  icon,
   inputSummary,
   insert,
   move,
@@ -48,7 +51,9 @@ export function Editor({ mode, ingredients }: { mode: EditorMode; ingredients: I
   const labels = known.map((c) => ({
     key: c.key,
     name: c.name,
-    fields: c.fields.filter((f) => !f.hidden).map((f) => ({ key: f.key, label: f.label ?? f.key })),
+    fields: c.fields
+      .filter((f) => !f.hidden)
+      .map((f) => ({ key: f.key, label: f.label ?? '기록 항목' })),
     summaries: c.display?.summaries,
   }));
   const [validated, setValidated] = useState<{ config: AgentConfig; preview: Preview } | null>(
@@ -135,7 +140,7 @@ export function Editor({ mode, ingredients }: { mode: EditorMode; ingredients: I
         setDraft(null);
         await cache.invalidateQueries();
         setSheet(null);
-        router.replace(`/agents/${dish.id}/assemble`);
+        router.replace(`/agents/${dish.id}`);
       }
     } catch (e) {
       setSheet(null);
@@ -149,146 +154,240 @@ export function Editor({ mode, ingredients }: { mode: EditorMode; ingredients: I
   }
   const active = config[pos.section]?.[pos.index],
     meta = ingredients.find((m) => m.name === active?.block);
+  const [edited, setEdited] = useState<Record<string, unknown> | undefined>();
+  const sheetValue = edited ?? active?.config ?? {};
+  const changed = JSON.stringify(config) !== JSON.stringify(initial);
+  const sheetChanged =
+    edited !== undefined && JSON.stringify(sheetValue) !== JSON.stringify(active?.config ?? {});
+  const stagedConfig = useMemo(
+    () =>
+      sheet === 'edit' && edited
+        ? {
+            ...config,
+            [pos.section]: (config[pos.section] ?? []).map((s, i) =>
+              i === pos.index ? { ...s, config: edited } : s,
+            ),
+          }
+        : config,
+    [config, edited, pos, sheet],
+  );
   const fields = known
-    .filter((c) => !active?.config?.collection || c.key === active.config.collection)
+    .filter((c) => !sheetValue.collection || sheetValue.collection === c.key)
     .flatMap((c) => c.fields.filter((f) => !f.hidden))
-    .filter((f, i, all) => all.findIndex((other) => other.key === f.key) === i);
+    .filter((f, i, all) => all.findIndex((o) => o.key === f.key) === i);
+  function openItem(section: Section, index: number) {
+    position({ section, index });
+    setEdited(undefined);
+    setSheet('edit');
+  }
+  function addButton(section: Section, index: number) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={section === 'steps' ? '중간에 재료 추가' : '마지막에 재료 추가'}
+        className="my-2 h-11 w-11 items-center justify-center self-center rounded-full bg-blue-100"
+        onPress={() => at({ section, index })}
+      >
+        <Glyph name="add" />
+      </Pressable>
+    );
+  }
   return (
     <>
       {mode.kind === 'agent' && (
-        <Action
-          label="말로 바꾸기"
-          onPress={() => {
-            const open = () => router.push(`/agents/${mode.agent.id}/edit`);
-            if (config !== initial)
-              Alert.alert('작성 중인 변경을 버릴까요?', '', [
-                { text: '취소' },
-                {
-                  text: '계속',
-                  onPress: () => {
-                    setConfig(initial);
-                    open();
+        <View className="border-b border-gray-100 bg-white px-4 pb-3 pt-4">
+          <TalkButton
+            onPress={() => {
+              const open = () => router.push(`/agents/${mode.agent.id}/edit`);
+              if (changed)
+                Alert.alert('작성 중인 변경을 버릴까요?', '', [
+                  { text: '취소' },
+                  {
+                    text: '계속',
+                    onPress: () => {
+                      setConfig(initial);
+                      open();
+                    },
                   },
-                },
-              ]);
-            else open();
-          }}
-        />
+                ]);
+              else open();
+            }}
+          />
+        </View>
       )}
-      {mode.kind === 'draft' && <Text>아직 저장하지 않은 반찬이에요</Text>}
-      {moving && <Text>같은 줄에서 옮길 위치의 +를 누르세요</Text>}
-      {(['steps', 'outputs'] as const).map((section) => {
-        const items = config[section] ?? [];
-        let recordSource: unknown;
-        const preceding = section === 'outputs' ? (config.steps ?? []) : [];
-        const sources = [...preceding, ...items]
-          .map((step) => {
-            const previous = recordSource;
-            if (step.block === 'llm_extract' && !('trigger' in step && step.trigger))
-              recordSource = step.config?.collection;
-            return previous;
-          })
-          .slice(preceding.length);
-        function insertAt(index: number) {
-          return <Action label="＋" onPress={() => at({ section, index })} />;
-        }
-        function errorsAt(index: number) {
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 p-4">
+        {mode.kind === 'draft' && <Text>아직 저장하지 않은 반찬이에요</Text>}
+        {moving && <Text>같은 줄에서 옮길 위치의 추가 버튼을 누르세요</Text>}
+        {(['steps', 'outputs'] as const).map((section) => {
+          const items = config[section] ?? [];
+          let recordSource: unknown;
+          const preceding = section === 'outputs' ? (config.steps ?? []) : [];
+          const sources = [...preceding, ...items]
+            .map((step) => {
+              const previous = recordSource;
+              if (step.block === 'llm_extract' && !('trigger' in step && step.trigger))
+                recordSource = step.config?.collection;
+              return previous;
+            })
+            .slice(preceding.length);
+          function insertAt(index: number) {
+            return addButton(section, index);
+          }
+          function errorsAt(index: number) {
+            return (
+              preview?.errors
+                .filter((e) => e.path.startsWith(section + '[' + index + ']'))
+                .map((e) => friendly(e.message) ?? '선택한 값을 확인해 주세요.') ?? []
+            );
+          }
+          function renderIngredient(
+            step: (typeof items)[number],
+            index: number,
+            showInsert: boolean,
+          ) {
+            const item = ingredients.find((m) => m.name === step.block);
+            return (
+              <View key={index}>
+                {showInsert && insertAt(index)}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={item ? item.display_name + ' 고치기' : undefined}
+                  onTouchStart={(e) => {
+                    touch.current = e.nativeEvent.pageX;
+                    swiped.current = false;
+                  }}
+                  onTouchEnd={(e) => {
+                    if (Math.abs(e.nativeEvent.pageX - touch.current) > 65) {
+                      swiped.current = true;
+                      update(
+                        section,
+                        items.filter((_, i) => i !== index),
+                      );
+                    }
+                  }}
+                  onLongPress={() => setMoving({ section, index })}
+                  onPress={() => {
+                    if (!swiped.current) {
+                      openItem(section, index);
+                    }
+                  }}
+                >
+                  <IngredientCard
+                    iconKey={item?.icon}
+                    category={item?.category}
+                    displayName={item?.display_name}
+                    summary={summary(step, item, labels, sources[index])}
+                    errors={errorsAt(index)}
+                  />
+                </Pressable>
+                {errorsAt(index).length > 0 && (
+                  <Action label="고치기" onPress={() => openItem(section, index)} />
+                )}
+              </View>
+            );
+          }
           return (
-            preview?.errors
-              .filter((e) => e.path.startsWith(section + '[' + index + ']'))
-              .map((e) => e.message) ?? []
-          );
-        }
-        function renderIngredient(
-          step: (typeof items)[number],
-          index: number,
-          showInsert: boolean,
-        ) {
-          const item = ingredients.find((m) => m.name === step.block);
-          return (
-            <View key={index}>
-              {showInsert && insertAt(index)}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={item ? item.display_name + ' 고치기' : undefined}
-                onTouchStart={(e) => {
-                  touch.current = e.nativeEvent.pageX;
-                  swiped.current = false;
-                }}
-                onTouchEnd={(e) => {
-                  if (Math.abs(e.nativeEvent.pageX - touch.current) > 65) {
-                    swiped.current = true;
-                    update(
-                      section,
-                      items.filter((_, i) => i !== index),
-                    );
-                  }
-                }}
-                onLongPress={() => setMoving({ section, index })}
-                onPress={() => {
-                  if (!swiped.current) {
-                    position({ section, index });
-                    setSheet('edit');
-                  }
-                }}
-              >
-                <IngredientCard
-                  iconKey={item?.icon}
-                  category={item?.category}
-                  displayName={item?.display_name}
-                  summary={summary(step, item, labels, sources[index])}
-                  errors={errorsAt(index)}
-                />
-              </Pressable>
+            <View key={section}>
+              {groupIngredients(items).map(({ index, items: group }) =>
+                group.length === 1 ? (
+                  renderIngredient(group[0]!, index, true)
+                ) : (
+                  <View key={index}>
+                    {insertAt(index)}
+                    <IngredientGroup
+                      card={
+                        <IngredientCard
+                          iconKey="microphone"
+                          category="기록"
+                          displayName="기록 입력"
+                          summary={inputSummary(group[1]?.config?.collection, labels)}
+                          errors={group.flatMap((_, offset) => errorsAt(index + offset))}
+                        />
+                      }
+                    >
+                      {group.map((step, offset) =>
+                        renderIngredient(step, index + offset, offset > 0),
+                      )}
+                    </IngredientGroup>
+                  </View>
+                ),
+              )}
+              {addButton(section, items.length)}
             </View>
           );
-        }
-        return (
-          <View key={section}>
-            <Text>{section === 'steps' ? '재료' : '출력'}</Text>
-            {groupIngredients(items).map(({ index, items: group }) =>
-              group.length === 1 ? (
-                renderIngredient(group[0]!, index, true)
-              ) : (
-                <View key={index}>
-                  {insertAt(index)}
-                  <IngredientGroup
-                    card={
-                      <IngredientCard
-                        iconKey="microphone"
-                        category="기록"
-                        displayName="기록 입력"
-                        summary={inputSummary(group[1]?.config?.collection, labels)}
-                        errors={group.flatMap((_, offset) => errorsAt(index + offset))}
-                      />
-                    }
-                  >
-                    {group.map((step, offset) =>
-                      renderIngredient(step, index + offset, offset > 0),
-                    )}
-                  </IngredientGroup>
-                </View>
-              ),
-            )}
-            <Action label="＋" onPress={() => at({ section, index: items.length })} />
-          </View>
-        );
-      })}
-      <Text>{notice}</Text>
-      {preview?.errors
-        .filter((e) => !/^(steps|outputs)\[\d+\]/.test(e.path))
-        .map((e, i) => (
-          <Text key={i} style={{ color: 'red' }}>
-            {e.message}
+        })}
+        {mode.kind === 'agent' ? (
+          <UpcomingCard id={mode.agent.id} config={stagedConfig} />
+        ) : (
+          <Card>
+            <Text className="text-lg font-bold">이렇게 동작해요</Text>
+            {[...(config.steps ?? []), ...(config.outputs ?? [])].map((s, i) => (
+              <Text key={i}>
+                {summary(
+                  s,
+                  ingredients.find((m) => m.name === s.block),
+                  labels,
+                )}
+              </Text>
+            ))}
+          </Card>
+        )}
+        {notice !== '' && (
+          <Card>
+            <Text>{friendly(notice) ?? '반찬 설정을 확인하지 못했어요.'}</Text>
+            <Button label="다시 확인하기" onPress={() => setConfig({ ...config })} />
+          </Card>
+        )}
+        {preview?.errors
+          .filter((e) => !/^(steps|outputs)\[\d+\]/.test(e.path))
+          .map((e, i) => (
+            <Card key={i}>
+              <Text>{friendly(e.message) ?? '반찬 설정을 확인해 주세요.'}</Text>
+              <Action
+                label="고치기"
+                onPress={() =>
+                  config.steps?.length ? openItem('steps', 0) : at({ section: 'steps', index: 0 })
+                }
+              />
+            </Card>
+          ))}
+      </ScrollView>
+      <View className="border-t border-gray-100 bg-white p-4">
+        <Button
+          label={mode.kind === 'draft' ? '담기' : changed ? '저장' : '저장됨'}
+          disabled={busy || !preview?.ok || (mode.kind === 'agent' && !changed)}
+          onPress={() => setSheet('preview')}
+        />
+      </View>
+      {sheet === 'edit' && meta && active && (
+        <Sheet
+          title={meta.display_name}
+          dirty={sheetChanged}
+          onClose={() => setSheet(null)}
+          onSave={() => {
+            setConfig(stagedConfig);
+            setSheet(null);
+          }}
+        >
+          <Text className="text-base">
+            {friendly(meta.description) ?? '원하는 값을 골라 주세요.'}
           </Text>
-        ))}
-      <Action
-        label={mode.kind === 'draft' ? '담기' : '저장'}
-        disabled={!preview?.ok || (mode.kind === 'agent' && !preview.diff_summary.length)}
-        onPress={() => setSheet('preview')}
-      />
+          <ConfigField
+            meta={meta}
+            path=""
+            schema={meta.config_schema}
+            fields={fields.map((f, i) => ({
+              value: f.key,
+              label: f.label ?? '기록 항목 ' + (i + 1),
+            }))}
+            collections={known.map((c) => ({ value: c.key, label: c.name }))}
+            value={sheetValue}
+            onChange={(v) => setEdited(v as Record<string, unknown>)}
+          />
+        </Sheet>
+      )}
       <Modal
-        visible={sheet !== null}
+        visible={sheet === 'drawer' || sheet === 'preview'}
         presentationStyle="pageSheet"
         onRequestClose={() => {
           if (!busy) setSheet(null);
@@ -303,9 +402,10 @@ export function Editor({ mode, ingredients }: { mode: EditorMode; ingredients: I
                 {ingredients
                   .filter((m) => m.category === cat)
                   .map((m) => (
-                    <Action
+                    <Pressable
+                      className="my-1 flex-row items-center gap-3 rounded-2xl bg-gray-50 p-4"
+                      accessibilityRole="button"
                       key={m.name}
-                      label={icon(m.icon) + ' ' + m.display_name}
                       onPress={() => {
                         update(
                           pos.section,
@@ -316,35 +416,18 @@ export function Editor({ mode, ingredients }: { mode: EditorMode; ingredients: I
                         );
                         setSheet(null);
                       }}
-                    />
+                    >
+                      <CategoryIcon category={m.category} iconKey={m.icon} />
+                      <Text className="text-lg">{m.display_name}</Text>
+                    </Pressable>
                   ))}
               </View>
             ))}
-          {sheet === 'edit' && active && meta && (
-            <>
-              <Text>{meta.display_name}</Text>
-              <ConfigField
-                meta={meta}
-                path=""
-                schema={meta.config_schema}
-                fields={fields.map((f) => ({ key: f.key, label: f.label ?? f.key }))}
-                value={active.config}
-                onChange={(v) =>
-                  update(
-                    pos.section,
-                    (config[pos.section] ?? []).map((s, i) =>
-                      i === pos.index ? { ...s, config: v as Record<string, unknown> } : s,
-                    ),
-                  )
-                }
-              />
-            </>
-          )}
           {sheet === 'preview' && (
             <>
               <Text>{mode.kind === 'draft' ? '처음 제안에서 바뀐 점' : '변경 미리보기'}</Text>
               {preview?.diff_summary.map((line, i) => (
-                <Text key={i}>{displayCopy(line)}</Text>
+                <Text key={i}>{friendly(displayCopy(line)) ?? '재료 설정 변경'}</Text>
               ))}
               <Action disabled={busy} label="확인" onPress={() => void save()} />
             </>
