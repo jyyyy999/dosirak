@@ -4,6 +4,7 @@
 
 W2 구현 시 지켜야 할 것
 - 호출마다 LLMUsage 한 행을 남긴다(user_id, agent_id, block, model, 토큰, cost_krw 정수).
+  input_tokens는 전체 입력이고, 그중 캐시 쓰기·읽기 토큰은 따로 기록해 단가를 다르게 매긴다.
 - 프로바이더 장애·타임아웃·키 없음은 모두 LLMUnavailable로 바꿔 던진다.
   블록은 LLMUnavailable을 잡아 규칙 기반으로 대체하거나 pending으로 돌린다.
 - response_schema가 있으면 응답을 그 모델로 검증해서 인스턴스를 돌려준다.
@@ -36,6 +37,10 @@ class LLMMessage(TypedDict):
     role: Literal["system", "user", "assistant"]
     content: str | list[TextPart | ImagePart]
     name: NotRequired[str]
+    # 캐시 지시. content(문자열)의 앞에서부터 이 글자 수까지는 요청마다 똑같은 고정 부분이라
+    # 프로바이더 프롬프트 캐시에 올려도 된다는 뜻이다. 없거나 0이면 캐시하지 않는다.
+    # Anthropic은 이 경계에 cache_control을 둔다. OpenAI는 접두사를 자동 캐시하므로 무시한다.
+    cache_prefix: NotRequired[int]
 
 
 class LLMContext(Protocol):

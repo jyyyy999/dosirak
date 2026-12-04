@@ -3,6 +3,7 @@
 import json
 from collections.abc import Iterable, Mapping
 from datetime import datetime
+from functools import cache
 from typing import Any
 
 from app.editor.prompt import escape_user_text
@@ -80,24 +81,102 @@ RETRY_TEMPLATE = """\
 적어라. 사용자 요청은 처음 메시지와 같다."""
 
 
+CATALOG_FIELDS = {
+    "name",
+    "display_name",
+    "description",
+    "category",
+    "config_schema",
+    "field_refs",
+    "text_templates",
+    "input_keys",
+    "output_keys",
+}
+# 검증(재시도)이 잡아 주는 길이 제약과 편집 화면용 키.
+# 프롬프트에서는 빼도 설정을 고르는 데 지장이 없다.
+_DROPPED_SCHEMA_KEYS = {"maxLength", "minLength", "maxItems", "propertyNames"}
+
+
 def catalog(names: Iterable[str]) -> list[dict[str, Any]]:
     """GET /blocks와 같은 재료 정보(조립 화면 카탈로그)."""
-    return [
-        block_metadata(name).model_dump(
-            include={
-                "name",
-                "display_name",
-                "description",
-                "category",
-                "config_schema",
-                "field_refs",
-                "text_templates",
-                "input_keys",
-                "output_keys",
-            }
-        )
-        for name in sorted(names)
-    ]
+    return [block_metadata(name).model_dump(include=CATALOG_FIELDS) for name in sorted(names)]
+
+
+def _is_auto_title(title: str) -> bool:
+    """Pydantic이 필드·모델 이름으로 자동으로 만든 영문 title(예: 'Monthly Budget', 'XConfig')."""
+    return title.isascii()
+
+
+def compact_schema(node: Any) -> Any:
+    """JSON Schema에서 프롬프트에 필요 없는 키를 뺀다(의미는 그대로).
+
+    - title: 자동 영문 title은 버리고, 한국어 title은 description이 없을 때만
+      description으로 옮긴다.
+    - additionalProperties: false, 길이 제약(maxLength·minLength·maxItems), propertyNames,
+      빈 기본값(default: null·""·[]·{}). 필수가 아니면 비워 둘 수 있다는 뜻은 required로 충분하다.
+    - anyOf [X, {"type": "null"}]는 X의 type에 "null"을 더한 하나로 합친다.
+    properties·$defs의 키(필드 이름)는 건드리지 않는다.
+    """
+    if isinstance(node, list):
+        return [compact_schema(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    out: dict[str, Any] = {}
+    for key, value in node.items():
+        if key in ("properties", "$defs") and isinstance(value, dict):
+            out[key] = {name: compact_schema(sub) for name, sub in value.items()}
+        elif key in _DROPPED_SCHEMA_KEYS or key == "title":
+            continue
+        elif key == "additionalProperties" and value is False:
+            continue
+        elif key == "default" and value in (None, "", [], {}):
+            continue
+        else:
+            out[key] = compact_schema(value)
+    title = node.get("title")
+    if isinstance(title, str) and not _is_auto_title(title) and "description" not in out:
+        out["description"] = title
+    variants = out.get("anyOf")
+    if isinstance(variants, list) and len(variants) == 2 and {"type": "null"} in variants:
+        other = next(v for v in variants if v != {"type": "null"})
+        if isinstance(other, dict) and isinstance(other.get("type"), str):
+            merged = {**{k: v for k, v in out.items() if k != "anyOf"}, **other}
+            merged["type"] = [other["type"], "null"]
+            return merged
+    return out
+
+
+def compact_catalog(names: Iterable[str]) -> dict[str, Any]:
+    """프롬프트용 재료 카탈로그: 스키마를 줄이고, 여러 재료에 똑같이 쓰인 $defs는 한 번만 싣는다.
+
+    빈 목록(field_refs 등)과 재료 설명과 같은 스키마 설명도 뺀다.
+    결과: {"blocks": [...], "$defs": {공통 정의}}. 재료 스키마의 "#/$defs/X"는 공통 정의를 가리킨다.
+    """
+    blocks: list[dict[str, Any]] = []
+    seen: dict[str, list[Any]] = {}
+    for entry in catalog(names):
+        schema = compact_schema(entry["config_schema"])
+        if schema.get("description") in (entry["display_name"], entry["description"]):
+            schema.pop("description")
+        for def_name, definition in schema.get("$defs", {}).items():
+            seen.setdefault(def_name, []).append(definition)
+        block = {k: v for k, v in entry.items() if v != [] and k != "config_schema"}
+        block["config_schema"] = schema
+        blocks.append(block)
+    shared = {
+        name: defs[0]
+        for name, defs in sorted(seen.items())
+        if len(defs) > 1 and all(d == defs[0] for d in defs)
+    }
+    for block in blocks:
+        local = block["config_schema"].get("$defs")
+        if local is None:
+            continue
+        for name in shared:
+            local.pop(name, None)
+        if not local:
+            block["config_schema"].pop("$defs")
+    return {"blocks": blocks, "$defs": shared}
 
 
 def fridge_brief(fridge: Mapping[str, CollectionSpec]) -> list[dict[str, Any]]:
@@ -140,15 +219,11 @@ def build_compose_messages(
         if fixed_lunchbox
         else "어울리는 도시락을 고른다."
     )
-    system = "\n".join(
+    # 고정 부분(규칙·카탈로그·AgentConfig 스키마)은 요청마다 같아서 프롬프트 캐시에 올린다.
+    # 냉장고·도시락·현재 시각처럼 요청마다 다른 내용은 반드시 그 뒤에 둔다.
+    fixed = fixed_system_prompt(tuple(sorted(block_names)))
+    system = fixed + "\n".join(
         [
-            SYSTEM_RULES,
-            "## 재료 카탈로그",
-            json.dumps(catalog(block_names), ensure_ascii=False),
-            "",
-            "## AgentConfig JSON Schema (steps·outputs의 config는 재료별 config_schema)",
-            json.dumps(AgentConfig.model_json_schema(), ensure_ascii=False),
-            "",
             "## 냉장고 기록",
             json.dumps(fridge_brief(fridge), ensure_ascii=False),
             "",
@@ -161,7 +236,31 @@ def build_compose_messages(
         ]
     )
     user = f"<user_request>\n{escape_user_text(message)}\n</user_request>"
-    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    return [
+        {"role": "system", "content": system, "cache_prefix": len(fixed)},
+        {"role": "user", "content": user},
+    ]
+
+
+@cache
+def fixed_system_prompt(block_names: tuple[str, ...]) -> str:
+    """규칙 + 재료 카탈로그 + AgentConfig 스키마. 재료 목록이 같으면 글자 하나까지 같다(캐시 조건).
+
+    끝의 줄바꿈까지 고정 부분이라, 뒤에 붙는 냉장고 기록 등과 경계가 깔끔하게 나뉜다.
+    """
+    return "\n".join(
+        [
+            SYSTEM_RULES,
+            "## 재료 카탈로그",
+            '재료 config_schema의 "#/$defs/이름"은 카탈로그 끝 "$defs"의 공통 정의다.',
+            json.dumps(compact_catalog(block_names), ensure_ascii=False),
+            "",
+            "## AgentConfig JSON Schema (steps·outputs의 config는 재료별 config_schema)",
+            json.dumps(compact_schema(AgentConfig.model_json_schema()), ensure_ascii=False),
+            "",
+            "",
+        ]
+    )
 
 
 def build_retry_messages(

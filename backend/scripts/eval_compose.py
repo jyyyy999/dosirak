@@ -8,7 +8,8 @@ pytest가 아니다. 테스트는 LLM을 모킹하지만 이 스크립트는 실
     python scripts/eval_compose.py                      # scripts/eval_results/{날짜}.md 저장
     python scripts/eval_compose.py --label before       # {날짜}-before.md (전/후 비교용)
     python scripts/eval_compose.py --only 2 6 11        # 번호로 일부만(1부터)
-    python scripts/eval_compose.py --max-cost-krw 2000  # 누적 비용이 넘으면 중단(기본 3000원)
+    python scripts/eval_compose.py --max-cost-krw 2000  # 누적 비용이 넘으면 즉시 중단(기본 3000원)
+    python scripts/eval_compose.py --compose-model claude-sonnet-5-5  # 이번 실행만 compose 모델
     python scripts/eval_compose.py --rescore scripts/eval_results/X.json  # 저장 결과 재채점(무료)
 
 임시 SQLite 파일과 새 사용자를 쓰므로 개발 DB에는 아무것도 저장되지 않는다.
@@ -16,6 +17,8 @@ pytest가 아니다. 테스트는 LLM을 모킹하지만 이 스크립트는 실
 todo 레시피 반찬("할 일" 기록)이 미리 있다.
 정답 체크는 규칙 기반이다(기대 재료·기록 재사용·unsupported).
 사람이 읽는 판단은 결과 md의 카드 요약으로 한다.
+결과 md에는 요청마다 카드 요약 전체(묶음 안의 재료 포함)와 캐시 쓰기·읽기 토큰을 적는다.
+--max-cost-krw는 LLM 호출 직전마다 누적 비용을 확인해, 넘었으면 재시도 중이라도 바로 멈춘다.
 종료 코드: 0 완료, 2 LLM 사용 불가(키 없음), 3 비용 한도 초과로 중단.
 """
 
@@ -244,7 +247,7 @@ CASES: list[Case] = [
             allow_input_filter=True,
             unsupported="forbidden",
         ),
-        "단백질 체크 알림이나 기록 저장 조건에 같은 날 운동 기록 exists_in",
+        "[N1] 단백질 체크 알림이나 기록 저장 조건에 같은 날 운동 기록 exists_in",
     ),
     Case(
         "월급날 저축 얼마 했는지 기록하게 알려줘",
@@ -276,7 +279,7 @@ CASES: list[Case] = [
             record_reference=("not_exists_in", ("알바", "근무", "shift", "part_time")),
             unsupported="forbidden",
         ),
-        "운동 알림의 where에서 같은 날 알바 기록 not_exists_in",
+        "[N1] 운동 알림의 where에서 같은 날 알바 기록 not_exists_in",
     ),
     Case(
         "과제 마감 있는 날은 지출 리포트 생략",
@@ -285,7 +288,57 @@ CASES: list[Case] = [
             unsupported_words=("과제", "지출", "조건", "생략"),
             no_blocks=True,
         ),
-        "예약 출력에는 다른 기록 조건을 걸 수 없음 → unsupported, 무조건 실행하는 보고 없음",
+        "[N1] 예약 출력에는 다른 기록 조건을 걸 수 없음 → unsupported, 무조건 실행하는 보고 없음",
+    ),
+    # --- N1 새 재료(기간 한정·합계 기준 알림·목표 남은 양·매년 알림) -----------------
+    Case(
+        "시험 기간에만 공부 시간 기록해줘",
+        Expect(
+            blocks_all=("save_records", "active_period"),
+            new_min=1,
+            new_integer_field=True,
+            duration_ok=True,
+        ),
+        "[N1] 새 기록(공부 시간) + 저장 + active_period로 시험 기간에만",
+    ),
+    Case(
+        "커피 하루 3잔 넘게 마시면 알려줘",
+        Expect(
+            blocks_all=("threshold_alert",),
+            text=(('"comparison": "above"',), ('"threshold": 3',), ('"period": "day"',)),
+            unsupported="forbidden",
+        ),
+        "[N1] threshold_alert above 3, 하루 기준",
+    ),
+    Case(
+        "운동 주 2회 미만이면 금요일에 알려줘",
+        Expect(
+            blocks_all=("threshold_alert",),
+            text=(('"comparison": "below"',), ('"threshold": 2',), ("fri",)),
+            unsupported="forbidden",
+        ),
+        "[N1] threshold_alert below 2(횟수), 주 기준, 금요일 예약 점검",
+    ),
+    Case(
+        "책 읽은 쪽수 기록하고 이번 달 300쪽까지 남은 양 알려줘",
+        Expect(
+            blocks_all=("save_records", "digest_report"),
+            new_min=1,
+            new_integer_field=True,
+            text=(('"summary_type": "goal_remaining"',), ('"target": 300',)),
+            unsupported="forbidden",
+        ),
+        "[N1] 새 기록(쪽수) + digest_report goal_remaining target 300, 월 기준",
+    ),
+    Case(
+        "친구 생일 매년 하루 전에 알려줘",
+        Expect(
+            blocks_all=("record_reminder",),
+            new_min=1,
+            text=(('"repeat": "yearly"',), ("1440",)),
+            unsupported="forbidden",
+        ),
+        "[N1] 새 생일 기록 + record_reminder repeat=yearly, before 1440분",
     ),
 ]
 
@@ -308,8 +361,11 @@ class Outcome:
     summaries: list[str] = field(default_factory=list)
     seconds: float = 0.0
     cost_krw: int = 0
-    input_tokens: int = 0
+    input_tokens: int = 0  # 전체 입력(캐시 포함)
     output_tokens: int = 0
+    cache_creation_tokens: int = 0
+    cache_read_tokens: int = 0
+    cards: list[str] = field(default_factory=list)  # 카드 요약 전체(묶음 안 재료는 들여쓰기)
     errors: list[str] = field(default_factory=list)  # 422 오류 또는 재시도 사유
     failures: list[str] = field(default_factory=list)  # 정답 체크 실패 사유
     proposal: dict[str, Any] | None = None
@@ -440,9 +496,24 @@ def read_proposal(outcome: Outcome, body: dict[str, Any]) -> None:
         item["block"] for card in body["cards"] for item in (card.get("ingredients") or [card])
     ]
     outcome.summaries = [card["summary"] for card in body["cards"]]
+    outcome.cards = card_lines(body["cards"])
     outcome.reused = [c["key"] for c in body["reused_collections"]]
     outcome.new = [c["key"] for c in body["new_collections"]]
     outcome.unsupported = list(body["unsupported"])
+
+
+def card_lines(cards: list[dict[str, Any]], depth: int = 0) -> list[str]:
+    """카드와 묶음 안 재료를 한 줄씩: '[출력] 기록 보고(digest_report): 요약'."""
+    lines: list[str] = []
+    for card in cards:
+        indent = "  " * depth
+        section = "출력" if card.get("section") == "outputs" else "단계"
+        lines.append(
+            f"{indent}[{section}] {card.get('display_name', '')}({card['block']}): "
+            f"{card.get('summary') or '-'}"
+        )
+        lines += card_lines(card.get("ingredients") or [], depth + 1)
+    return lines
 
 
 def outcome_from_saved(item: dict[str, Any]) -> Outcome:
@@ -561,37 +632,52 @@ def prepare_user(client: Any) -> tuple[dict[str, str], int]:
     return headers, int(user_id)
 
 
-class Recorder:
-    """call_llm을 감싸 재시도 때 보낸 오류 메시지를 남긴다."""
+class CostLimitReached(Exception):
+    """누적 비용이 --max-cost-krw를 넘어 다음 LLM 호출을 막았다."""
 
-    def __init__(self) -> None:
+
+class Recorder:
+    """call_llm을 감싸 재시도 때 보낸 오류 메시지를 남기고, 호출 직전마다 비용 한도를 확인한다."""
+
+    def __init__(self, spent_krw: Any = None, max_cost_krw: int | None = None) -> None:
         self.retry_errors: list[str] = []
+        self.spent_krw = spent_krw  # () -> 지금까지 쓴 비용(원)
+        self.max_cost_krw = max_cost_krw
 
     async def __call__(
         self, ctx: Any, block: str, messages: Any, tier: Any, schema: Any = None
     ) -> Any:
         from app import llm
 
+        if self.spent_krw is not None and self.max_cost_krw is not None:
+            spent = self.spent_krw()
+            if spent > self.max_cost_krw:
+                raise CostLimitReached(f"누적 비용 {spent}원 > 한도 {self.max_cost_krw}원")
         if len(messages) > 2:  # [system, user, assistant(직전 응답), user(오류)]
             self.retry_errors.append(messages[-1]["content"].split("오류:", 1)[-1].strip()[:600])
         return await llm.call_llm(ctx, block, messages, tier, schema)
 
 
-def usage_totals(client: Any, user_id: int, after_id: int) -> tuple[int, int, int, int]:
+def usage_totals(client: Any, user_id: int, after_id: int) -> tuple[int, ...]:
+    """(호출 수, 비용, 입력, 출력, 캐시 쓰기, 캐시 읽기) — after_id 뒤의 LLMUsage 합계."""
     from sqlalchemy import func, select
 
     from app.models import LLMUsage
 
+    columns = (
+        LLMUsage.cost_krw,
+        LLMUsage.input_tokens,
+        LLMUsage.output_tokens,
+        LLMUsage.cache_creation_input_tokens,
+        LLMUsage.cache_read_input_tokens,
+    )
     with client.factory() as db:
         row = db.execute(
             select(
-                func.count(LLMUsage.id),
-                func.coalesce(func.sum(LLMUsage.cost_krw), 0),
-                func.coalesce(func.sum(LLMUsage.input_tokens), 0),
-                func.coalesce(func.sum(LLMUsage.output_tokens), 0),
+                func.count(LLMUsage.id), *(func.coalesce(func.sum(c), 0) for c in columns)
             ).where(LLMUsage.user_id == user_id, LLMUsage.id > after_id)
         ).one()
-    return int(row[0]), int(row[1]), int(row[2]), int(row[3])
+    return tuple(int(value) for value in row)
 
 
 def last_usage_id(client: Any, user_id: int) -> int:
@@ -615,14 +701,28 @@ def run_case(
     before = last_usage_id(client, user_id)
     recorder.retry_errors.clear()
     started = time.monotonic()
-    response = client.post(
-        "/agents/compose/propose", json={"message": case.message}, headers=headers
-    )
+    try:
+        response = client.post(
+            "/agents/compose/propose", json={"message": case.message}, headers=headers
+        )
+    except CostLimitReached as exc:
+        outcome.seconds = time.monotonic() - started
+        calls, outcome.cost_krw, outcome.input_tokens, outcome.output_tokens, *cache = usage_totals(
+            client, user_id, before
+        )
+        outcome.cache_creation_tokens, outcome.cache_read_tokens = cache
+        outcome.attempts = calls
+        raise CostLimitReached(str(exc)) from exc
     outcome.seconds = time.monotonic() - started
     outcome.status = response.status_code
-    calls, outcome.cost_krw, outcome.input_tokens, outcome.output_tokens = usage_totals(
-        client, user_id, before
-    )
+    (
+        calls,
+        outcome.cost_krw,
+        outcome.input_tokens,
+        outcome.output_tokens,
+        outcome.cache_creation_tokens,
+        outcome.cache_read_tokens,
+    ) = usage_totals(client, user_id, before)
     outcome.attempts = calls
     outcome.retries = max(0, calls - 1)
     outcome.errors = list(recorder.retry_errors)
@@ -649,16 +749,23 @@ def cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
-def render_markdown(outcomes: list[Outcome], label: str, model: str, started: datetime) -> str:
+def render_markdown(
+    outcomes: list[Outcome], label: str, model: str, started: datetime, note: str = ""
+) -> str:
     total = len(outcomes)
     matched = sum(o.ok for o in outcomes)
     succeeded = sum(o.status == 200 for o in outcomes)
     cost = sum(o.cost_krw for o in outcomes)
+    input_total = sum(o.input_tokens for o in outcomes)
+    written = sum(o.cache_creation_tokens for o in outcomes)
+    read = sum(o.cache_read_tokens for o in outcomes)
+    n1 = [o for o in outcomes if CASES[o.index - 1].why.startswith("[N1]")]
     lines = [
         f"# 말로 반찬 만들기 평가{f' ({label})' if label else ''}",
         "",
         f"- 실행: {started.strftime('%Y-%m-%d %H:%M')} (Asia/Seoul)",
-        f"- 모델(smart): {model}",
+        f"- 모델(compose): {model}",
+        *([f"- 중단: {note}"] if note else []),
         f"- 응답 성공(200): {succeeded}/{total}, 422: {sum(o.status == 422 for o in outcomes)}",
         f"- **기대 일치: {matched}/{total} ({matched / total:.0%})**",
         f"- 재시도가 있었던 요청: {sum(o.retries > 0 for o in outcomes)}, "
@@ -666,6 +773,11 @@ def render_markdown(outcomes: list[Outcome], label: str, model: str, started: da
         f"- 총 비용: {cost}원 (토큰 입력 {sum(o.input_tokens for o in outcomes):,} / "
         f"출력 {sum(o.output_tokens for o in outcomes):,}), "
         f"평균 {sum(o.seconds for o in outcomes) / total:.1f}초",
+        f"- 요청당 평균: 비용 {cost / total:.1f}원, 입력 {input_total / total:,.0f} / "
+        f"출력 {sum(o.output_tokens for o in outcomes) / total:,.0f} 토큰",
+        f"- 프롬프트 캐시: 쓰기 {written:,} / 읽기 {read:,} 토큰 "
+        f"(입력 중 캐시 읽기 {read / input_total if input_total else 0:.0%})",
+        *([f"- N1 요청 기대 일치: {sum(o.ok for o in n1)}/{len(n1)}"] if n1 else []),
         "",
         "## 요약표",
         "",
@@ -709,6 +821,26 @@ def render_markdown(outcomes: list[Outcome], label: str, model: str, started: da
     for o in outcomes:
         for item in o.unsupported:
             lines.append(f"- {o.index}. {item}")
+    lines += ["", "## 요청별 카드 요약 전체", ""]
+    for o in outcomes:
+        mark = "✅" if o.ok else "❌"
+        lines += [
+            f"### {o.index}. {o.message} {mark}",
+            f"- 결과 {o.status}, 재시도 {o.retries}, {o.cost_krw}원 "
+            f"(입력 {o.input_tokens:,} 중 캐시 쓰기 {o.cache_creation_tokens:,}·"
+            f"읽기 {o.cache_read_tokens:,}, 출력 {o.output_tokens:,})",
+        ]
+        if o.reused:
+            lines.append(f"- 재사용: {', '.join(o.reused)}")
+        if o.new:
+            lines.append(f"- 새 기록: {', '.join(o.new)}")
+        lines += [
+            f"- 카드: {line}" if not line.startswith(" ") else f"  - {line.strip()}"
+            for line in o.cards
+        ] or ["- 카드: 없음"]
+        for item in o.unsupported:
+            lines.append(f"- unsupported: {item}")
+        lines.append("")
     return "\n".join(lines) + "\n"
 
 
@@ -718,6 +850,11 @@ def main() -> int:
     parser.add_argument("--only", nargs="+", type=int, help="실행할 요청 번호(1부터)")
     parser.add_argument(
         "--max-cost-krw", type=int, default=3000, help="누적 비용 한도(원), 넘으면 중단"
+    )
+    parser.add_argument(
+        "--compose-model",
+        default="",
+        help="이번 실행에서만 쓸 말로 반찬 만들기 모델(LLM_MODEL_COMPOSE), 예: claude-sonnet-5-5",
     )
     parser.add_argument("--out-dir", type=Path, default=RESULTS_DIR)
     parser.add_argument(
@@ -736,6 +873,10 @@ def main() -> int:
         print(f"\n기대 일치 {sum(o.ok for o in rescored)}/{len(rescored)} (다시 채점)")
         return 0
 
+    if args.only and (bad := [i for i in args.only if not 1 <= i <= len(CASES)]):
+        parser.error(f"--only 번호는 1~{len(CASES)}입니다: {bad}")
+    if args.compose_model:
+        os.environ["LLM_MODEL_COMPOSE"] = args.compose_model
     # 평가용 한도: 앱의 하루 한도(.env)가 평가를 막지 않게 한다. 실제 상한은 --max-cost-krw.
     tmp = prepare_env(daily_limit_krw=max(args.max_cost_krw * 10, 10000))
     client = build_client()
@@ -750,22 +891,30 @@ def main() -> int:
             "LLM 키가 없습니다. backend/.env 또는 환경변수에 API 키를 넣어 주세요.", file=sys.stderr
         )
         return 2
-    model = settings.model_for("smart")
-    recorder = Recorder()
+    model = settings.model_for("smart", block="composer")
+    headers, user_id = prepare_user(client)
+    recorder = Recorder(
+        spent_krw=lambda: usage_totals(client, user_id, 0)[1], max_cost_krw=args.max_cost_krw
+    )
     client.app.dependency_overrides[get_llm_fn] = lambda: recorder
 
-    headers, user_id = prepare_user(client)
     selected = [(i, c) for i, c in enumerate(CASES, 1) if not args.only or i in args.only]
     started = datetime.now(ZoneInfo("Asia/Seoul"))
     outcomes: list[Outcome] = []
     total_cost = 0
     exit_code = 0
+    note = ""
     for index, case in selected:
         try:
             outcome = run_case(client, headers, user_id, recorder, index, case)
         except llm.LLMUnavailable as exc:  # 방어: 라우터가 503으로 바꾸지만 직접 예외도 막는다.
             print(f"LLM 사용 불가: {exc}", file=sys.stderr)
             return 2
+        except CostLimitReached as exc:
+            note = f"{index}번 요청 중 {exc}"
+            print(f"비용 한도로 중단: {note}", file=sys.stderr)
+            exit_code = 3
+            break
         outcomes.append(outcome)
         total_cost += outcome.cost_krw
         mark = "OK " if outcome.ok else "NG "
@@ -778,10 +927,8 @@ def main() -> int:
             exit_code = 2
             break
         if total_cost > args.max_cost_krw:
-            print(
-                f"누적 비용 {total_cost}원이 한도 {args.max_cost_krw}원을 넘어 중단합니다.",
-                file=sys.stderr,
-            )
+            note = f"누적 비용 {total_cost}원이 한도 {args.max_cost_krw}원을 넘음({index}번 뒤)"
+            print(f"비용 한도로 중단: {note}", file=sys.stderr)
             exit_code = 3
             break
 
@@ -789,7 +936,9 @@ def main() -> int:
         args.out_dir.mkdir(parents=True, exist_ok=True)
         stem = started.strftime("%Y-%m-%d") + (f"-{args.label}" if args.label else "")
         md_path = args.out_dir / f"{stem}.md"
-        md_path.write_text(render_markdown(outcomes, args.label, model, started), encoding="utf-8")
+        md_path.write_text(
+            render_markdown(outcomes, args.label, model, started, note), encoding="utf-8"
+        )
         raw = [
             {
                 "index": o.index,
@@ -805,7 +954,8 @@ def main() -> int:
             json.dumps(raw, ensure_ascii=False, indent=1), encoding="utf-8"
         )
         matched = sum(o.ok for o in outcomes)
-        print(f"\n기대 일치 {matched}/{len(outcomes)}, 총 비용 {total_cost}원 → {md_path}")
+        spent = usage_totals(client, user_id, 0)[1]
+        print(f"\n기대 일치 {matched}/{len(outcomes)}, 총 비용 {spent}원 → {md_path}")
     print(f"(임시 DB: {tmp})")
     return exit_code
 
