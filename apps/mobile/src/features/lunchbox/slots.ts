@@ -40,8 +40,8 @@ const terms: Record<string, string> = {
   below: '미만',
   small: '빠르게',
   smart: '꼼꼼하게',
-  true: '켜기',
-  false: '끄기',
+  true: '켜요',
+  false: '꺼요',
   next_day: '다음 날',
   exists_in: '기록이 있음',
   not_exists_in: '기록이 없음',
@@ -146,10 +146,20 @@ export function timingWord(path: readonly (string | number)[] | string): string 
     ? ' 전'
     : '';
 }
+/** 서버 weekdays_text와 같은 요일 글: 매일·평일·주말·매주 월·수요일. */
+export function weekdaysText(value: readonly unknown[]): string {
+  const ordered = days.filter((d) => value.includes(d.value));
+  if (!ordered.length || ordered.length === days.length) return '매일';
+  const keys = ordered.map((d) => d.value).join();
+  if (keys === 'mon,tue,wed,thu,fri') return '평일';
+  if (keys === 'sat,sun') return '주말';
+  return '매주 ' + ordered.map((d) => d.label.slice(0, 1)).join('·') + '요일';
+}
 export function slotLabel(slot: Slot, value: unknown): string {
+  if (slot.kind === 'weekdays' && Array.isArray(value)) return weekdaysText(value);
   if (Array.isArray(value))
     return value.length
-      ? value.map((v) => slotLabel(slot, v)).join(' · ')
+      ? value.map((v) => slotLabel(slot, v)).join('·')
       : slot.kind === 'weekdays'
         ? '매일'
         : '선택하기';

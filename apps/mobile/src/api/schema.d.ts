@@ -1664,6 +1664,11 @@ export interface components {
              * @enum {string}
              */
             entity: "transactions" | "courses" | "assignments" | "category_rules";
+            /**
+             * Internal
+             * @description true면 사용자가 정한 시각이 아닌 내부 실행이라 설정 문장에 보이지 않는다. 적지 않으면 false.
+             */
+            internal?: boolean;
         };
         /** DeviceAuthRequest */
         DeviceAuthRequest: {
@@ -2209,6 +2214,11 @@ export interface components {
              * @constant
              */
             timezone: "Asia/Seoul";
+            /**
+             * Internal
+             * @description true면 사용자가 정한 시각이 아닌 내부 실행이라 설정 문장에 보이지 않는다. 적지 않으면 false.
+             */
+            internal?: boolean;
         };
         /** Sentence */
         Sentence: {
