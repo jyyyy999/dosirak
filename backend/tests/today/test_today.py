@@ -284,12 +284,114 @@ def test_today_merges_lunchboxes_in_time_order(me: Today, day: dict[str, Any]) -
     assert find(body, "어제 운동 0회")["source"]["agent"]["name"] == "운동"
 
     assert [a["id"] for a in report["actions"]] == ["done", "snooze"]
-    assert [a["id"] for a in find(body, "물 마시기")["actions"]] == ["drank"]
+    assert local_hhmm(report["reminders"][0]["time"]) == "17:50"
+    water = find(body, "물 마시기")
+    assert [a["id"] for a in water["actions"]] == ["drank"]
+    assert water["reminders"] == []
+    assert find(body, "어제 숙제")["past"] is True
     assert body["summary"] == "남은 일 4개 · 다음 11:00 과제 제출"
 
     # 다른 날짜도 볼 수 있다.
     tomorrow = me.today(date="2026-12-08")
     assert [i["title"] for i in tomorrow["timeline"]] == ["내일 일", "물 마시기"]
+
+
+def test_schedule_uses_event_times_and_groups_reminders(
+    me: Today, other: Today, nine_am: FrozenDateTimeFactory
+) -> None:
+    nine_am.move_to(NOW - timedelta(days=1))
+    course = {
+        "name": "수업4",
+        "weekday": 0,
+        "start_time": "15:00",
+        "end_time": "16:30",
+        "notify_before_min": 60,
+    }
+    assert me.call("POST", "/courses", json=course).status_code == 201
+    assert (
+        me.call(
+            "POST",
+            "/courses",
+            json={**course, "name": "첫 수업", "start_time": "00:30", "end_time": "01:30"},
+        ).status_code
+        == 201
+    )
+    assert (
+        me.call("POST", "/assignments", json={"title": "실습 제출", "due_at": at(18)}).status_code
+        == 201
+    )
+    assert other.call("POST", "/courses", json=course).status_code == 201
+
+    # 계획을 만들기 전에도 수업과 마감이 일정에 있다.
+    monday = "2026-12-07"
+    assert [i["title"] for i in me.today(date=monday)["timeline"]] == [
+        "첫 수업",
+        "수업4",
+        "실습 제출",
+    ]
+    agent = me.agent_in(
+        me.box("학교"),
+        config(
+            "시간표",
+            [],
+            triggers=[{"type": "manual_input", "accepts": []}],
+            steps=[
+                {
+                    "block": "schedule_plan",
+                    "config": {
+                        "days_ahead": 9,
+                        "assignment_remind_before_hours": [24, 3],
+                        "briefing_enabled": False,
+                    },
+                }
+            ],
+        ),
+    )
+    me.run_agent(agent)
+    assert me.today()["timeline"] == []
+    nine_am.move_to(NOW.replace(hour=15))
+
+    timeline = me.today()["timeline"]
+    assert [(i["kind"], i["title"], local_hhmm(i["time"])) for i in timeline] == [
+        ("class", "첫 수업", "00:30"),
+        ("class", "수업4", "15:00"),
+        ("assignment", "실습 제출", "18:00"),
+    ]
+    early, ongoing, assignment = timeline
+    assert early["past"] is True and early["now"] is False
+    assert early["reminders"][0]["time"] == "2026-12-06T14:30:00Z"
+    assert local_hhmm(ongoing["end_time"]) == "16:30"
+    assert ongoing["now"] is True and ongoing["past"] is False
+    assert [local_hhmm(r["time"]) for r in ongoing["reminders"]] == ["14:00"]
+    assert [r["time"] for r in assignment["reminders"]] == [
+        "2026-12-06T09:00:00Z",
+        "2026-12-07T06:00:00Z",
+    ]
+    assert assignment["past"] is False
+    assert other.today()["timeline"][0]["reminders"] == []
+
+    nine_am.move_to(NOW.replace(hour=16, minute=30))
+    finished = find(me.today(), "수업4")
+    assert finished["past"] is True and finished["now"] is False and finished["done"] is False
+
+
+def test_passed_deadlines_and_recurring_reminders_keep_completion_state(
+    me: Today, day: dict[str, Any], nine_am: FrozenDateTimeFactory
+) -> None:
+    response = me.call("POST", "/assignments", json={"title": "실습 제출", "due_at": at(12)})
+    assert response.status_code == 201
+    nine_am.move_to(NOW.replace(hour=13))
+
+    body = me.today()
+    for title in ("과제 제출", "물 마시기", "실습 제출"):
+        item = find(body, title)
+        assert item["past"] is True and item["done"] is False
+    assert local_hhmm(find(body, "과제 제출")["time"]) == "11:00"
+    assert find(body, "물 마시기")["reminders"] == []
+
+    assignment_id = response.json()["id"]
+    assert me.call("PATCH", f"/assignments/{assignment_id}", json={"done": True}).status_code == 200
+    assert find(me.today(), "실습 제출")["done"] is True
 
 
 def test_actions_are_reflected(me: Today, day: dict[str, Any]) -> None:
@@ -451,7 +553,7 @@ def test_exists_in_shifts_reminder_to_evening(me: Today, other: Today) -> None:
     assert shifted_plan(me, plans) == ["20:00"]
     item = find(me.today(), "헬스")
     assert local_hhmm(item["time"]) == "18:00"
-    assert "알림 20:00(으)로 옮김" in item["subtitle"]
+    assert [local_hhmm(r["time"]) for r in item["reminders"]] == ["20:00"]
 
     # 근무 기록을 지우면 원래 시각으로 돌아온다.
     assert me.call("DELETE", f"/collections/{shifts}/records/{shift_id}").status_code == 204

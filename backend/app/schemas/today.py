@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 # record: 냉장고 기록(보기에 오늘·지남 조건이 있는 것) / follow_up: 완료 대기 중인 계속 알림 /
-# class·assignment·reminder: 오늘의 알림 계획 / result: 오늘 실행된 반찬 결과
+# class·assignment: 시간표·과제 / reminder: 오늘의 독립 알림 / result: 오늘 실행된 반찬 결과
 TodayKind = Literal["record", "follow_up", "class", "assignment", "reminder", "result"]
 BriefingSlot = Literal["morning", "evening"]
 
@@ -31,15 +31,24 @@ class TodayAction(BaseModel):
     label: str
 
 
+class TodayReminder(BaseModel):
+    id: str
+    time: datetime
+
+
 class TodayItem(BaseModel):
     id: str = Field(description="항목 id. 예: record:3:12, plan:40, run:7:0")
     time: datetime | None = Field(description="시각(UTC). null이면 '오늘 중' 그룹")
+    end_time: datetime | None = Field(default=None, description="일정 종료 시각(UTC)")
     kind: TodayKind
     title: str
     subtitle: str = ""
     source: TodaySource
     actions: list[TodayAction] = Field(default_factory=list)
     done: bool = False
+    past: bool = False
+    now: bool = Field(default=False, description="현재 진행 중인 수업")
+    reminders: list[TodayReminder] = Field(default_factory=list)
     overdue: bool = Field(default=False, description="기한이 지났는데 아직 끝나지 않음")
     deeplink: str | None = None
 

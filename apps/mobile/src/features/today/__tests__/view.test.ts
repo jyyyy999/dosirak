@@ -25,6 +25,8 @@ const item = (over: Partial<TodayItem> = {}): TodayItem => ({
     { id: 'snooze', label: '미루기' },
   ],
   done: false,
+  past: false,
+  now: false,
   overdue: false,
   ...over,
 });

@@ -62,7 +62,7 @@ const today = {
       done: true,
       overdue: false,
     },
-  ],
+  ] as const,
   anytime: [
     {
       id: 'record:1:4',
@@ -84,6 +84,40 @@ beforeEach(() => {
 });
 
 describe('오늘 탭', () => {
+  it('수업 시간과 알림을 함께 표시하고 진행 중인 수업과 지난 일정을 구분한다', async () => {
+    const course = {
+      id: 'class:1:2026-12-07',
+      kind: 'class',
+      title: '수업4',
+      time: '2026-12-07T06:00:00Z',
+      end_time: '2026-12-07T07:30:00Z',
+      source: { lunchbox: school },
+      now: true,
+      reminders: [
+        { id: 'early', time: '2026-12-06T14:30:00Z' },
+        { id: 'same-day', time: '2026-12-07T05:00:00Z' },
+      ],
+    };
+    const past = { ...today.timeline[1], past: true };
+    mockApi({ 'GET /today': { ...today, timeline: [past, course] } });
+    await renderScreen(<TodayScreen />);
+
+    const row = await screen.findByTestId(`today-item-${course.id}`);
+    const lesson = within(row);
+    expect(lesson.getByText('수업4')).toBeOnTheScreen();
+    expect(lesson.getByText('15:00')).toBeOnTheScreen();
+    expect(lesson.getByText('~16:30')).toBeOnTheScreen();
+    expect(lesson.getByText('진행 중')).toBeOnTheScreen();
+    expect(lesson.getByLabelText('알림 14:00')).toHaveTextContent('🔔 14:00');
+    expect(lesson.getByLabelText('알림 12월 6일 (일) 23:30')).toBeOnTheScreen();
+    expect(row).not.toHaveStyle({ opacity: 0.6 });
+    expect(screen.getByTestId(`today-item-${past.id}`)).toHaveStyle({ opacity: 0.6 });
+    expect(screen.getByLabelText('과제 제출 완료')).toHaveProp(
+      'accessibilityState',
+      expect.objectContaining({ checked: false }),
+    );
+  });
+
   it('날짜·요약, 시간순 타임라인, 출처, 오늘 중 그룹을 보여준다', async () => {
     mockApi({ 'GET /today': today });
     await renderScreen(<TodayScreen />);

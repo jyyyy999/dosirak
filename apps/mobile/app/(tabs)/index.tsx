@@ -35,6 +35,7 @@ export default function TodayScreen() {
   const pending = usePendingBatches();
   const queued = useQueuedItems();
   const pendingCount = pending.reduce((n, b) => n + b.candidates.length, 0);
+  const day = today.data?.date ?? seoulDateKey(new Date());
 
   const onAction = (item: TodayItem, id: string) => action.mutate({ itemId: item.id, action: id });
   const onOpen = (item: TodayItem) => {
@@ -47,6 +48,7 @@ export default function TodayScreen() {
       <TodayItemRow
         key={item.id}
         item={item}
+        day={day}
         onAction={onAction}
         onOpen={onOpen}
         busy={busyId === item.id}
@@ -55,7 +57,7 @@ export default function TodayScreen() {
 
   return (
     <Screen refreshing={today.isRefetching} onRefresh={() => void today.refetch()}>
-      <Header title={dateTitle(today.data?.date ?? seoulDateKey(new Date()))} />
+      <Header title={dateTitle(day)} />
       {today.data?.summary ? (
         <Text testID="today-summary" className="-mt-1 text-base text-gray-600">
           {today.data.summary}
