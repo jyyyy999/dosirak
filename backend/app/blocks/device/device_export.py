@@ -23,10 +23,12 @@ class DeviceExportConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     collection: str = Field(
+        title="내보낼 기록",
         pattern=_FIELD_KEY,
         description="컬렉션. 내보낼 컬렉션 key(이 에이전트의 collections 중 하나)",
     )
     target: Literal["calendar", "reminders"] = Field(
+        title="내보낼 곳",
         default="calendar",
         description=(
             "내보낼 곳. calendar=폰 캘린더의 'dosirak' 캘린더 일정, "
@@ -34,23 +36,29 @@ class DeviceExportConfig(BaseModel):
         ),
     )
     title_field: str = Field(
-        pattern=_FIELD_KEY, description="제목 필드. 일정·미리알림 제목으로 쓸 필드 key"
+        title="제목 항목",
+        pattern=_FIELD_KEY,
+        description="제목 필드. 일정·미리알림 제목으로 쓸 필드 key",
     )
     start_field: str = Field(
+        title="시작 항목",
         pattern=_FIELD_KEY,
         description="시작 필드. 시작 시각(미리알림은 마감)으로 쓸 필드 key. date·datetime",
     )
     end_field: str | None = Field(
+        title="종료 항목",
         default=None,
         pattern=_FIELD_KEY,
         description="종료 필드. 종료 시각 필드 key(date·datetime). 없으면 1시간 일정(날짜면 종일)",
     )
     done_field: str | None = Field(
+        title="완료 항목",
         default=None,
         pattern=_FIELD_KEY,
         description="완료 필드. 완료 여부 필드 key(bool). 폰에서 완료한 미리알림을 이 필드에 반영",
     )
     notes_field: str | None = Field(
+        title="메모 항목",
         default=None,
         pattern=_FIELD_KEY,
         description="메모 필드. 일정·미리알림 메모로 붙일 필드 key",

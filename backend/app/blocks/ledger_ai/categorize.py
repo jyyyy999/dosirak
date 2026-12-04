@@ -32,10 +32,12 @@ class CategorizeConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     use_llm: bool = Field(
+        title="자동 분류",
         default=True,
         description="AI 분류 사용. 규칙과 기본 키워드로 못 정한 것만 AI로 분류한다",
     )
     categories: list[str] = Field(
+        title="지출 항목",
         default_factory=lambda: list(DEFAULT_CATEGORIES),
         min_length=1,
         description="카테고리 목록. 기본 키워드와 AI는 이 목록 안에서만 고른다",

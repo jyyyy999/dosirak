@@ -96,8 +96,12 @@ class CsvParseConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    card_company: str | None = Field(default=None, description="카드사 (비워 두면 자동 감지)")
-    encoding: str | None = Field(default=None, description="문자 인코딩 (비워 두면 자동 감지)")
+    card_company: str | None = Field(
+        title="카드사", default=None, description="카드사 (비워 두면 자동 감지)"
+    )
+    encoding: str | None = Field(
+        title="파일 글자 형식", default=None, description="문자 인코딩 (비워 두면 자동 감지)"
+    )
 
 
 def _header_key(value: str) -> str:

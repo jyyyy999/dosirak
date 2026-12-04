@@ -33,26 +33,56 @@ from .subscription_detect import (
 
 
 class DetectSubscriptionsConfig(EmptyConfig):
-    collection: str = Field(default="subscriptions", min_length=1, description="구독 컬렉션 키")
+    collection: str = Field(
+        title="구독 기록", default="subscriptions", min_length=1, description="구독 컬렉션 키"
+    )
     lookback_days: int = Field(
-        default=200, ge=60, le=400, description="며칠 전 거래까지 볼지(3번 반복을 보려면 90일 이상)"
+        title="살펴볼 기간",
+        json_schema_extra={"unit": "일"},
+        default=200,
+        ge=60,
+        le=400,
+        description="며칠 전 거래까지 볼지(3번 반복을 보려면 90일 이상)",
     )
     min_occurrences: int = Field(
-        default=3, ge=2, le=12, description="구독으로 볼 최소 반복 횟수(매월)"
+        title="최소 반복 횟수",
+        json_schema_extra={"unit": "회"},
+        default=3,
+        ge=2,
+        le=12,
+        description="구독으로 볼 최소 반복 횟수(매월)",
     )
     amount_tolerance_percent: int = Field(
-        default=10, ge=0, le=50, description="같은 구독으로 볼 금액 변동 폭(%)"
+        title="금액 허용 범위",
+        json_schema_extra={"unit": "%"},
+        default=10,
+        ge=0,
+        le=50,
+        description="같은 구독으로 볼 금액 변동 폭(%)",
     )
     active_within_days: int = Field(
-        default=45, ge=31, le=120, description="마지막 결제가 이보다 오래되면 해지로 본다(일)"
+        title="해지로 볼 기간",
+        json_schema_extra={"unit": "일"},
+        default=45,
+        ge=31,
+        le=120,
+        description="마지막 결제가 이보다 오래되면 해지로 본다(일)",
     )
-    service_field: str = Field(default="service", description="서비스명 필드 키(text)")
-    amount_field: str = Field(default="amount", description="금액 필드 키(integer, 원)")
+    service_field: str = Field(
+        title="서비스 이름 항목", default="service", description="서비스명 필드 키(text)"
+    )
+    amount_field: str = Field(
+        title="금액 항목", default="amount", description="금액 필드 키(integer, 원)"
+    )
     billing_day_field: str | None = Field(
-        default="billing_day", description="결제일(1~31) 필드 키. null이면 안 넣음"
+        title="결제일 항목",
+        default="billing_day",
+        description="결제일(1~31) 필드 키. null이면 안 넣음",
     )
     next_payment_field: str | None = Field(
-        default="next_payment_date", description="다음 결제 예정일(date) 필드 키. null이면 안 넣음"
+        title="다음 결제일 항목",
+        default="next_payment_date",
+        description="다음 결제 예정일(date) 필드 키. null이면 안 넣음",
     )
 
 

@@ -13,11 +13,15 @@ from .reporting import all_records
 
 class SaveConfig(EmptyConfig):
     min_confidence: float = Field(
-        default=0.7, ge=0, le=1, description="자동 저장할 최소 추출 신뢰도"
+        title="최소 확신도", default=0.7, ge=0, le=1, description="자동 저장할 최소 추출 신뢰도"
     )
-    confirm_before_save: bool = Field(default=True, description="저장 전 사용자 확인")
+    confirm_before_save: bool = Field(
+        title="저장 전 확인", default=True, description="저장 전 사용자 확인"
+    )
     dedup_fields: list[str] = Field(
-        default_factory=list, description="중복 판단에 사용할 기록 필드 키 목록"
+        title="중복을 확인할 항목",
+        default_factory=list,
+        description="중복 판단에 사용할 기록 필드 키 목록",
     )
 
 

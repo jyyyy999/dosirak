@@ -26,7 +26,9 @@ def all_records(
 
 
 class PeriodConfig(EmptyConfig):
-    period: SummaryPeriod = Field(default="week", description="기록을 조회하고 집계할 기간")
+    period: SummaryPeriod = Field(
+        title="집계 기간", default="week", description="기록을 조회하고 집계할 기간"
+    )
 
 
 def period_data(

@@ -49,6 +49,7 @@ class ReceiptExtractConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     default_payment_method: str | None = Field(
+        title="기본 결제수단",
         default=None,
         description="기본 결제수단. 영수증에서 결제수단을 읽지 못했을 때 쓴다. 예: 신한카드",
     )

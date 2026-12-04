@@ -12,7 +12,7 @@ class EchoConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    prefix: str = Field(default="", description="메시지 앞에 붙일 문자열")
+    prefix: str = Field(title="앞에 붙일 말", default="", description="메시지 앞에 붙일 문자열")
 
 
 @register_block

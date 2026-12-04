@@ -34,9 +34,10 @@ class RecordRef(EmptyConfig):
     """다른 기록 참조: 조건에 맞는 기록이 (같은 날) 있는지·없는지."""
 
     op: Literal["exists_in", "not_exists_in"] = Field(
-        description="exists_in=있으면 참, not_exists_in=없으면 참"
+        title="확인 방식", description="exists_in=있으면 참, not_exists_in=없으면 참"
     )
     collection: str = Field(
+        title="찾을 냉장고 기록",
         min_length=1,
         max_length=50,
         description=(
@@ -45,17 +46,23 @@ class RecordRef(EmptyConfig):
         ),
     )
     rules: list[ViewFilter] = Field(
+        title="상대 기록 조건",
         default_factory=list,
         max_length=20,
         description="상대 기록에 적용할 조건(모두 만족). 비우면 기록이 있기만 하면 된다",
     )
-    same_day: bool = Field(default=True, description="기준 날짜와 같은 날의 기록만 볼지")
+    same_day: bool = Field(
+        title="같은 날만 보기", default=True, description="기준 날짜와 같은 날의 기록만 볼지"
+    )
     date_field: str | None = Field(
+        title="기준 날짜 항목",
         default=None,
         description="이 기록에서 기준 날짜로 쓸 날짜 필드 key. 없으면 기본 기준(알림 날짜·오늘)",
     )
     other_date_field: str | None = Field(
-        default=None, description="상대 기록의 날짜 필드 key. 없으면 기록 시각"
+        title="상대 기록 날짜 항목",
+        default=None,
+        description="상대 기록의 날짜 필드 key. 없으면 기록 시각",
     )
 
 
@@ -161,13 +168,14 @@ class RecordLookup:
 
 class Rules(EmptyConfig):
     rules: list[Rule] = Field(
+        title="조건",
         max_length=50,
         description=(
             "조건 목록. 값 비교 {field, op, value} 또는 다른 기록 참조 "
             "{op: 'exists_in'|'not_exists_in', collection, rules, same_day}"
         ),
     )
-    match: Literal["all", "any"] = "all"
+    match: Literal["all", "any"] = Field(default="all", title="조건 조합")
 
     def filters(self) -> list[ViewFilter]:
         """값 비교 조건만(다른 기록 참조 제외)."""

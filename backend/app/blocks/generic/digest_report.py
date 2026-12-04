@@ -14,12 +14,16 @@ from .reporting import PeriodConfig, numeric_total, period_data
 
 
 class DigestConfig(PeriodConfig):
-    collection: str = Field(min_length=1, description="집계할 컬렉션 키")
-    title: str = Field(default="", description="푸시 알림 제목")
-    summary_type: Literal["summary", "goal_remaining"] = "summary"
-    target: int | FiniteFloat | None = Field(default=None, gt=0)
-    sum_field: str | None = Field(default=None, description="합산할 숫자 필드. 비우면 기록 횟수")
-    use_llm: bool = Field(default=False, description="요약이 없을 때 집계에 한 줄 코멘트 추가")
+    collection: str = Field(title="냉장고 기록", min_length=1, description="집계할 컬렉션 키")
+    title: str = Field(title="알림 제목", default="", description="푸시 알림 제목")
+    summary_type: Literal["summary", "goal_remaining"] = Field(default="summary", title="요약 방식")
+    target: int | FiniteFloat | None = Field(title="목표", default=None, gt=0)
+    sum_field: str | None = Field(
+        title="합산할 항목", default=None, description="합산할 숫자 필드. 비우면 기록 횟수"
+    )
+    use_llm: bool = Field(
+        title="한 줄 설명", default=False, description="요약이 없을 때 집계에 한 줄 코멘트 추가"
+    )
 
     @model_validator(mode="after")
     def check_goal(self) -> "DigestConfig":

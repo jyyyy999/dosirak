@@ -140,9 +140,15 @@ class SmsParseConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    ignore_keywords: list[str] = Field(default_factory=list, description="무시할 문자 키워드")
-    default_payment_method: str | None = Field(default=None, description="기본 결제수단")
+    ignore_keywords: list[str] = Field(
+        title="무시할 낱말", default_factory=list, description="무시할 문자 키워드"
+    )
+    default_payment_method: str | None = Field(
+        title="기본 결제수단", default=None, description="기본 결제수단"
+    )
     foreign_rates: dict[str, Rate] = Field(
+        title="외화 환율",
+        json_schema_extra={"unit": "원"},
         default_factory=lambda: dict(DEFAULT_FOREIGN_RATES),
         description="외화 추정 환율(원)",
     )

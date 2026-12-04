@@ -36,6 +36,7 @@ class ReminderSchedule(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     cron: str | None = Field(
+        title="직접 설정된 시간",
         default=None,
         description=(
             "5칸 cron(분 시 일 월 요일, Asia/Seoul). 요일은 이름(mon..sun)만 쓴다. "
@@ -43,23 +44,27 @@ class ReminderSchedule(BaseModel):
         ),
     )
     time: str | None = Field(
+        title="알림 시각",
         default=None,
         pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
         description="알림 시각(Asia/Seoul, HH:MM). cron과 함께 쓸 수 없다",
     )
     weekdays: list[Weekday] | None = Field(
+        title="알림 요일",
         default=None,
         max_length=7,
         description="time과 함께 쓰는 요일 목록(mon..sun). 비우면 매일",
     )
-    title: str = Field(min_length=1, max_length=200, description="알림 제목")
-    body: str = Field(default="", max_length=500, description="알림 본문")
+    title: str = Field(title="알림 제목", min_length=1, max_length=200, description="알림 제목")
+    body: str = Field(title="알림 내용", default="", max_length=500, description="알림 본문")
     deeplink: str | None = Field(
+        title="누르면 열 화면",
         default=None,
         max_length=300,
         description="알림 본문을 누르면 열 앱 화면. 예: dosirak://collections/3/new",
     )
     actions: list[NotificationAction] = Field(
+        title="알림 버튼",
         default_factory=list,
         max_length=MAX_ACTIONS,
         description=(
@@ -110,8 +115,13 @@ class RecurringReminderConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     schedules: list[ReminderSchedule] = Field(
-        min_length=1, max_length=10, description="반복 알림 규칙 목록"
+        title="반복 알림", min_length=1, max_length=10, description="반복 알림 규칙 목록"
     )
     days_ahead: int = Field(
-        default=7, ge=1, le=30, description="오늘부터 며칠 앞까지 알림 계획을 만들지"
+        title="계획 기간",
+        json_schema_extra={"unit": "일"},
+        default=7,
+        ge=1,
+        le=30,
+        description="오늘부터 며칠 앞까지 알림 계획을 만들지",
     )

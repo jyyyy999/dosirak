@@ -122,8 +122,8 @@ class NotificationActionRecord(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    collection: str = Field(min_length=1, max_length=50)
-    data: dict[str, Any] = Field(default_factory=dict)
+    collection: str = Field(title="냉장고 기록", min_length=1, max_length=50)
+    data: dict[str, Any] = Field(title="기록할 값", default_factory=dict)
 
 
 class NotificationAction(BaseModel):
@@ -131,9 +131,15 @@ class NotificationAction(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,29}$", description="계획 안에서 고유한 버튼 id")
-    label: str = Field(min_length=1, max_length=20, description="버튼에 보이는 한국어 문구")
-    record: NotificationActionRecord | None = None
+    id: str = Field(
+        title="버튼 동작",
+        pattern=r"^[a-z][a-z0-9_]{0,29}$",
+        description="계획 안에서 고유한 버튼 id",
+    )
+    label: str = Field(
+        title="버튼 이름", min_length=1, max_length=20, description="버튼에 보이는 한국어 문구"
+    )
+    record: NotificationActionRecord | None = Field(default=None, title="누르면 남길 기록")
 
 
 class NotificationPlanItem(BaseModel):

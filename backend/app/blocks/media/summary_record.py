@@ -26,19 +26,29 @@ EARLY_START = timedelta(minutes=15)
 
 
 class SummaryRecordConfig(EmptyConfig):
-    collection: str = Field(min_length=1, description="기록을 만들 컬렉션 키")
-    summary_field: str = Field(default="summary", description="요약을 넣을 필드 키(text)")
+    collection: str = Field(
+        title="기록할 냉장고", min_length=1, description="기록을 만들 컬렉션 키"
+    )
+    summary_field: str = Field(
+        title="요약 항목", default="summary", description="요약을 넣을 필드 키(text)"
+    )
     date_field: str | None = Field(
-        default="date", description="녹음 날짜를 넣을 필드 키(date·datetime). null이면 안 넣음"
+        title="날짜 항목",
+        default="date",
+        description="녹음 날짜를 넣을 필드 키(date·datetime). null이면 안 넣음",
     )
     course_field: str | None = Field(
+        title="과목 항목",
         default="course",
         description="과목을 넣을 필드 키(select·text). null이면 안 넣음",
     )
     duration_field: str | None = Field(
-        default="duration_min", description="원문(녹음) 길이(분)를 넣을 필드 키. null이면 안 넣음"
+        title="녹음 길이 항목",
+        default="duration_min",
+        description="원문(녹음) 길이(분)를 넣을 필드 키. null이면 안 넣음",
     )
     fallback_course: str = Field(
+        title="기본 과목",
         default="기타",
         min_length=1,
         max_length=50,

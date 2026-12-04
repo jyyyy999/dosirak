@@ -1,5 +1,7 @@
 """조립 화면용 재료 설명. 등록한 재료마다 항목을 명시한다."""
 
+from typing import Any
+
 from app.engine.block import BLOCK_REGISTRY
 
 # 이름, 설명, Tabler 아이콘, 분류
@@ -98,3 +100,246 @@ def field_refs(name: str) -> list[str]:
         ],
         "save_records": ["dedup_fields[]"],
     }.get(name, [])
+
+
+# ---------------------------------------------------------------------------
+# 문장 틀. 반찬 설정을 "빈칸 채우기 문장"으로 보여줄 때 쓴다(app.friendly.sentence).
+#   {"text": 문구} | {"slot": config 경로("a.b", 루트 자체는 ""), "kind": 빈칸 종류, ...}
+#   kind: collection·field·values·time·times·weekdays·duration·number·text_template·text,
+#         rules(조건 목록을 펼침)·schedules(반복 알림 규칙을 펼침)
+#   labels: 선택지 이름(불리언은 "true"/"false"), empty: 값이 비었을 때 요약에 쓸 말,
+#   when: 이 경로 값이 있을 때만 넣음. 경로 목록이면 모두 있을 때, {경로: 값}이면 값이 같을 때
+# ---------------------------------------------------------------------------
+
+type SentencePart = dict[str, Any]
+
+
+def _t(text: str, **extra: Any) -> SentencePart:
+    return {"text": text, **extra}
+
+
+def _s(path: str, kind: str, **extra: Any) -> SentencePart:
+    return {"slot": path, "kind": kind, **extra}
+
+
+def _yes_no(yes: str, no: str) -> dict[str, str]:
+    return {"true": yes, "false": no}
+
+
+_PERIODS = {"day": "하루", "week": "한 주", "month": "한 달"}
+_CONFIRM = _yes_no("확인을 받아요", "바로 저장해요")
+
+SENTENCES: dict[str, list[SentencePart]] = {
+    "active_period": [
+        _s("active_from", "text"),
+        _t("부터 "),
+        _s("active_until", "text"),
+        _t("까지 "),
+        _s("yearly", "values", labels=_yes_no("매년", "올해만")),
+        _t(" 실행해요."),
+    ],
+    "threshold_alert": [
+        _s("period", "values", labels=_PERIODS),
+        _t(" 동안 "),
+        _s("collection", "collection"),
+        _t(" 기록의 "),
+        _s("sum_field", "field", empty="기록 횟수"),
+        _t(" 합계가 "),
+        _s("threshold", "number"),
+        _t(" "),
+        _s(
+            "comparison",
+            "values",
+            labels={"above": "초과하면", "below": "미만이면"},
+            empty="기준에 닿으면",
+        ),
+        _t(" 한 번 알려줘요."),
+    ],
+    "echo": [
+        _t("입력한 말을 "),
+        _s("prefix", "text", when="prefix"),
+        _t(" 뒤에 붙여 ", when="prefix"),
+        _t("돌려줘요."),
+    ],
+    "condition": [_s("", "rules"), _t(" 기록만 다음 단계로 보내요.")],
+    "device_export": [
+        _s("collection", "collection"),
+        _t(" 기록의 "),
+        _s("title_field", "field"),
+        _t("과 "),
+        _s("start_field", "field"),
+        _t("을 기기 "),
+        _s("target", "values", labels={"calendar": "일정", "reminders": "미리 알림"}),
+        _t("에 내보내요."),
+    ],
+    "schedule_plan": [
+        _t("앞으로 "),
+        _s("days_ahead", "number"),
+        _t(" 동안 수업 시작 "),
+        _s("notify_before_min", "duration", empty="과목마다 정한 시간"),
+        _t(" 전, 과제 마감 "),
+        _s("assignment_remind_before_hours", "number"),
+        _t(" 전에 알리고, "),
+        _s("briefing_time", "time"),
+        _t("에 오늘 브리핑을 "),
+        _s("briefing_enabled", "values", labels=_yes_no("보내요", "보내지 않아요")),
+        _t(". 주말 브리핑은 "),
+        _s("briefing_on_weekends", "values", labels=_yes_no("보내요", "쉬어요")),
+        _t("."),
+    ],
+    "save_assignments": [
+        _t("읽은 과제를 "),
+        _s("collection", "collection"),
+        _t("에 저장하고, 저장하기 전에 "),
+        _s("confirm_before_save", "values", labels=_CONFIRM),
+        _t("."),
+    ],
+    "recurring_reminder": [_s("schedules", "schedules"), _t(" 알려줘요.")],
+    "record_reminder": [
+        _s("collection", "collection"),
+        _t(" 기록에서 "),
+        _s("where", "rules"),
+        _t(" 것을 "),
+        _t("매년 ", when={"repeat": "yearly"}),
+        _s("before", "duration", when="before"),
+        _t(" 전과 ", when="before"),
+        _s("when_field", "field"),
+        _t(" 시각에 알려줘요.", when={"until_field": None}),
+        _t(" 시각에 알려주고, ", when="until_field"),
+        _s("until_field", "field", when="until_field"),
+        _t(" 체크 전까지", when="until_field"),
+        _t(" ", when=["until_field", "escalation"]),
+        _s("escalation", "duration", when=["until_field", "escalation"]),
+        _t("에 다시 알려줘요", when=["until_field", "escalation"]),
+        _t(".", when="until_field"),
+        _t(" "),
+        _s("quiet_hours.start", "time"),
+        _t("~"),
+        _s("quiet_hours.end", "time"),
+        _t("에는 알림을 미뤄요."),
+    ],
+    "voice_input": [_t("녹음을 최대 "), _s("max_minutes", "duration"), _t("까지 글로 옮겨요.")],
+    "summary_record": [
+        _t("요약한 내용을 "),
+        _s("collection", "collection"),
+        _t(" 기록의 "),
+        _s("summary_field", "field"),
+        _t(" 항목에 저장해요."),
+    ],
+    "chunk_text": [
+        _t("긴 글을 "),
+        _s("unit", "values", labels={"minutes": "녹음 시간", "chars": "글자 수"}),
+        _t(" 기준으로 녹음 "),
+        _s("minutes", "duration"),
+        _t(" 또는 "),
+        _s("chars", "number"),
+        _t("씩 나눠요."),
+    ],
+    "weekly_report": [
+        _t("이번 주 지출을 정리해 상위 가맹점 "),
+        _s("top_merchants", "number"),
+        _t("을 보여주고, 지난주와 "),
+        _s("compare_prev_week", "values", labels=_yes_no("비교해요", "비교하지 않아요")),
+        _t("."),
+    ],
+    "monthly_report": [
+        _t("이번 달 지출을 정리해 상위 가맹점 "),
+        _s("top_merchants", "number"),
+        _t("을 "),
+        _s("tone", "text"),
+        _t("로 알려줘요."),
+    ],
+    "budget_alert": [
+        _t("한 달 예산 "),
+        _s("monthly_budget", "number", empty="(미정)"),
+        _t("의 "),
+        _s("thresholds_percent", "number"),
+        _t("에 도달하면 알려줘요."),
+    ],
+    "sms_parse": [
+        _t("결제 문자에서 거래를 읽어요."),
+        _t(" ", when="ignore_keywords"),
+        _s("ignore_keywords", "text", when="ignore_keywords"),
+        _t("이 들어간 문자는 건너뛰어요.", when="ignore_keywords"),
+        _t(" 결제수단을 못 읽으면 ", when="default_payment_method"),
+        _s("default_payment_method", "text", when="default_payment_method"),
+        _t("로 적어요.", when="default_payment_method"),
+    ],
+    "csv_parse": [
+        _s("card_company", "text", empty="자동으로 찾은 카드사"),
+        _t(" 명세서 파일에서 거래를 읽어요."),
+    ],
+    "save_transactions": [
+        _t("분류한 거래를 저장하고, 저장하기 전에 "),
+        _s("confirm_before_save", "values", labels=_CONFIRM),
+        _t("."),
+    ],
+    "receipt_extract": [
+        _t("영수증 사진에서 거래를 읽어요."),
+        _t(" 결제수단을 못 읽으면 ", when="default_payment_method"),
+        _s("default_payment_method", "text", when="default_payment_method"),
+        _t("로 적어요.", when="default_payment_method"),
+    ],
+    "categorize": [
+        _t("거래를 "),
+        _s("categories", "text"),
+        _t(" 중 하나로 나누고, 규칙으로 못 정하면 "),
+        _s("use_llm", "values", labels=_yes_no("AI가 골라요", "기타로 둬요")),
+        _t("."),
+    ],
+    "subscription_reminder": [
+        _s("collection", "collection"),
+        _t("의 다음 결제일 "),
+        _s("days_before", "number"),
+        _t(" 전 "),
+        _s("time", "time"),
+        _t("에 "),
+        _s("title", "text_template"),
+        _t(" 알려줘요."),
+    ],
+    "notion_export": [
+        _t("정리한 내용을 노션 "),
+        _s("path_template", "text_template"),
+        _t(" 페이지로 "),
+        _s("enabled", "values", labels=_yes_no("보내요", "보내지 않아요")),
+        _t("."),
+    ],
+    "detect_subscriptions": [
+        _t("최근 "),
+        _s("lookback_days", "number"),
+        _t(" 동안 "),
+        _s("min_occurrences", "number"),
+        _t(" 이상 반복된 결제를 "),
+        _s("collection", "collection"),
+        _t("에 구독으로 정리해요."),
+    ],
+    "text_input": [_t("입력한 글을 최대 "), _s("max_chars", "number"), _t("까지 정리해요.")],
+    "save_records": [
+        _t("확인한 내용을 냉장고에 저장하고, 저장하기 전에 "),
+        _s("confirm_before_save", "values", labels=_CONFIRM),
+        _t("."),
+    ],
+    "llm_summarize": [
+        _s("collection", "collection"),
+        _t(" 기록을 "),
+        _s("period", "values", labels=_PERIODS),
+        _t(" 단위로 "),
+        _s("length", "text"),
+        _t(" "),
+        _s("tone", "text"),
+        _t(" 요약해요."),
+    ],
+    "llm_extract": [_t("입력에서 "), _s("collection", "collection"), _t("에 담을 값을 읽어요.")],
+    "digest_report": [
+        _s("period", "values", labels=_PERIODS),
+        _t(" 동안의 "),
+        _s("collection", "collection"),
+        _t(" 기록을 "),
+        _s(
+            "summary_type",
+            "values",
+            labels={"summary": "모아서", "goal_remaining": "목표까지 남은 양과 함께"},
+        ),
+        _t(" 알려줘요."),
+    ],
+}

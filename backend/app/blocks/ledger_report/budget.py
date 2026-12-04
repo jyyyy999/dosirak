@@ -23,12 +23,20 @@ class BudgetAlertConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    monthly_budget: PositiveAmount | None = Field(None, description="전체 월 예산(원)")
+    monthly_budget: PositiveAmount | None = Field(
+        None, title="월 예산", json_schema_extra={"unit": "원"}, description="전체 월 예산(원)"
+    )
     category_budgets: dict[Category, PositiveAmount] = Field(
-        default_factory=dict, description="카테고리별 월 예산(원)"
+        title="항목별 월 예산",
+        json_schema_extra={"unit": "원"},
+        default_factory=dict,
+        description="카테고리별 월 예산(원)",
     )
     thresholds_percent: list[Threshold] = Field(
-        default_factory=lambda: [80, 100], description="푸시 알림을 보낼 사용률 단계(%)"
+        title="알림 기준",
+        json_schema_extra={"unit": "%"},
+        default_factory=lambda: [80, 100],
+        description="푸시 알림을 보낼 사용률 단계(%)",
     )
 
 

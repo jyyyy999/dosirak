@@ -28,18 +28,32 @@ class ReportConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    top_merchants: int = Field(default=5, strict=True, ge=0, le=5, description="상위 가맹점 수")
-    use_comment: bool = Field(default=True, description="LLM으로 코멘트를 작성할지 여부")
-    tone: Literal["반말", "존댓말"] = Field(default="존댓말", description="코멘트와 푸시 말투")
+    top_merchants: int = Field(
+        title="상위 가맹점 수",
+        json_schema_extra={"unit": "곳"},
+        default=5,
+        strict=True,
+        ge=0,
+        le=5,
+        description="상위 가맹점 수",
+    )
+    use_comment: bool = Field(
+        title="한 줄 설명", default=True, description="LLM으로 코멘트를 작성할지 여부"
+    )
+    tone: Literal["반말", "존댓말"] = Field(
+        title="말투", default="존댓말", description="코멘트와 푸시 말투"
+    )
     highlight_categories: list[str] = Field(
-        default_factory=list, description="코멘트에서 우선 다룰 카테고리"
+        title="먼저 볼 지출 항목", default_factory=list, description="코멘트에서 우선 다룰 카테고리"
     )
 
 
 class WeeklyReportConfig(ReportConfig):
     """주간 리포트"""
 
-    compare_prev_week: bool = Field(default=True, description="지난주 지출과 비교할지 여부")
+    compare_prev_week: bool = Field(
+        title="지난주와 비교", default=True, description="지난주 지출과 비교할지 여부"
+    )
 
 
 CommentLine = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[^\r\n]+$")]

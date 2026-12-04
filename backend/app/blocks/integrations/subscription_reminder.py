@@ -28,28 +28,44 @@ PLAN_DAYS_AHEAD = 35
 
 
 class SubscriptionReminderConfig(EmptyConfig):
-    collection: str = Field(default="subscriptions", min_length=1, description="구독 컬렉션 키")
+    collection: str = Field(
+        title="구독 기록", default="subscriptions", min_length=1, description="구독 컬렉션 키"
+    )
     time: str = Field(
+        title="알림 시각",
         default="21:00",
         pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
         description="알림 시각(Asia/Seoul, HH:MM)",
     )
-    days_before: int = Field(default=1, ge=0, le=7, description="결제 며칠 전에 알릴지(1=전날)")
+    days_before: int = Field(
+        title="미리 알릴 날",
+        json_schema_extra={"unit": "일"},
+        default=1,
+        ge=0,
+        le=7,
+        description="결제 며칠 전에 알릴지(1=전날)",
+    )
     title: str = Field(
+        title="알림 제목",
         default="내일 {service} 결제일이에요",
         min_length=1,
         max_length=100,
         description="알림 제목. {service}=서비스명, {amount}=금액(예: 17,000원), {date}=결제일",
     )
     body: str = Field(
+        title="알림 내용",
         default="{amount}이 {date}에 결제될 예정이에요.",
         max_length=200,
         description="알림 본문. 제목과 같은 자리표시자를 쓴다",
     )
-    service_field: str = Field(default="service", description="서비스명 필드 키")
-    amount_field: str = Field(default="amount", description="금액 필드 키")
+    service_field: str = Field(
+        title="서비스 이름 항목", default="service", description="서비스명 필드 키"
+    )
+    amount_field: str = Field(title="금액 항목", default="amount", description="금액 필드 키")
     next_payment_field: str = Field(
-        default="next_payment_date", description="다음 결제 예정일(date) 필드 키"
+        title="다음 결제일 항목",
+        default="next_payment_date",
+        description="다음 결제 예정일(date) 필드 키",
     )
 
 

@@ -27,12 +27,14 @@ class SaveTransactionsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     min_confidence: float = Field(
+        title="최소 확신도",
         default=0.7,
         ge=0,
         le=1,
         description="자동 저장 최소 신뢰도(0~1). 이보다 낮으면 확인 대기로 보낸다",
     )
     confirm_before_save: bool = Field(
+        title="저장 전 확인",
         default=True,
         description="저장 전 확인. 켜면 아무것도 저장하지 않고 모두 확인 대기로 보낸다",
     )
