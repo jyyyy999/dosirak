@@ -41,3 +41,6 @@ android/
 .DS_Store
 .idea/
 .vscode/
+
+# compose 평가 원본 응답(결과 md만 커밋)
+backend/scripts/eval_results/*.json
