@@ -222,9 +222,8 @@ def build_compose_messages(
     # 고정 부분(규칙·카탈로그·AgentConfig 스키마)은 요청마다 같아서 프롬프트 캐시에 올린다.
     # 냉장고·도시락·현재 시각처럼 요청마다 다른 내용은 반드시 그 뒤에 둔다.
     fixed = fixed_system_prompt(tuple(sorted(block_names)))
-    system = "\n".join(
+    system = fixed + "\n".join(
         [
-            fixed,
             "## 냉장고 기록",
             json.dumps(fridge_brief(fridge), ensure_ascii=False),
             "",

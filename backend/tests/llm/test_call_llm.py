@@ -251,3 +251,50 @@ async def test_usage_survives_rollback_with_restore(
     assert [r.block for r in usage_rows(db)] == ["categorize", "budget_alert"]
     assert restore_usage_after_rollback(db) == 0
     assert db.scalar(select(func.count(LLMUsage.id))) == 2
+
+
+async def test_cache_tokens_are_recorded_and_priced(
+    ctx: Ctx, provider: FakeProvider, db: Session, use_settings: Callable[..., LLMSettings]
+) -> None:
+    use_settings(anthropic_api_key="k", llm_model_smart="claude-sonnet-5-5")
+    provider.results.append(
+        result(
+            "ok",
+            model="claude-sonnet-5-5",
+            input_tokens=20_000,
+            output_tokens=1_000,
+            cache_read_tokens=18_000,
+        )
+    )
+    await call_llm(ctx, "composer", MESSAGES, "smart")
+    row = usage_rows(db)[0]
+    assert (row.input_tokens, row.cache_creation_input_tokens, row.cache_read_input_tokens) == (
+        20_000,
+        0,
+        18_000,
+    )
+    # (2000×2 + 18000×0.1 + 1000×10) / 1e6 USD × 1450 = 22.9 → 23원 (캐시 없이면 72원)
+    assert row.cost_krw == 23
+
+
+def test_sonnet_smart_and_compose_override() -> None:
+    sonnet = make_settings(llm_model_smart="claude-sonnet-5-5")
+    assert sonnet.model_for("smart") == "claude-sonnet-5-5"
+    assert sonnet.model_for("smart", block="composer") == "claude-sonnet-5-5"
+    compose_only = make_settings(llm_model_compose=" claude-sonnet-5-5 ")
+    assert compose_only.model_for("smart", block="composer") == "claude-sonnet-5-5"
+    assert compose_only.model_for("smart", block="editor") == "claude-opus-5-5"
+    assert compose_only.model_for("smart") == "claude-opus-5-5"
+    assert make_settings(llm_model_compose="  ").model_for("smart", block="composer") == (
+        "claude-opus-5-5"
+    )
+
+
+async def test_compose_model_env_is_used_by_call_llm(
+    ctx: Ctx, provider: FakeProvider, use_settings: Callable[..., LLMSettings]
+) -> None:
+    use_settings(anthropic_api_key="k", llm_model_compose="claude-sonnet-5-5")
+    provider.results += [result("a"), result("b")]
+    await call_llm(ctx, "composer", MESSAGES, "smart")
+    await call_llm(ctx, "editor", MESSAGES, "smart")
+    assert [r.model for r in provider.requests] == ["claude-sonnet-5-5", "claude-opus-5-5"]
