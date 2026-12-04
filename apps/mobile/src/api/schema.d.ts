@@ -21,6 +21,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/compose/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose
+         * @description 자연어 요청으로 새 반찬 제안(설정·재료 카드)을 만든다. 아직 저장하지 않는다.
+         */
+        post: operations["propose_agents_compose_propose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/compose/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate
+         * @description 확정 전 초안(조립 화면에서 고친 설정)을 검사한다. diff는 제안 설정 기준.
+         */
+        post: operations["validate_agents_compose_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/compose/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm
+         * @description 제안을 새 반찬 v1로 저장한다. 필요한 새 기록을 만들고 예약 실행을 등록한다.
+         */
+        post: operations["confirm_agents_compose_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lunchboxes": {
         parameters: {
             query?: never;
@@ -1136,6 +1196,23 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** CollectionBrief */
+        CollectionBrief: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Fields
+             * @description 보이는 필드 라벨
+             */
+            fields: string[];
+            /**
+             * Collection Id
+             * @description 냉장고에서 가져온 기록의 id
+             */
+            collection_id?: number | null;
+        };
         /** CollectionDisplay */
         CollectionDisplay: {
             /**
@@ -1332,6 +1409,88 @@ export interface components {
              * @default false
              */
             pin: boolean;
+        };
+        /**
+         * ComposeCard
+         * @description 조립 화면 카드와 같은 내용. summary는 모바일 summary()와 같은 문장이다.
+         */
+        ComposeCard: {
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "steps" | "outputs";
+            /** Block */
+            block: string;
+            /** Category */
+            category: string;
+            /** Icon */
+            icon: string;
+            /** Display Name */
+            display_name: string;
+            /** Summary */
+            summary: string;
+        };
+        /** ComposeConfirmRequest */
+        ComposeConfirmRequest: {
+            /** Proposal Id */
+            proposal_id: string;
+            /** Lunchbox Id */
+            lunchbox_id?: number | null;
+            /** New Lunchbox Name */
+            new_lunchbox_name?: string | null;
+            /** Name */
+            name?: string | null;
+        };
+        /**
+         * ComposeProposal
+         * @description 새 반찬 제안. 서버가 30분 보관하고 compose/confirm에서 proposal_id로 확정한다.
+         */
+        ComposeProposal: {
+            /**
+             * Proposal Id
+             * @description confirm에 보낼 id. 만들 수 있는 재료가 없으면(지원 안 되는 요청만) null
+             */
+            proposal_id: string | null;
+            /** Expires At */
+            expires_at: string | null;
+            /** Name */
+            name: string;
+            lunchbox: components["schemas"]["LunchboxChoice"];
+            config: components["schemas"]["AgentConfig"];
+            /** Cards */
+            cards: components["schemas"]["ComposeCard"][];
+            /** New Collections */
+            new_collections: components["schemas"]["CollectionBrief"][];
+            /** Reused Collections */
+            reused_collections: components["schemas"]["CollectionBrief"][];
+            /** Unsupported */
+            unsupported: string[];
+        };
+        /** ComposeRequest */
+        ComposeRequest: {
+            /**
+             * Message
+             * @description 사용자의 자연어 요청
+             */
+            message: string;
+            /**
+             * Lunchbox Id
+             * @description 담을 도시락을 정해 두면 그 도시락
+             */
+            lunchbox_id?: number | null;
+        };
+        /**
+         * ComposeValidateRequest
+         * @description 확정 전 초안(조립 화면에서 고친 설정)을 검사한다.
+         */
+        ComposeValidateRequest: {
+            /** Proposal Id */
+            proposal_id: string;
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
         };
         /** Cook */
         Cook: {
@@ -1545,6 +1704,18 @@ export interface components {
             path: string;
             /** Message */
             message: string;
+        };
+        /** LunchboxChoice */
+        LunchboxChoice: {
+            /**
+             * Id
+             * @description 기존 도시락 id. 새로 만들 도시락이거나 도시락이 아직 없으면(기본 도시락) null
+             */
+            id: number | null;
+            /** Name */
+            name: string;
+            /** Is New */
+            is_new: boolean;
         };
         /**
          * ManualInputTrigger
@@ -2428,6 +2599,183 @@ export interface operations {
                         [key: string]: string;
                     };
                 };
+            };
+        };
+    };
+    propose_agents_compose_propose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComposeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComposeProposal"];
+                };
+            };
+            /** @description 도시락·제안이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이미 확정된 제안 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 제안 만료(30분) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 요청을 반찬 설정으로 만들지 못함·검증 실패 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description LLM을 쓸 수 없음(키 없음, 장애, 오늘 사용량 초과) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    validate_agents_compose_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComposeValidateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description 도시락·제안이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이미 확정된 제안 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 제안 만료(30분) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 요청을 반찬 설정으로 만들지 못함·검증 실패 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description LLM을 쓸 수 없음(키 없음, 장애, 오늘 사용량 초과) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirm_agents_compose_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComposeConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDetail"];
+                };
+            };
+            /** @description 도시락·제안이 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이미 확정된 제안 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 제안 만료(30분) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 요청을 반찬 설정으로 만들지 못함·검증 실패 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description LLM을 쓸 수 없음(키 없음, 장애, 오늘 사용량 초과) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

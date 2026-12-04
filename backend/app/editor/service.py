@@ -14,7 +14,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.blocks.reminder.record_reminder import ReminderConfig, reminder_configs, sync_record
+from app.blocks.reminder.record_reminder import (
+    ReminderConfig,
+    reminder_configs,
+    resolve_collection,
+    sync_collection_reminders,
+    sync_record,
+)
 from app.db import utcnow
 from app.editor.jsonpatch import JsonPatchError, apply_patch
 from app.editor.prompt import build_edit_messages, build_retry_messages
@@ -32,7 +38,13 @@ from app.engine.block import (
 )
 from app.lunchboxes import default_box, lock_owner
 from app.models import Agent, AgentVersion, Collection, FeatureRequest, Lunchbox, NotificationPlan
-from app.records.service import record_query, stored_specs, sync_collections
+from app.records.service import (
+    load_spec,
+    record_query,
+    shared_collections,
+    stored_specs,
+    sync_collections,
+)
 from app.records.spec import CollectionSpec
 from app.schemas.agents import AgentCreate, AgentDetail
 from app.templates import load_template
@@ -125,17 +137,33 @@ def _commit_version(db: Session) -> None:
         raise EditorError(409, "다른 변경이 먼저 저장되었습니다. 다시 시도해 주세요.") from None
 
 
+def shared_specs(
+    db: Session, *, user_id: int, exclude_agent_id: int | None = None
+) -> dict[str, CollectionSpec]:
+    """반찬이 재사용할 수 있는 냉장고 컬렉션 스키마(key → 스키마)."""
+    return {
+        key: load_spec(row)
+        for key, row in shared_collections(
+            db, user_id=user_id, exclude_agent_id=exclude_agent_id
+        ).items()
+    }
+
+
 def _validate_new_config(
-    raw: Mapping[str, Any], previous_collections: list[CollectionSpec] | None = None
+    raw: Mapping[str, Any],
+    previous_collections: list[CollectionSpec] | None = None,
+    shared: Mapping[str, CollectionSpec] | None = None,
 ) -> AgentConfig:
+    """shared: 설정에 없지만 냉장고에서 재사용할 수 있는 컬렉션(자기 컬렉션이 우선)."""
     config = validate_agent_config(raw, previous_collections=previous_collections)
+    available = {**(shared or {}), **{c.key: c for c in config.collections}}
     for spec in [*config.steps, *config.outputs]:
         try:
             options = BLOCK_REGISTRY[spec.block].config_schema.model_validate(
                 spec.config, strict=True
             )
             if isinstance(options, ReminderConfig):
-                target = next((c for c in config.collections if c.key == options.collection), None)
+                target = available.get(options.collection)
                 if target is None:
                     raise ValueError("알림 대상 컬렉션이 없습니다.")
                 options.check_fields(target)
@@ -170,11 +198,23 @@ def _sync(db: Session, agent: Agent, config: AgentConfig) -> None:
         )
         .limit(1)
     )
+    own_keys = {c.key for c in config.collections}
+    now = utcnow()
+    # 냉장고에서 빌려 쓰는 컬렉션의 계속 알림도 이 설정 기준으로 다시 계획한다.
+    for key in sorted(
+        {
+            str(step.config.get("collection"))
+            for step in [*config.steps, *config.outputs]
+            if step.block == "record_reminder" and step.config.get("collection") not in own_keys
+        }
+    ):
+        shared = resolve_collection(db, user_id=agent.user_id, agent_id=agent.id, key=key)
+        if shared is not None:
+            sync_collection_reminders(db, shared, now)
     if old_plan is None and all(
         step.block != "record_reminder" for step in [*config.steps, *config.outputs]
     ):
         return
-    now = utcnow()
     for collection in db.scalars(
         select(Collection).where(
             Collection.user_id == agent.user_id, Collection.agent_id == agent.id
@@ -207,7 +247,7 @@ async def create_agent(db: Session, *, user_id: int, body: AgentCreate) -> Agent
     if body.name:
         raw["name"] = body.name
     try:
-        config = _validate_new_config(raw)
+        config = _validate_new_config(raw, shared=shared_specs(db, user_id=user_id))
     except AgentConfigError as exc:
         raise _config_error("설정 검증에 실패했습니다.", exc) from None
 
@@ -273,6 +313,7 @@ def validate_edit(
     new_raw: Any,
     registry: Mapping[str, type[Block[Any]]],
     previous_collections: list[CollectionSpec] | None = None,
+    shared: Mapping[str, CollectionSpec] | None = None,
 ) -> AgentConfig:
     """패치 결과를 strict 검증한다. 편집기 블록 목록에 없는 블록을 새로 넣는 것도 막는다.
 
@@ -280,7 +321,7 @@ def validate_edit(
     """
     if not isinstance(new_raw, dict):
         raise AgentConfigError(["패치 결과가 JSON 객체가 아닙니다."])
-    config = _validate_new_config(new_raw, previous_collections)
+    config = _validate_new_config(new_raw, previous_collections, shared)
     base_blocks = {
         str(spec.get("block"))
         for section in ("steps", "outputs")
@@ -335,7 +376,11 @@ async def propose_edit(
             try:
                 patch = to_rfc6902(response.patch)
                 new_config = validate_edit(
-                    current, apply_patch(current, patch), registry, previous_collections
+                    current,
+                    apply_patch(current, patch),
+                    registry,
+                    previous_collections,
+                    shared_specs(db, user_id=user_id, exclude_agent_id=agent.id),
                 )
             except (JsonPatchError, AgentConfigError) as exc:
                 errors = exc.errors if isinstance(exc, AgentConfigError) else [str(exc)]
@@ -409,7 +454,9 @@ async def confirm_edit(
     current = _current_version(db, agent)
     try:
         config = _validate_new_config(
-            proposal.new_config, _previous_collections(db, agent, current.config_json)
+            proposal.new_config,
+            _previous_collections(db, agent, current.config_json),
+            shared_specs(db, user_id=user_id, exclude_agent_id=agent.id),
         )
     except AgentConfigError as exc:
         store.discard(proposal.id)

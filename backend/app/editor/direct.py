@@ -14,7 +14,7 @@ from app.editor import service
 from app.editor.summary import summarize_config_diff
 from app.engine.block import BLOCK_REGISTRY, AgentConfig, ManualInputTrigger
 from app.models import Agent, AgentVersion
-from app.records.spec import ViewFilter, check_collection_transition
+from app.records.spec import CollectionSpec, ViewFilter, check_collection_transition
 from app.schemas.data import INITIAL_LIST_KEYS
 
 
@@ -83,12 +83,46 @@ def inspect_config(
         service._previous_collections(db, agent, current.config_json), config.collections
     ):
         issue("collections", msg.replace("컬렉션", "냉장고"))
+    collections = {
+        **service.shared_specs(db, user_id=agent.user_id, exclude_agent_id=agent.id),
+        **{c.key: c for c in config.collections},
+    }
+    errors.extend(step_issues(config, collections))
+    return Preview(
+        ok=not errors,
+        errors=errors,
+        diff_summary=[] if errors else summarize_config_diff(current.config_json, config),
+    )
+
+
+def step_issues(config: AgentConfig, collections: dict[str, CollectionSpec]) -> list[Issue]:
+    """단계 입력 키·냉장고·필드 참조·조건·알림 필드를 실행 순서대로 검사한다.
+
+    collections: 이 설정이 쓸 수 있는 컬렉션(설정의 것 + 냉장고에서 재사용하는 것).
+    """
+    errors: list[Issue] = []
+
+    def issue(path: str, message: str, index: int | None = None) -> None:
+        errors.append(Issue(step_index=index, path=path, message=message))
+
+    def invalid(exc: ValidationError, prefix: str, index: int) -> None:
+        for error in exc.errors():
+            path = prefix
+            for part in error["loc"]:
+                path += f"[{part}]" if isinstance(part, int) else f".{part}"
+            issue(
+                path,
+                "필수 값을 입력해 주세요."
+                if error["type"] == "missing"
+                else "설정값을 확인해 주세요.",
+                index,
+            )
+
     defaults = set(INITIAL_LIST_KEYS)
     available = defaults.copy()
     for trigger in config.triggers:
         if isinstance(trigger, ManualInputTrigger):
             available.update(trigger.accepts)
-    collections = {c.key: c for c in config.collections}
     source = None
     for section, specs in (("steps", config.steps), ("outputs", config.outputs)):
         for i, step in enumerate(specs):
@@ -115,7 +149,7 @@ def inspect_config(
             if not scheduled and target and "records" in block.output_keys:
                 source = target
             key = target or (None if scheduled else source)
-            candidates = [collections[key]] if key in collections else config.collections
+            candidates = [collections[key]] if key in collections else list(collections.values())
             fields = {f.key for c in candidates for f in c.fields if not f.hidden}
             for ref in field_refs(step.block):
                 for location, field in references(values, ref.split("."), path + ".config"):
@@ -149,11 +183,7 @@ def inspect_config(
                     issue(
                         path + ".config", "알림 날짜와 완료 필드 및 버튼 설정을 확인해 주세요.", i
                     )
-    return Preview(
-        ok=not errors,
-        errors=errors,
-        diff_summary=[] if errors else summarize_config_diff(current.config_json, config),
-    )
+    return errors
 
 
 async def save(

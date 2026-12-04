@@ -12,7 +12,13 @@ from sqlalchemy.orm import Session
 from app.blocks.generic.condition import RecordLookup, Rules
 from app.engine.block import SEOUL, Block, EmptyConfig, RunContext, register_block
 from app.models import Agent, AgentVersion, Collection, NotificationKind, NotificationPlan, Record
-from app.records.service import load_spec, lock_record, owned_collection, record_query
+from app.records.service import (
+    load_spec,
+    lock_record,
+    owned_collection,
+    record_query,
+    shared_collections,
+)
 from app.records.spec import CollectionSpec
 from app.records.validation import project_record
 from app.schemas.data import DataKey, NotificationAction, NotificationPlanItem
@@ -174,13 +180,80 @@ def reminder_configs(db: Session, collection: Collection) -> list[ReminderConfig
             AgentVersion.agent_id == Agent.id,
         )
     )
-    if not raw or collection.archived:
+    if collection.archived:
         return []
+    return _matching_configs(raw or {}, collection.key) + _borrowed_configs(db, collection)
+
+
+def _matching_configs(raw: dict[str, Any], key: str) -> list[ReminderConfig]:
     return [
         ReminderConfig.model_validate(step["config"])
         for step in [*raw.get("steps", []), *raw.get("outputs", [])]
-        if step["block"] == "record_reminder" and step["config"].get("collection") == collection.key
+        if step["block"] == "record_reminder" and step["config"].get("collection") == key
     ]
+
+
+def _borrowed_configs(db: Session, collection: Collection) -> list[ReminderConfig]:
+    """냉장고 기록을 재사용하는 다른 반찬(켜진 것)의 계속 알림 설정.
+
+    그 반찬에 같은 key의 자기 컬렉션이 없고, 냉장고에서 이 컬렉션으로 찾아질 때만 포함한다.
+    알림 계획은 기록 주인 반찬(collection.agent_id) 이름으로 저장된다.
+    """
+    rows = db.execute(
+        select(Agent.id, AgentVersion.config_json)
+        .join(AgentVersion, AgentVersion.id == Agent.current_version_id)
+        .where(
+            Agent.user_id == collection.user_id,
+            Agent.id != collection.agent_id,
+            Agent.enabled.is_(True),
+            AgentVersion.agent_id == Agent.id,
+        )
+        .order_by(Agent.id)
+    )
+    result: list[ReminderConfig] = []
+    for agent_id, raw in rows:
+        configs = _matching_configs(raw, collection.key)
+        if not configs:
+            continue
+        own = db.scalar(
+            select(Collection.id).where(
+                Collection.user_id == collection.user_id,
+                Collection.agent_id == agent_id,
+                Collection.key == collection.key,
+                Collection.archived.is_(False),
+            )
+        )
+        shared = shared_collections(db, user_id=collection.user_id, exclude_agent_id=agent_id)
+        found = shared.get(collection.key)
+        if own is None and found is not None and found.id == collection.id:
+            result.extend(configs)
+    return result
+
+
+def resolve_collection(
+    db: Session, *, user_id: int, agent_id: int | None, key: str
+) -> Collection | None:
+    """반찬의 key 컬렉션. 자기 것이 없으면 냉장고(다른 반찬)의 같은 key 컬렉션."""
+    own = db.scalar(
+        select(Collection).where(
+            Collection.user_id == user_id,
+            Collection.agent_id == agent_id,
+            Collection.key == key,
+            Collection.archived.is_(False),
+        )
+    )
+    if own is not None:
+        return own
+    return shared_collections(db, user_id=user_id, exclude_agent_id=agent_id).get(key)
+
+
+def sync_collection_reminders(db: Session, collection: Collection, now: datetime) -> None:
+    """컬렉션의 모든 기록 알림 계획을 다시 만든다(flush까지만)."""
+    configs = reminder_configs(db, collection)
+    for row in db.scalars(
+        record_query(user_id=collection.user_id, collection_id=collection.id).with_for_update()
+    ):
+        sync_record(db, collection, row, now, configs)
 
 
 def render(template: str, values: dict[str, Any]) -> str:
@@ -309,15 +382,7 @@ def refresh_linked_reminders(db: Session, user_id: int, changed_key: str, now: d
             Agent.enabled.is_(True),
         )
     )
-    for collection, raw in rows:
-        steps = [*raw.get("steps", []), *raw.get("outputs", [])]
-        if not any(
-            step["block"] == "record_reminder"
-            and step["config"].get("collection") == collection.key
-            and (step["config"].get("shift_if") or step["config"].get("where"))
-            for step in steps
-        ):
-            continue
+    for collection, _raw in rows:
         configs = reminder_configs(db, collection)
         if not any(changed_key in config.linked_collections() for config in configs):
             continue
@@ -344,13 +409,8 @@ class RecordReminder(Block[ReminderConfig]):
     async def run(
         self, ctx: RunContext, data: dict[str, Any], config: ReminderConfig
     ) -> dict[str, Any]:
-        collection = ctx.db.scalar(
-            select(Collection).where(
-                Collection.user_id == ctx.user_id,
-                Collection.agent_id == ctx.agent_id,
-                Collection.key == config.collection,
-                Collection.archived.is_(False),
-            )
+        collection = resolve_collection(
+            ctx.db, user_id=ctx.user_id, agent_id=ctx.agent_id, key=config.collection
         )
         if collection is None:
             raise ValueError("알림 대상 컬렉션이 없습니다.")
