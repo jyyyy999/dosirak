@@ -1,0 +1,82 @@
+# Oracle Cloud 무료 VM(1GB 메모리)용 단일 서버 배포.
+# 실행: deploy/oracle 폴더에서 `docker compose up -d --build`. 설정은 같은 폴더의 .env(.env.example 참고).
+# backend는 반드시 1개만 띄운다. APScheduler가 프로세스 안에서 돌기 때문에 여러 개면 알림이 중복 발송된다.
+name: dosirak
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dosirak
+      POSTGRES_USER: dosirak
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env에 POSTGRES_PASSWORD를 설정하세요}
+    # 1GB VM에 맞춘 작은 메모리 설정
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - max_connections=30
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - effective_cache_size=256MB
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dosirak -d dosirak"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 256m
+
+  backend:
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      ENV: production
+      DATABASE_URL: postgresql://dosirak:${POSTGRES_PASSWORD}@db:5432/dosirak
+      PORT: "8000"
+    # 외부에는 열지 않는다. Caddy만 이 포트로 연결한다.
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    mem_limit: 450m
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # 호스트 80/443을 직접 쓰고 HTTPS 인증서를 자동으로 받는다.
+    network_mode: host
+    environment:
+      DOMAIN: ${DOMAIN:?.env에 DOMAIN을 설정하세요}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - backend
+    mem_limit: 128m
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

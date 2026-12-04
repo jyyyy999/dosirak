@@ -26,6 +26,30 @@ AI 제공자의 실제 토큰 사용량은 응답 뒤에 확정된다. 한도에
 
 [Railway Config as Code](https://docs.railway.com/config-as-code/reference) · [Railway 공개 네트워크](https://docs.railway.com/networking/public-networking/specs-and-limits)
 
+## 1-B. Oracle Cloud 무료 VM (Railway 대신)
+
+`deploy/oracle/`의 Docker Compose로 Postgres, 백엔드, Caddy(HTTPS)를 한 VM에 띄운다. 1GB 메모리 VM(E2.1.Micro)에 맞춰 메모리를 제한했고 스왑 2GB를 전제로 한다. 백엔드 컨테이너는 1개만 둔다(이유는 위 Railway 4번과 같다).
+
+1. OCI 콘솔에서 VM 서브넷의 Security List에 Ingress 규칙 TCP 80, 443(소스 `0.0.0.0/0`)을 추가한다.
+2. VM의 방화벽을 연다. Oracle Ubuntu 이미지는 iptables로 22번 외 포트를 막는다.
+   ```bash
+   sudo iptables -I INPUT -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -j ACCEPT
+   sudo netfilter-persistent save
+   ```
+3. Docker를 설치한다: `sudo apt-get update && sudo apt-get install -y docker.io docker-compose-v2 && sudo usermod -aG docker $USER`. 그다음 SSH에 다시 접속한다.
+4. `git clone https://github.com/jyyyy999/dosirak.git ~/dosirak && cd ~/dosirak/deploy/oracle`
+5. `cp .env.example .env && chmod 600 .env`를 실행한 뒤 `.env`를 채운다. `DOMAIN`은 도메인이 없으면 `<공인IP를 대시로>.sslip.io`, `POSTGRES_PASSWORD`는 `openssl rand -hex 24`로 만든다. 공개 주소가 열리므로 `INVITE_CODE`를 반드시 넣는다.
+6. `docker compose up -d --build`로 띄우고 `docker compose logs -f backend`로 확인한다. Alembic `Running upgrade` 다음 `Application startup complete.`가 나와야 한다. 스케줄러는 이 시작 단계에서 함께 시작된다.
+7. `curl https://$DOMAIN/health`가 `{"status":"ok"}`인지 확인한다. 컨테이너에서 외부로 나가는 연결은 `docker compose exec backend python -c "import urllib.request as u; print(u.urlopen('https://api.anthropic.com', timeout=5).status)"`로 확인한다. HTTPError(404 등)가 나오면 정상이고, 시간 초과면 아래 문제 해결을 본다.
+8. 백업 cron: `crontab -e`에 `30 18 * * * $HOME/dosirak/deploy/oracle/backup.sh`(매일 03:30 KST)를 넣는다. 백업은 `~/dosirak-backups`에 14일 동안 보관된다.
+9. 서버 반영: `~/dosirak/deploy/oracle/deploy.sh`(git pull → 다시 빌드 → 재시작, 마이그레이션 자동 실행).
+
+문제 해결
+- 컨테이너에서 외부 연결이 안 되면 Oracle 이미지의 `FORWARD` REJECT 규칙이 Docker 트래픽을 막는 경우다. `sudo iptables -L FORWARD --line-numbers`로 확인하고, `icmp-host-prohibited` REJECT 규칙을 지운 뒤 `sudo netfilter-persistent save`를 실행한다.
+- HTTPS 인증서가 안 나오면 1, 2번(80 포트 개방)과 `DOMAIN`이 VM 공인 IP를 가리키는지 확인한다: `docker compose logs caddy`.
+- 이 구성에서는 Railway 프록시 헤더를 쓰지 않으므로 `/auth/device` 요청 제한(분당 10회)이 모든 기기에 함께 적용된다. 1인 사용에는 문제없다.
+- Always Free 계정은 오랫동안 CPU 사용량이 낮은 VM을 Oracle이 회수할 수 있다. 계정을 종량제(PAYG)로 전환하면 무료 한도 안에서는 비용 없이 이 회수를 피할 수 있다.
+
 ## 2. EAS 모바일 빌드
 
 1. `apps/mobile`에서 `npm ci`를 실행한다. Expo 계정으로 `npx eas-cli@latest login` 한 뒤, EAS 프로젝트에 연결되지 않았다면 `npx eas-cli@latest init`을 실행한다.
