@@ -203,6 +203,8 @@ function recordReminder(
       ? values.before.join('·') + '분 전과 '
       : '';
   const timings = [`${before}${at}${particle(at, '가', '이')} 되면 알림`];
+  const yearly = values.repeat === 'yearly';
+  if (yearly) timings[0] = '매년 ' + timings[0];
   const until = values.until_field ? field(values.until_field, fields) : '완료';
   const escalation =
     values.escalation === undefined ? [30, 60, 180, '다음날 08:00'] : values.escalation;
@@ -218,7 +220,7 @@ function recordReminder(
         : '';
     if (change) timings.push(`${condition} ${change}`);
   }
-  if (Array.isArray(escalation) && escalation.length) {
+  if (!yearly && Array.isArray(escalation) && escalation.length) {
     const offsets = escalation.slice(0, -1).filter(Number.isInteger);
     const last: unknown = escalation.at(-1);
     const repeats = offsets.length ? [offsets.join('·') + '분 뒤'] : [];
@@ -229,7 +231,7 @@ function recordReminder(
     );
     if (Number.isInteger(last)) repeats.push(`${last}분마다`);
     timings.push(`${until} 체크 전까지 ${repeats.join(', ')} 재알림`);
-  } else timings.push(`${until} 체크 전까지`);
+  } else if (!yearly || values.until_field) timings.push(`${until} 체크 전까지`);
   if (object(values.quiet_hours)) {
     const { start = '23:00', end = '07:30' } = values.quiet_hours;
     if (start !== end) timings.push(`${start}~${end} 알림 미룸`);
@@ -258,6 +260,23 @@ export function summary(
 ) {
   const values = step.config ?? {};
   const source = collections.find((c) => c.key === values.collection);
+  if (step.block === 'active_period' && values.active_from && values.active_until)
+    return `${values.yearly ? '매년 ' : ''}${values.active_from} ~ ${values.active_until}에만 실행`;
+  if (
+    step.block === 'threshold_alert' ||
+    (step.block === 'digest_report' && values.summary_type === 'goal_remaining')
+  ) {
+    const period = periods.get(String(values.period ?? 'week')) ?? '기간';
+    const metric = values.sum_field
+      ? field(values.sum_field, source ? [source] : []) + ' 합계'
+      : '기록 수';
+    const title = `${collectionName(source)} ${period} ${metric}`;
+    const label =
+      step.block === 'threshold_alert'
+        ? `${title} ${valueLabel(values.threshold)} ${values.comparison === 'above' ? '초과' : '미만'}이면 한 번 알림`
+        : `${title} 목표 ${valueLabel(values.target)}까지 남은 양과 하루 권장량`;
+    return step.trigger?.cron ? label + ' · ' + cronLabel(step.trigger.cron) : label;
+  }
   switch (step.block) {
     case 'record_reminder':
       return recordReminder(values, source, collections);

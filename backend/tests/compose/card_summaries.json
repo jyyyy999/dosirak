@@ -296,6 +296,64 @@
       "block": "unknown",
       "config": {},
       "expected": "알 수 없는 재료"
+    },
+    {
+      "name": "2026-12-10 ~ 2026-12-24에만 실행",
+      "block": "active_period",
+      "config": {
+        "active_from": "2026-12-10",
+        "active_until": "2026-12-24"
+      },
+      "expected": "2026-12-10 ~ 2026-12-24에만 실행"
+    },
+    {
+      "name": "물 마시기 일간 잔 수 합계 3 초과이면 한 번 알림",
+      "block": "threshold_alert",
+      "config": {
+        "collection": "water",
+        "threshold": 3,
+        "comparison": "above",
+        "period": "day",
+        "sum_field": "cups"
+      },
+      "expected": "물 마시기 일간 잔 수 합계 3 초과이면 한 번 알림"
+    },
+    {
+      "name": "물 마시기 주간 기록 수 2 미만이면 한 번 알림 · 금요일 09:00",
+      "block": "threshold_alert",
+      "config": {
+        "collection": "water",
+        "threshold": 2,
+        "comparison": "below",
+        "period": "week"
+      },
+      "expected": "물 마시기 주간 기록 수 2 미만이면 한 번 알림 · 금요일 09:00",
+      "cron": "0 9 * * fri"
+    },
+    {
+      "name": "물 마시기 월간 잔 수 합계 목표 300까지 남은 양과 하루 권장량",
+      "block": "digest_report",
+      "config": {
+        "collection": "water",
+        "target": 300,
+        "summary_type": "goal_remaining",
+        "period": "month",
+        "sum_field": "cups"
+      },
+      "expected": "물 마시기 월간 잔 수 합계 목표 300까지 남은 양과 하루 권장량"
+    },
+    {
+      "name": "식단 · 매년 1440분 전과 시간이 되면 알림",
+      "block": "record_reminder",
+      "config": {
+        "collection": "diet",
+        "repeat": "yearly",
+        "when_field": "at",
+        "before": [
+          1440
+        ]
+      },
+      "expected": "식단 · 매년 1440분 전과 시간이 되면 알림"
     }
   ]
 }

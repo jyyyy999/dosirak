@@ -1,16 +1,18 @@
 """기록별 알림 계획. CRUD와 버튼 처리도 같은 트랜잭션 안에서 계획을 갱신한다."""
 
+import calendar
 import hashlib
 import re
 from datetime import UTC, datetime, time, timedelta
 from typing import Annotated, Any, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.blocks.generic.condition import RecordLookup, Rules
 from app.engine.block import SEOUL, Block, EmptyConfig, RunContext, register_block
+from app.engine.periods import Periods, active_at, periods_for, run_periods
 from app.models import Agent, AgentVersion, Collection, NotificationKind, NotificationPlan, Record
 from app.records.service import (
     load_spec,
@@ -71,7 +73,10 @@ class ReminderConfig(EmptyConfig):
     where: Rules | None = None
     collection: str
     when_field: str
-    until_field: str
+    until_field: str | None = None
+    repeat: Literal["once", "yearly"] = "once"
+    _periods: Periods = PrivateAttr(default=())
+
     title_template: str = Field(default="마감 알림", max_length=200)
     body_template: str = Field(default="", max_length=2000)
     before: list[Minutes] = Field(default_factory=list, max_length=20)
@@ -96,13 +101,44 @@ class ReminderConfig(EmptyConfig):
         ),
     )
 
+    @model_validator(mode="after")
+    def check_repeat(self) -> "ReminderConfig":
+        if self.repeat == "once" and not self.until_field:
+            raise ValueError("계속 알림에는 완료 필드가 필요합니다.")
+        if self.repeat == "yearly":
+            if "escalation" not in self.model_fields_set:
+                self.escalation = []
+            if "actions" not in self.model_fields_set:
+                self.actions = []
+            if self.escalation or self.actions:
+                raise ValueError("매년 알림에는 사전 알림(before)을 사용해 주세요.")
+        return self
+
+    def due_at(self, value: str, now: datetime) -> datetime:
+        due = datetime.fromisoformat(value)
+        if self.repeat != "yearly":
+            return due
+        local = due.astimezone(SEOUL) if due.tzinfo else due.replace(hour=9, tzinfo=SEOUL)
+        today = now.astimezone(SEOUL)
+        year = today.year
+        day = min(local.day, calendar.monthrange(year, local.month)[1])
+        occurrence = local.replace(year=year, day=day)
+        if occurrence < today:
+            year += 1
+            day = min(local.day, calendar.monthrange(year, local.month)[1])
+            occurrence = local.replace(year=year, day=day)
+        return occurrence
+
     def check_fields(self, spec: CollectionSpec) -> None:
         fields = {f.key: f.type for f in spec.fields if not f.hidden}
         if self.where:
             self.where.check(spec)
         for rule in self.shift_if:
             rule.when.check(spec)
-        if fields.get(self.when_field) != "datetime" or fields.get(self.until_field) != "bool":
+        when_types = {"date", "datetime"} if self.repeat == "yearly" else {"datetime"}
+        if fields.get(self.when_field) not in when_types or (
+            self.until_field is not None and fields.get(self.until_field) != "bool"
+        ):
             raise ValueError(
                 "알림의 when_field는 날짜·시간, until_field는 예/아니오 필드여야 합니다."
             )
@@ -112,9 +148,13 @@ class ReminderConfig(EmptyConfig):
     def digest(self) -> str:
         # 기본값인 선택 항목은 빼서 항목이 추가되기 전에 만든 계획 id가 그대로 유지되게 한다.
         exclude = {"where"} if self.where is None else set()
+        if self.repeat == "once":
+            exclude.add("repeat")
         if not self.shift_if:
             exclude.add("shift_if")
-        return hashlib.sha256(self.model_dump_json(exclude=exclude).encode()).hexdigest()[:12]
+        descriptor = self.model_dump_json(exclude=exclude)
+        descriptor += "".join(p.model_dump_json() for p in self._periods)
+        return hashlib.sha256(descriptor.encode()).hexdigest()[:12]
 
     def shifted(
         self,
@@ -186,11 +226,14 @@ def reminder_configs(db: Session, collection: Collection) -> list[ReminderConfig
 
 
 def _matching_configs(raw: dict[str, Any], key: str) -> list[ReminderConfig]:
-    return [
+    configs = [
         ReminderConfig.model_validate(step["config"])
         for step in [*raw.get("steps", []), *raw.get("outputs", [])]
         if step["block"] == "record_reminder" and step["config"].get("collection") == key
     ]
+    for config in configs:
+        config._periods = periods_for(raw)
+    return configs
 
 
 def _borrowed_configs(db: Session, collection: Collection) -> list[ReminderConfig]:
@@ -284,11 +327,13 @@ def sync_record(
     configs = reminder_configs(db, collection) if configs is None else configs
     lookup = RecordLookup(db, collection.user_id, collection.agent_id)
     for config in configs:
+        if not active_at(config._periods, now):
+            continue
         config.check_fields(spec)
         data = project_record(spec, row.data_json)
         if data.get(config.until_field) or not data.get(config.when_field):
             continue
-        due = datetime.fromisoformat(data[config.when_field])
+        due = config.due_at(data[config.when_field], now)
         if config.where and not config.where.accepts(data, spec, now, lookup, anchor=due):
             continue
         due = config.shifted(due, data, spec, now, lookup)
@@ -304,6 +349,8 @@ def sync_record(
             if k.startswith(namespace) and now - timedelta(days=7) <= p.fire_at < now
         )
         for at in fire_times(due, config, now):
+            if not active_at(config._periods, at):
+                continue
             plan_id = f"{namespace}{int(at.timestamp() * 1000000)}"
             item = NotificationPlanItem(
                 plan_id=plan_id,
@@ -351,6 +398,34 @@ def replenish_reminders(db: Session, user_id: int, now: datetime) -> None:
     due_records = {
         (cid, rid) for (cid, rid, _), end in ends.items() if end <= now + timedelta(hours=1)
     }
+    # 기간 시작 전에는 계획 자체가 없으므로, 열린 기간의 기록도 첫 동기화에서 찾는다.
+    versions = db.execute(
+        select(Agent.id, AgentVersion.config_json)
+        .join(AgentVersion, AgentVersion.id == Agent.current_version_id)
+        .where(Agent.user_id == user_id, Agent.enabled.is_(True), AgentVersion.agent_id == Agent.id)
+    )
+    for aid, raw in versions:
+        periods = periods_for(raw)
+        if not periods or not active_at(periods, now):
+            continue
+        keys = {
+            s["config"]["collection"]
+            for s in [*raw.get("steps", []), *raw.get("outputs", [])]
+            if s["block"] == "record_reminder"
+        }
+        for key in keys:
+            collection = resolve_collection(db, user_id=user_id, agent_id=aid, key=key)
+            if collection is None:
+                continue
+            rules = _matching_configs(raw, key)
+            ids = db.scalars(
+                select(Record.id).where(
+                    Record.user_id == user_id, Record.collection_id == collection.id
+                )
+            )
+            for rid in ids:
+                if any((collection.id, rid, rule.digest()) not in ends for rule in rules):
+                    due_records.add((collection.id, rid))
     for cid, rid in sorted(due_records):
         collection = owned_collection(db, user_id=user_id, collection_id=cid)
         if collection is None:
@@ -415,6 +490,7 @@ class RecordReminder(Block[ReminderConfig]):
         if collection is None:
             raise ValueError("알림 대상 컬렉션이 없습니다.")
         config.check_fields(load_spec(collection))
+        config._periods = run_periods.get()
         configs = reminder_configs(ctx.db, collection) or [config]
         items = []
         for row in ctx.db.scalars(

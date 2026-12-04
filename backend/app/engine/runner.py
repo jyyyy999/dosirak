@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, utcnow
 from app.engine.block import RunContext, get_block, merge_step_output, validate_agent_config
+from app.engine.periods import active_at, periods_for, run_periods
 from app.engine.push import send_push
 from app.llm import LLMUnavailable
 from app.llm.usage import DailyLLMLimitReached, restore_usage_after_rollback
@@ -69,12 +70,16 @@ async def run_agent(
     if snapshot is None:
         raise AgentUnavailable("실행 가능한 에이전트를 찾을 수 없습니다.")
     owner, pinned_id, raw = snapshot
+    now = utcnow()
+    periods = periods_for(raw)
+    if not active_at(periods, now):
+        raise AgentUnavailable("반찬 실행 기간이 아닙니다.")
     run = AgentRun(
         agent_id=agent_id,
         version_id=pinned_id,
         trigger=trigger,
         input_summary=f"입력 항목 {len(input_data)}개",
-        started_at=utcnow(),
+        started_at=now,
     )
     db.add(run)
     db.commit()
@@ -84,6 +89,7 @@ async def run_agent(
         data.setdefault(key, [])
     hooks: dict[Hashable, CommitHook] = {}
     db.info[_AFTER_COMMIT] = hooks
+    period_token = run_periods.set(periods)
     stage = "설정"
     try:
         config = validate_agent_config(raw)
@@ -150,6 +156,7 @@ async def run_agent(
             else f"{stage}: {str(exc) or type(exc).__name__}"
         )
     finally:
+        run_periods.reset(period_token)
         db.info.pop(_AFTER_COMMIT, None)
     if run.status not in (RunStatus.FAILED, RunStatus.SKIPPED_LLM):
         for key, callback in hooks.items():

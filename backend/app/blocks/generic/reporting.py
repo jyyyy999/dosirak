@@ -6,7 +6,7 @@ from app.engine.block import EmptyConfig, RunContext
 from app.models import Record
 from app.records.aggregate import period_window, summarize_collection
 from app.records.service import MAX_QUERY_LIMIT, CollectionView, record_out, record_query
-from app.records.spec import SummaryPeriod
+from app.records.spec import NUMERIC_TYPES, CollectionSpec, SummaryPeriod
 from app.schemas.collections import RecordOut
 
 
@@ -44,3 +44,23 @@ def period_data(
         amount = "기록 없음" if item.value is None else f"{item.value}{unit}"
         parts.append(f"{item.summary.label} {amount}")
     return view, rows, " · ".join(parts) or f"기록 {len(rows)}건"
+
+
+def numeric_total(
+    view: CollectionView, rows: list[RecordOut], key: str | None
+) -> tuple[int | float, str]:
+    if key is None:
+        return len(rows), "회"
+    check_sum_field(view.spec, key)
+    field = view.spec.field_map()[key]
+    values = (row.data.get(key) for row in rows)
+    total = sum(v for v in values if isinstance(v, int | float) and not isinstance(v, bool))
+    return total, field.unit or ""
+
+
+def check_sum_field(spec: CollectionSpec, key: str | None) -> None:
+    if key is None:
+        return
+    field = spec.field_map().get(key)
+    if field is None or field.hidden or field.type not in NUMERIC_TYPES:
+        raise ValueError("합계에는 숫자 필드를 선택해 주세요.")

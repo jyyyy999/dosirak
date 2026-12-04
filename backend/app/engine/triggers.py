@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.engine.block import SEOUL, AgentConfig, DataChangedTrigger, DataEntity, ScheduleTrigger
+from app.engine.periods import PeriodCron, periods_for
 from app.engine.runner import AgentUnavailable, run_agent
 from app.models import Agent, AgentRun, AgentVersion, RunTrigger
 
@@ -69,10 +70,12 @@ def _register(aid: int, owner: int, version: int, config: AgentConfig) -> None:
         for i, output in enumerate(config.outputs)
         if output.trigger is not None
     )
+    periods = periods_for(config.model_dump())
     for name, trigger, index in schedules:
+        cron = CronTrigger.from_crontab(trigger.cron, timezone=SEOUL)
         scheduler.add_job(
             _scheduled,
-            CronTrigger.from_crontab(trigger.cron, timezone=SEOUL),
+            PeriodCron(cron, periods) if periods else cron,
             args=(aid, owner, version, index),
             id=f"agent:{aid}:{name}",
             replace_existing=True,

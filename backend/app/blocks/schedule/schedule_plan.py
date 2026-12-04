@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.blocks.schedule.config import SchedulePlanConfig
 from app.blocks.schedule.plan import PlanAssignment, PlanCourse, build_plan
 from app.engine.block import Block, RunContext, register_block
+from app.engine.periods import active_items
 from app.models import Assignment, Course, NotificationKind, NotificationPlan
 from app.schemas.data import DataKey, NotificationPlanItem
 
@@ -86,6 +87,7 @@ class SchedulePlanBlock(Block[SchedulePlanConfig]):
             config,
             ctx.now,
         )
+        items = active_items(items)
         replace_plan(ctx.db, ctx.user_id, items)
         # 엔진이 이 키를 기존 목록 뒤에 이어붙이므로(runner), 이 블록이 만든 항목만 돌려준다.
         return {DataKey.NOTIFICATIONS: items}

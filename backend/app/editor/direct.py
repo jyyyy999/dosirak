@@ -8,6 +8,9 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.blocks.generic.condition import Rules
+from app.blocks.generic.digest_report import DigestConfig
+from app.blocks.generic.reporting import check_sum_field
+from app.blocks.generic.threshold_alert import ThresholdConfig
 from app.blocks.reminder.record_reminder import ReminderConfig
 from app.catalog import field_refs
 from app.editor import service
@@ -155,6 +158,11 @@ def step_issues(config: AgentConfig, collections: dict[str, CollectionSpec]) -> 
                 for location, field in references(values, ref.split("."), path + ".config"):
                     if field not in fields:
                         issue(location, "냉장고에서 사용할 수 있는 필드를 골라 주세요.", i)
+            if isinstance(options, ThresholdConfig | DigestConfig) and target in collections:
+                try:
+                    check_sum_field(collections[target], options.sum_field)
+                except ValueError as exc:
+                    issue(path + ".config.sum_field", str(exc), i)
             rules = options if isinstance(options, Rules) else getattr(options, "where", None)
             if rules is not None:
                 for j, rule in enumerate(rules.rules):

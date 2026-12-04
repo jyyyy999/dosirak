@@ -234,6 +234,9 @@ def _record_reminder(
     before = values.get("before")
     if isinstance(before, list) and before:
         timings[0] = f"{'·'.join(map(str, before))}분 전과 {timings[0]}"
+    yearly = values.get("repeat") == "yearly"
+    if yearly:
+        timings[0] = "매년 " + timings[0]
     until = _field(values.get("until_field"), fields) if values.get("until_field") else "완료"
     escalation = values.get("escalation", [30, 60, 180, "다음날 08:00"])
     for shift in _objects(values.get("shift_if")):
@@ -250,7 +253,7 @@ def _record_reminder(
         else:
             continue
         timings.append(f"{when} {change}")
-    if isinstance(escalation, list) and escalation:
+    if not yearly and isinstance(escalation, list) and escalation:
         offsets = [str(n) for n in escalation[:-1] if type(n) is int]
         last = escalation[-1]
         repeats = [f"{'·'.join(offsets)}분 뒤"] if offsets else []
@@ -260,7 +263,7 @@ def _record_reminder(
         if type(last) is int:
             repeats.append(f"{last}분마다")
         timings.append(f"{until} 체크 전까지 {', '.join(repeats)} 재알림")
-    else:
+    elif not yearly or values.get("until_field"):
         timings.append(f"{until} 체크 전까지")
     quiet = values.get("quiet_hours")
     if isinstance(quiet, dict):
@@ -290,6 +293,25 @@ def card_summary(
 ) -> str:
     values = config or {}
     source = _source(values.get("collection"), collections)
+    if block == "active_period" and values.get("active_from") and values.get("active_until"):
+        prefix = "매년 " if values.get("yearly") else ""
+        return f"{prefix}{values['active_from']} ~ {values['active_until']}에만 실행"
+    if block == "threshold_alert" or (
+        block == "digest_report" and values.get("summary_type") == "goal_remaining"
+    ):
+        period = PERIOD_LABELS.get(values.get("period", "week"), "기간")
+        metric = (
+            _field(values["sum_field"], [source] if source else []) + " 합계"
+            if values.get("sum_field")
+            else "기록 수"
+        )
+        title = f"{_collection_name(source)} {period} {metric}"
+        if block == "threshold_alert":
+            relation = "초과" if values.get("comparison") == "above" else "미만"
+            label = f"{title} {_value(values.get('threshold'))} {relation}이면 한 번 알림"
+        else:
+            label = f"{title} 목표 {_value(values.get('target'))}까지 남은 양과 하루 권장량"
+        return f"{label} · {_cron_label(cron)}" if cron else label
     if block == "record_reminder":
         return _record_reminder(values, source, collections)
     if block == "recurring_reminder" and (label := _recurring(values)):
