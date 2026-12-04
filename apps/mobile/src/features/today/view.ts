@@ -1,5 +1,5 @@
 /** '오늘' 화면 표시 규칙(순수 함수). */
-import { WEEKDAY_KO, seoulParts } from '@/lib/format';
+import { WEEKDAY_KO, formatDateTime, formatTime, seoulDateKey } from '@/lib/format';
 
 import type { TodayAction, TodayItem, TodaySource } from './api';
 
@@ -12,10 +12,10 @@ export function dateTitle(key: string): string {
   return `${month}월 ${day}일 ${WEEKDAY_KO[weekday]}요일`;
 }
 
-/** UTC ISO 시각 → 서울 "HH:MM" */
-export function clockOf(iso: string): string {
-  const p = seoulParts(iso);
-  return `${pad(p.hour)}:${pad(p.minute)}`;
+export const clockOf = formatTime;
+
+export function reminderClock(iso: string, day: string): string {
+  return seoulDateKey(iso) === day ? formatTime(iso) : formatDateTime(iso);
 }
 
 /** 출처 작은 표시. 예: "건강 · 물 알림" */

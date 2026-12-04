@@ -4,9 +4,9 @@
 1. 냉장고 기록 — 보기(views)에 오늘·지남 조건이 있는 냉장고의 기록 중 그 보기에 맞는 것.
    보기에 '완료(예/아니오) 필드가 참이 아님' 조건이 있으면 그 필드를 완료 표시로 쓴다.
 2. 계속 알림(record_reminder) — 알림 날짜가 그날인 기록, 오늘이면 기한이 지났는데 끝나지 않은 기록.
-3. 알림 계획(NotificationPlan) — 그날 울리는 수업·마감·반복 알림.
-   브리핑과 기록별 알림(2와 중복)은 뺀다.
-4. 반찬 실행 결과 — 그날 성공한 실행이 남긴 푸시 문구·요약.
+3. 수업·과제 — 시간표의 수업과 그날 마감하는 과제.
+4. 알림 계획 — 수업·과제·기록에 붙이고, 독립 알림은 울리는 날의 항목으로 넣는다.
+5. 반찬 실행 결과 — 그날 성공한 실행이 남긴 푸시 문구·요약.
 """
 
 from collections.abc import Iterable
@@ -15,17 +15,21 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.blocks.generic.condition import RecordLookup
 from app.blocks.reminder.record_reminder import ReminderConfig
+from app.blocks.schedule.config import MAX_CLASS_NOTIFY_MIN
+from app.blocks.schedule.plan import assignment_deeplink, class_deeplink
 from app.engine.block import SEOUL
 from app.models import (
     Agent,
     AgentRun,
     AgentVersion,
+    Assignment,
     Collection,
+    Course,
     Lunchbox,
     NotificationActionClaim,
     NotificationKind,
@@ -42,8 +46,8 @@ from app.schemas.today import (
     SourceRef,
     TodayAction,
     TodayItem,
-    TodayKind,
     TodayOut,
+    TodayReminder,
     TodaySource,
 )
 
@@ -244,12 +248,6 @@ def follow_up_item(
             if not (day == today and due_day < day and not done):
                 continue
             overdue = True
-        shifted = config.shifted(due, data, ctx.spec, now, ctx.lookup)
-        parts = []
-        if overdue:
-            parts.append(f"기한 지남 · {day_label(due_day)} {hhmm(due)}")
-        if shifted != due and not done:
-            parts.append(f"알림 {hhmm(shifted)}(으)로 옮김")
         labels = {button.id: button.label for button in config.actions}
         actions = (
             [UNDO]
@@ -264,7 +262,7 @@ def follow_up_item(
             time=None if overdue else due.astimezone(UTC),
             kind="follow_up",
             title=record_title(ctx.spec, data, ctx.collection.name),
-            subtitle=" · ".join(parts),
+            subtitle=f"기한 지남 · {day_label(due_day)} {hhmm(due)}" if overdue else "",
             source=ctx.agent.source(ctx.collection_ref),
             actions=actions,
             done=done,
@@ -372,23 +370,52 @@ def record_items(
 
 
 # ---------------------------------------------------------------------------
-# 알림 계획
+# 시간표·과제와 알림 계획
 # ---------------------------------------------------------------------------
 
 
-def plan_owner(kind: str, agents: dict[int, AgentInfo]) -> AgentInfo | None:
-    entity = PLAN_KIND_ENTITY.get(NotificationKind(kind)) if kind in NotificationKind else None
-    if entity is None:
-        return None
-    return next((agent for agent in agents.values() if agent.subscribes(entity)), None)
-
-
-def plan_kind(kind: str) -> TodayKind:
-    if kind == NotificationKind.CLASS:
-        return "class"
-    if kind == NotificationKind.ASSIGNMENT:
-        return "assignment"
-    return "reminder"
+def schedule_items(
+    db: Session, user_id: int, agents: dict[int, AgentInfo], day: date
+) -> list[TodayItem]:
+    sources = {}
+    for kind, entity in PLAN_KIND_ENTITY.items():
+        owner = next((agent for agent in agents.values() if agent.subscribes(entity)), None)
+        sources[kind] = owner.source() if owner else TodaySource()
+    courses = db.scalars(
+        select(Course).where(Course.user_id == user_id, Course.weekday == day.weekday())
+    )
+    items = [
+        TodayItem(
+            id=f"class:{course.id}:{day.isoformat()}",
+            time=datetime.combine(day, course.start_time, SEOUL).astimezone(UTC),
+            end_time=datetime.combine(day, course.end_time, SEOUL).astimezone(UTC),
+            kind="class",
+            title=course.name,
+            subtitle=course.room or "",
+            source=sources[NotificationKind.CLASS],
+            deeplink=class_deeplink(course.id),
+        )
+        for course in courses
+    ]
+    start, end = day_bounds(day)
+    assignments = db.scalars(
+        select(Assignment).where(
+            Assignment.user_id == user_id, Assignment.due_at >= start, Assignment.due_at < end
+        )
+    )
+    items.extend(
+        TodayItem(
+            id=f"assignment:{assignment.id}",
+            time=assignment.due_at,
+            kind="assignment",
+            title=assignment.title,
+            source=sources[NotificationKind.ASSIGNMENT],
+            done=assignment.done,
+            deeplink=assignment_deeplink(assignment.id),
+        )
+        for assignment in assignments
+    )
+    return items
 
 
 def plan_actions(plan: NotificationPlan) -> list[TodayAction]:
@@ -402,57 +429,76 @@ def plan_actions(plan: NotificationPlan) -> list[TodayAction]:
 
 
 def plan_items(
-    db: Session, user_id: int, agents: dict[int, AgentInfo], day: date
+    db: Session,
+    user_id: int,
+    agents: dict[int, AgentInfo],
+    day: date,
+    scheduled: list[TodayItem],
+    records: list[TodayItem],
 ) -> list[TodayItem]:
     start, end = day_bounds(day)
-    rows = list(
-        db.scalars(
-            select(NotificationPlan)
-            .where(
-                NotificationPlan.user_id == user_id,
-                NotificationPlan.fire_at >= start,
-                NotificationPlan.fire_at < end,
-                NotificationPlan.kind != NotificationKind.BRIEFING,
-                ~NotificationPlan.plan_id.startswith("record:"),
-            )
-            .order_by(NotificationPlan.fire_at, NotificationPlan.id)
-        )
+    by_link = {(item.kind, item.deeplink): item for item in scheduled}
+    by_record = {item.id: item for item in records}
+    links = {item.deeplink for item in scheduled if item.deeplink}
+    links.update(
+        f"dosirak://collections/{item.source.collection.id}"
+        for item in records
+        if item.source.collection is not None
     )
-    rows = [row for row in rows if row.agent_id is None or row.agent_id in agents]
-    # 시간표 알림은 같은 수업·과제에 여러 번 울릴 수 있다(예: 1일 전, 1시간 전). 하나만 남긴다.
-    latest: dict[tuple[str, str | None], NotificationPlan] = {}
-    kept: list[NotificationPlan] = []
+    rows = db.scalars(
+        select(NotificationPlan)
+        .where(
+            NotificationPlan.user_id == user_id,
+            NotificationPlan.kind != NotificationKind.BRIEFING,
+            or_(NotificationPlan.agent_id.is_(None), NotificationPlan.agent_id.in_(agents)),
+            or_(
+                (NotificationPlan.fire_at >= start) & (NotificationPlan.fire_at < end),
+                NotificationPlan.deeplink.in_(links),
+            ),
+        )
+        .order_by(NotificationPlan.fire_at, NotificationPlan.id)
+    )
+    standalone = []
+    class_notice = timedelta(minutes=MAX_CLASS_NOTIFY_MIN)
     for row in rows:
-        if row.kind in PLAN_KIND_ENTITY and row.deeplink:
-            latest[(row.kind, row.deeplink)] = row
+        if row.plan_id.startswith("record:"):
+            target = by_record.get(":".join(row.plan_id.split(":", 3)[:3]))
+        elif row.kind in PLAN_KIND_ENTITY:
+            target = by_link.get((row.kind, row.deeplink))
+            if target is None or target.time is None or row.fire_at > target.time:
+                continue
+            # 같은 수업의 딥링크는 매주 같으므로 이번 시작 시각의 알림만 붙인다.
+            if row.kind == NotificationKind.CLASS and row.fire_at < target.time - class_notice:
+                continue
         else:
-            kept.append(row)
-    kept.extend(latest.values())
+            if start <= row.fire_at < end:
+                standalone.append(row)
+            continue
+        if target is not None:
+            target.reminders.append(TodayReminder(id=row.plan_id, time=row.fire_at))
+    if not standalone:
+        return []
     claimed = set(
         db.scalars(
             select(NotificationActionClaim.plan_id).where(
                 NotificationActionClaim.user_id == user_id,
-                NotificationActionClaim.plan_id.in_([row.plan_id for row in kept]),
+                NotificationActionClaim.plan_id.in_([row.plan_id for row in standalone]),
             )
         )
     )
     items = []
-    for row in kept:
-        kind = plan_kind(row.kind)
-        agent = (
-            agents.get(row.agent_id) if row.agent_id is not None else plan_owner(row.kind, agents)
-        )
+    for row in standalone:
+        agent = agents.get(row.agent_id) if row.agent_id is not None else None
         done = row.plan_id in claimed
-        actions = [] if kind != "reminder" or row.agent_id is None or done else plan_actions(row)
         items.append(
             TodayItem(
                 id=f"plan:{row.id}",
                 time=row.fire_at,
-                kind=kind,
+                kind="reminder",
                 title=row.title,
                 subtitle=row.body,
                 source=agent.source() if agent else TodaySource(),
-                actions=actions,
+                actions=plan_actions(row) if agent and not done else [],
                 done=done,
                 deeplink=row.deeplink,
             )
@@ -523,9 +569,10 @@ def result_items(
 
 
 def is_task(item: TodayItem) -> bool:
-    """완료할 수 있는 항목(요약의 '남은 일'에 센다). 미루기만 되는 항목은 세지 않는다."""
-    return item.kind not in ("result", "class") and (
-        item.done or any(action.id != "snooze" for action in item.actions)
+    """시간표에서 완료할 수 있는 과제와 오늘에서 완료할 수 있는 항목을 센다."""
+    return item.kind == "assignment" or (
+        item.kind not in ("result", "class")
+        and (item.done or any(action.id != "snooze" for action in item.actions))
     )
 
 
@@ -545,6 +592,7 @@ def summary_line(items: list[TodayItem], day: date, now: datetime) -> str:
                 if item.time is not None
                 and item.time >= now
                 and not item.done
+                and not item.now
                 and item.kind != "result"
             ),
             key=sort_key,
@@ -574,11 +622,22 @@ def sort_key(item: TodayItem) -> tuple[Any, ...]:
 
 def build_today(db: Session, user_id: int, day: date, now: datetime) -> TodayOut:
     agents = enabled_agents(db, user_id)
+    scheduled = schedule_items(db, user_id, agents, day)
+    records = record_items(db, user_id, agents, day, now)
     items = [
-        *record_items(db, user_id, agents, day, now),
-        *plan_items(db, user_id, agents, day),
+        *scheduled,
+        *records,
+        *plan_items(db, user_id, agents, day, scheduled, records),
         *result_items(db, user_id, agents, day),
     ]
+    for item in items:
+        if item.end_time is not None and item.time is not None:
+            item.now = item.time <= now < item.end_time
+            item.past = item.end_time <= now
+        elif item.time is not None:
+            item.past = item.time < now
+        else:
+            item.past = item.overdue
     timeline = sorted((item for item in items if item.time is not None), key=sort_key)
     anytime = sorted(
         (item for item in items if item.time is None),

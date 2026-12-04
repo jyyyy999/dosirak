@@ -2240,6 +2240,11 @@ export interface components {
              */
             time: string | null;
             /**
+             * End Time
+             * @description 일정 종료 시각(UTC)
+             */
+            end_time?: string | null;
+            /**
              * Kind
              * @enum {string}
              */
@@ -2259,6 +2264,19 @@ export interface components {
              * @default false
              */
             done: boolean;
+            /**
+             * Past
+             * @default false
+             */
+            past: boolean;
+            /**
+             * Now
+             * @description 현재 진행 중인 수업
+             * @default false
+             */
+            now: boolean;
+            /** Reminders */
+            reminders?: components["schemas"]["TodayReminder"][];
             /**
              * Overdue
              * @description 기한이 지났는데 아직 끝나지 않음
@@ -2290,6 +2308,16 @@ export interface components {
              * @description '오늘 중' 그룹(시각 없음·기한 지남)
              */
             anytime: components["schemas"]["TodayItem"][];
+        };
+        /** TodayReminder */
+        TodayReminder: {
+            /** Id */
+            id: string;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
         };
         /** TodaySettingsIn */
         TodaySettingsIn: {
