@@ -59,6 +59,16 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "3b48dac9-0b92-48a6-9428-ce25f12bfcff"
+      }
+    },
+    "owner": "jeyoung0606",
+    "runtimeVersion": "exposdk:58.0.0",
+    "updates": {
+      "url": "https://u.expo.dev/3b48dac9-0b92-48a6-9428-ce25f12bfcff"
     }
   }
 }
