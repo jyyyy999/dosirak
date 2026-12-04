@@ -8,10 +8,9 @@ import { useBlocks } from '../queries';
 import type { AgentDetail, AgentConfig } from '../types';
 import { Sheet } from './FriendlyControls';
 import { SlotPicker } from './SlotPicker';
-import { localSentence, readPath, replaceAt, type Sentence, type SentencePart } from './sentence';
-import { slotLabel, friendly } from './slots';
+import { localSentence, readPath, replaceAt, type Blank, type Sentence } from './sentence';
+import { slotLabel, friendly, timingWord } from './slots';
 import { UpcomingCard } from './UpcomingCard';
-type Blank = Extract<SentencePart, { slot: unknown }>;
 export function SentenceCard({
   agent,
   onAdvanced,
@@ -226,6 +225,7 @@ export function SentenceCard({
           <Text>{edit.part.slot.description ?? '원하는 값을 골라 주세요.'}</Text>
           <SlotPicker
             {...choices(edit.part)}
+            timing={timingWord(edit.part.path)}
             value={edit.value}
             onChange={(value) => setEdit({ ...edit, value })}
           />

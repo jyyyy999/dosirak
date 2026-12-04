@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import { SlotPicker } from '../SlotPicker';
-import type { Slot } from '../slots';
+import { makeSlot, timingWord, type Slot } from '../slots';
+import { ConfigField } from '../Form';
+import type { Ingredient } from '../catalog';
 import { SentenceCard } from '../SentenceCard';
 import { mockApi, renderScreen } from '@/testing/render';
 import type { AgentDetail } from '@/features/types';
@@ -132,4 +134,96 @@ it('문장 편집, 미저장 확인, 예시 미리보기, 변경 확인과 시�
     }),
   );
   alert.mockRestore();
+});
+it('서버가 준 title·unit을 먼저 쓰고, 없을 때만 대체 이름을 쓴다', () => {
+  const meta = {
+    name: 'schedule_plan',
+    display_name: '시간표 알림',
+    config_schema: { type: 'object', properties: {} },
+  } as Ingredient;
+  const served = makeSlot(
+    'assignment_remind_before_hours',
+    'assignment_remind_before_hours',
+    { type: 'array', title: '과제 알림 시점', unit: '시간', items: { type: 'integer' } },
+    meta,
+    [24],
+  );
+  expect(served).toMatchObject({ title: '과제 알림 시점', unit: '시간', multiple: true });
+  expect(
+    makeSlot(
+      'days_ahead',
+      'days_ahead',
+      { type: 'integer', title: '계획 기간', unit: '일' },
+      meta,
+      7,
+    ),
+  ).toMatchObject({ title: '계획 기간', unit: '일', kind: 'number' });
+  // 영어 title은 버리고 대체 이름을 쓴다.
+  expect(
+    makeSlot('collection', 'collection', { type: 'string', title: 'Collection' }, meta, 'meds'),
+  ).toMatchObject({ title: '냉장고 기록', kind: 'collection' });
+});
+it('시점 목록은 단위가 붙은 칩으로 추가·삭제한다', async () => {
+  const changed = jest.fn();
+  function TimingPicker() {
+    const [v, set] = useState<unknown>([24, 1]);
+    return (
+      <SlotPicker
+        slot={{ kind: 'number', title: '과제 알림 시점', unit: '시간', multiple: true, minimum: 1 }}
+        value={v}
+        timing={timingWord(['steps', 0, 'config', 'assignment_remind_before_hours'])}
+        onChange={(next) => {
+          set(next);
+          changed(next);
+        }}
+      />
+    );
+  }
+  await render(<TimingPicker />);
+  expect(screen.getByText('24시간 전 ✕')).toBeOnTheScreen();
+  expect(screen.queryByText(/항목 (추가|삭제)/)).toBeNull();
+  await fireEvent.press(screen.getByLabelText('1시간 전 지우기'));
+  expect(changed).toHaveBeenLastCalledWith([24]);
+  await fireEvent.press(screen.getByText('+ 시점 추가'));
+  expect(changed).toHaveBeenLastCalledWith([24, 1]);
+});
+it('재료 설정 시트는 영어 변수명 없이 한국어 이름과 단위를 보여준다', async () => {
+  const meta = {
+    name: 'schedule_plan',
+    display_name: '시간표 알림',
+    category: '언제',
+    icon: 'calendar',
+    description: '수업과 과제 알림을 계획해요',
+    field_refs: [],
+    text_templates: [],
+    config_schema: {
+      type: 'object',
+      properties: {
+        days_ahead: { type: 'integer', title: '계획 기간', unit: '일', default: 7 },
+        assignment_remind_before_hours: {
+          type: 'array',
+          title: '과제 알림 시점',
+          unit: '시간',
+          items: { type: 'integer' },
+          default: [72, 24],
+        },
+      },
+    },
+  } as Ingredient;
+  await render(
+    <ConfigField
+      meta={meta}
+      path=""
+      schema={meta.config_schema}
+      value={{}}
+      fields={[]}
+      collections={[]}
+      onChange={jest.fn()}
+    />,
+  );
+  expect(screen.getByText('계획 기간')).toBeOnTheScreen();
+  expect(screen.getByText('일')).toBeOnTheScreen();
+  expect(screen.getByText('72시간 전 ✕')).toBeOnTheScreen();
+  expect(screen.getByText('+ 시점 추가')).toBeOnTheScreen();
+  expect(screen.queryByText(/[a-z]+_[a-z]+/)).toBeNull();
 });

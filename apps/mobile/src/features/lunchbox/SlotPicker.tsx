@@ -11,11 +11,14 @@ export function SlotPicker({
   value,
   onChange,
   fields = [],
+  timing = '',
 }: {
   slot: Slot;
   value: unknown;
   onChange: (v: unknown) => void;
   fields?: Choice[];
+  /** 시점 목록 칩 숫자 뒤에 붙일 말(예: " 전") */
+  timing?: string;
 }) {
   const [editingIndex, setEditingIndex] = useState<number | null>(null),
     [cursor, setCursor] = useState<{ start: number; end: number }>();
@@ -78,7 +81,7 @@ export function SlotPicker({
       multiple: false,
       kind: slot.kind === 'times' ? ('time' as const) : slot.kind,
     };
-    const timing = child.unit?.includes('전') || child.kind === 'duration';
+    const timed = timing !== '' || child.kind === 'duration' || /시점/.test(slot.title);
     return (
       <View className="gap-3">
         <View className={wrap}>
@@ -86,7 +89,10 @@ export function SlotPicker({
             <Chip
               key={i}
               selected
-              label={slotLabel(child, v) + ' ✕'}
+              label={slotLabel(child, v) + (typeof v === 'number' ? timing : '') + ' ✕'}
+              accessibilityLabel={
+                slotLabel(child, v) + (typeof v === 'number' ? timing : '') + ' 지우기'
+              }
               onPress={() => {
                 setEditingIndex(null);
                 onChange(list.filter((_, j) => i !== j));
@@ -111,7 +117,7 @@ export function SlotPicker({
           </>
         ) : (
           <Chip
-            label={timing ? '+ 시점 추가' : child.kind === 'time' ? '+ 시간 추가' : '+ 선택 추가'}
+            label={timed ? '+ 시점 추가' : child.kind === 'time' ? '+ 시간 추가' : '+ 선택 추가'}
             onPress={() => {
               const first =
                 child.kind === 'time'

@@ -1,87 +1,21 @@
+import type { Schemas } from '@/api/client';
 import type { Ingredient, Schema } from './catalog';
 
-export type Choice = { value: string | number | boolean; label: string };
-export type SlotKind =
-  | 'collection'
-  | 'field'
-  | 'values'
-  | 'time'
-  | 'times'
-  | 'weekdays'
-  | 'duration'
-  | 'number'
-  | 'text_template'
-  | 'text';
-export type Slot = {
-  kind: SlotKind;
-  title: string;
-  description?: string;
-  options?: Choice[];
-  unit?: string;
-  multiple?: boolean;
-  minimum?: number;
-  maximum?: number;
-  step?: number;
-};
+/** 서버 `GET /agents/{id}/sentence`의 빈칸 계약. 로컬 문장(서버 실패 시)도 같은 모양으로 만든다. */
+export type Slot = Schemas['Slot'];
+export type SlotKind = Slot['kind'];
+export type Choice = Schemas['Choice'];
 export const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((value, i) => ({
   value,
   label: '월화수목금토일'[i] + '요일',
 }));
+// 서버 /blocks가 모든 재료 설정에 한국어 title·unit을 준다. 아래는 title이 비었을 때만 쓰는 대체 이름이다.
 const titles: Record<string, string> = {
   collection: '냉장고 기록',
   field: '기록 항목',
-  before: '미리 알릴 시점',
   times: '알림 시각',
   time: '알림 시각',
   weekdays: '알림 요일',
-  days_ahead: '계획 기간',
-  assignment_remind_before_hours: '과제 알림 시점',
-  briefing_enabled: '아침 브리핑',
-  briefing_time: '아침 브리핑 시각',
-  briefing_on_weekends: '주말 브리핑',
-  title_template: '알림 제목',
-  body_template: '알림 내용',
-  monthly_budget: '월 예산',
-  thresholds_percent: '알림 기준',
-  actions: '알림 버튼',
-  schedules: '반복 알림',
-  quiet_hours: '조용한 시간',
-  start: '시작 시각',
-  end: '종료 시각',
-  escalation: '다시 알릴 시점',
-  rules: '조건',
-  match: '조건 조합',
-  op: '비교 방식',
-  value: '비교할 값',
-  period: '집계 기간',
-  when_field: '알림 날짜 항목',
-  minutes: '시간 조정',
-  to: '옮길 시각',
-  id: '버튼 동작',
-  repeat: '반복 방식',
-  escalation_mode: '다시 알리는 방식',
-  dedup_fields: '중복을 확인할 항목',
-  where: '기록 조건',
-  shift_if: '알림을 옮길 조건',
-  when: '적용 조건',
-  active_from: '시작일',
-  active_until: '종료일',
-  yearly: '매년 반복',
-  summary_type: '요약 방식',
-  comparison: '비교 기준',
-  enabled: '사용 여부',
-  use_llm: '자동 설명',
-  last_interval_minutes: '마지막 알림 간격',
-  title: '제목',
-  body: '내용',
-  sum_field: '합산할 항목',
-  until_field: '완료 표시 항목',
-  date_field: '기준 날짜',
-  target: '목표',
-  threshold: '알림 기준',
-  label: '표시 이름',
-  model_tier: '분석 방식',
-  min_confidence: '최소 확신도',
 };
 const terms: Record<string, string> = {
   week: '주간',
@@ -167,19 +101,22 @@ export function makeSlot(
   else if (meta.text_templates?.includes(path) || key.endsWith('_template')) kind = 'text_template';
   const desc = friendly(schema.description?.split(/[.(。]/)[0]?.trim());
   const title = friendly(schema.title) ?? titles[key] ?? desc ?? '설정 값';
-  const unit = key.endsWith('_hours')
-    ? '시간 전'
-    : key.endsWith('_percent')
-      ? '%'
-      : key.includes('budget')
-        ? '원'
-        : key.includes('days')
-          ? '일'
-          : key.includes('chars')
-            ? '자'
-            : kind === 'duration'
-              ? '분'
-              : undefined;
+  const unit =
+    schema.unit ??
+    item.unit ??
+    (key.endsWith('_hours')
+      ? '시간'
+      : key.endsWith('_percent')
+        ? '%'
+        : key.includes('budget')
+          ? '원'
+          : key.includes('days')
+            ? '일'
+            : key.includes('chars')
+              ? '자'
+              : kind === 'duration'
+                ? '분'
+                : undefined);
   return {
     kind,
     title,
@@ -197,6 +134,17 @@ export function makeSlot(
         (/^[0-9<>=!]+$/.test(String(v)) ? String(v) : '선택 ' + (i + 1)),
     })),
   };
+}
+/** 시점 목록 칩에 붙일 말. 마감·시작 "전" 목록은 "24시간 전"처럼 보이게 한다. */
+export function timingWord(path: readonly (string | number)[] | string): string {
+  const key = typeof path === 'string' ? path : path.filter((k) => typeof k === 'string').pop();
+  return /before/.test(
+    String(key ?? '')
+      .split('.')
+      .pop() ?? '',
+  )
+    ? ' 전'
+    : '';
 }
 export function slotLabel(slot: Slot, value: unknown): string {
   if (Array.isArray(value))

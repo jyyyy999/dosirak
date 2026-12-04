@@ -194,8 +194,8 @@ export function Editor({ mode, ingredients }: { mode: EditorMode; ingredients: I
   }
   return (
     <>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 p-4">
-        {mode.kind === 'agent' && (
+      {mode.kind === 'agent' && (
+        <View className="border-b border-gray-100 bg-white px-4 pb-3 pt-4">
           <TalkButton
             onPress={() => {
               const open = () => router.push(`/agents/${mode.agent.id}/edit`);
@@ -213,9 +213,11 @@ export function Editor({ mode, ingredients }: { mode: EditorMode; ingredients: I
               else open();
             }}
           />
-        )}
+        </View>
+      )}
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 p-4">
         {mode.kind === 'draft' && <Text>아직 저장하지 않은 반찬이에요</Text>}
-        {moving && <Text>같은 줄에서 옮길 위치의 +를 누르세요</Text>}
+        {moving && <Text>같은 줄에서 옮길 위치의 추가 버튼을 누르세요</Text>}
         {(['steps', 'outputs'] as const).map((section) => {
           const items = config[section] ?? [];
           let recordSource: unknown;

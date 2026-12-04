@@ -60,7 +60,8 @@ const symbols = {
   tags: IconTags,
   pencil: IconPencil,
 } as const;
-export function Glyph({ name, color = '#2563eb' }: { name: keyof typeof symbols; color?: string }) {
+export type GlyphName = keyof typeof symbols;
+export function Glyph({ name, color = '#2563eb' }: { name: GlyphName; color?: string }) {
   const Icon = symbols[name];
   return <Icon size={22} color={color} stroke={2} />;
 }
@@ -81,6 +82,47 @@ export function CategoryIcon({ category, iconKey }: { category?: string; iconKey
     />
   );
 }
+/** 도시락 아이콘으로 고를 수 있는 앱 아이콘 */
+export const boxIcons: GlyphName[] = [
+  'basket',
+  'wallet',
+  'calendar',
+  'checklist',
+  'notes',
+  'bell',
+  'receipt',
+  'report',
+  'repeat',
+  'tags',
+];
+export function IconPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (icon: GlyphName) => void;
+}) {
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {boxIcons.map((name) => {
+        const selected = name === value;
+        return (
+          <Pressable
+            key={name}
+            testID={'icon-' + name}
+            accessibilityRole="button"
+            accessibilityLabel={'아이콘 ' + (boxIcons.indexOf(name) + 1)}
+            accessibilityState={{ selected }}
+            onPress={() => onChange(name)}
+            className={`h-12 w-12 items-center justify-center rounded-full ${selected ? 'bg-blue-600' : 'bg-blue-50'}`}
+          >
+            <Glyph name={name} color={selected ? 'white' : '#2563eb'} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 export function TalkButton({ onPress }: { onPress: () => void }) {
   return (
     <Pressable
@@ -90,7 +132,7 @@ export function TalkButton({ onPress }: { onPress: () => void }) {
       className="flex-row items-center justify-center gap-2 rounded-2xl bg-blue-600 p-4"
     >
       <Glyph name="talk" color="white" />
-      <Text className="text-lg font-bold text-white">말로 고치기</Text>
+      <Text className="text-lg font-bold text-white">말로 바꾸기</Text>
     </Pressable>
   );
 }
@@ -100,8 +142,10 @@ export function Chip({
   check = false,
   onPress,
   icon,
+  accessibilityLabel,
 }: {
   label: string;
+  accessibilityLabel?: string;
   selected?: boolean;
   check?: boolean;
   onPress: () => void;
@@ -110,6 +154,7 @@ export function Chip({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
       onPress={onPress}
       className={`flex-row items-center gap-2 rounded-2xl px-4 py-3 ${selected ? 'bg-blue-600' : 'bg-blue-50'}`}

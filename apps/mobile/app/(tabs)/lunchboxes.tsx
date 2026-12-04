@@ -5,7 +5,8 @@ import { Alert, Text, TextInput, View } from 'react-native';
 import { apiFetch, type Schemas } from '@/api/client';
 import { Card, Screen, Header, Button } from '@/components/ui';
 import { Action, message, useBoxes } from '@/features/lunchbox/common';
-import { icon, move, type Box } from '@/features/lunchbox/catalog';
+import { move, type Box } from '@/features/lunchbox/catalog';
+import { CategoryIcon, IconPicker } from '@/features/lunchbox/FriendlyControls';
 
 export default function Lunchboxes() {
   const boxes = useBoxes(),
@@ -116,7 +117,8 @@ export default function Lunchboxes() {
         <Card key={box.id}>
           <Action
             disabled={busy}
-            label={icon(box.icon) + ' ' + box.name}
+            icon={<CategoryIcon iconKey={box.icon} />}
+            label={box.name}
             onPress={() => choose(box, index)}
             onLongPress={() => setOrdering(index)}
           />
@@ -146,7 +148,7 @@ export default function Lunchboxes() {
         </Card>
       ))}
       {boxes.data && (
-        <Action label="도시락 추가" onPress={() => setEdit({ name: '', icon: '🍱' })} />
+        <Action label="도시락 추가" onPress={() => setEdit({ name: '', icon: 'basket' })} />
       )}
       {edit && (
         <Card>
@@ -156,11 +158,7 @@ export default function Lunchboxes() {
             value={edit.name}
             onChangeText={(name) => setEdit({ ...edit, name })}
           />
-          <TextInput
-            accessibilityLabel="아이콘"
-            value={edit.icon}
-            onChangeText={(icon) => setEdit({ ...edit, icon })}
-          />
+          <IconPicker value={edit.icon} onChange={(icon) => setEdit({ ...edit, icon })} />
           <Action
             label="저장"
             disabled={busy || !edit.name.trim() || !edit.icon.trim()}

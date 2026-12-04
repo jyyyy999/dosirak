@@ -2,7 +2,7 @@ import { Text, View } from 'react-native';
 import { Chip } from './FriendlyControls';
 import { SlotPicker } from './SlotPicker';
 import { type Ingredient, type Schema } from './catalog';
-import { makeSlot, resolve, type Choice } from './slots';
+import { makeSlot, resolve, timingWord, type Choice } from './slots';
 type Props = {
   meta: Ingredient;
   schema: Schema;
@@ -68,7 +68,7 @@ export function ConfigField(props: Props) {
     schema.type === 'object' ||
     (value != null && typeof value === 'object' && !Array.isArray(value))
   )
-    return <Text>{slot.title}은 말로 고칠 수 있어요.</Text>;
+    return <Text>{slot.title} 설정은 말로 바꾸기에서 고칠 수 있어요.</Text>;
   if (slot.kind === 'collection') slot.options = collections;
   if (slot.kind === 'field') slot.options = fields;
   return (
@@ -77,7 +77,13 @@ export function ConfigField(props: Props) {
       <Text className="text-base text-gray-600">
         {slot.description ?? slot.title + ' 설정을 골라 주세요.'}
       </Text>
-      <SlotPicker slot={slot} fields={fields} value={value} onChange={onChange} />
+      <SlotPicker
+        slot={slot}
+        fields={fields}
+        value={value}
+        onChange={onChange}
+        timing={timingWord(path)}
+      />
     </View>
   );
 }

@@ -1,12 +1,14 @@
 import type { AgentConfig, OutputSpec } from '../types';
+import type { Schemas } from '@/api/client';
 import { describeTrigger } from '@/lib/configView';
 import { type Ingredient, type Schema } from './catalog';
-import { makeSlot, resolve, type Slot } from './slots';
-// TODO(u1a): 서버 병합 후 생성된 OpenAPI 타입으로 교체한다. path는 설정 루트 기준이다.
-export type SentencePart =
-  { text: string } | { slot: Slot; path: (string | number)[]; value?: unknown };
-export type Sentence = { parts: SentencePart[] };
-export type Upcoming = { assumed_record: boolean; events: { text: string }[] };
+import { makeSlot, resolve } from './slots';
+/** 서버 문장 계약(`GET /agents/{id}/sentence`). path는 설정 루트 기준이다. */
+export type Sentence = Schemas['Sentence'];
+export type SentencePart = Sentence['parts'][number];
+export type Blank = Schemas['SlotPart'];
+/** `POST /agents/{id}/preview` 응답 */
+export type Upcoming = Schemas['UpcomingOut'];
 export function readPath(root: unknown, path: (string | number)[]): unknown {
   return path.reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], root);
 }
@@ -36,7 +38,7 @@ export function localSentence(config: AgentConfig, metadata: Ingredient[]): Sent
         meta?.display_name ??
         (meta as (Ingredient & { label?: string }) | undefined)?.label ??
         '재료';
-      const blanks: Extract<SentencePart, { slot: Slot }>[] = [];
+      const blanks: Blank[] = [];
       function collect(
         key: string,
         path: (string | number)[],
