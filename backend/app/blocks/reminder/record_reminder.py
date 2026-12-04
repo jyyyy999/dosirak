@@ -31,28 +31,36 @@ NextDay = Annotated[str, Field(pattern=r"^다음날 (?:[01]\d|2[0-3]):[0-5]\d$")
 
 
 class QuietHours(EmptyConfig):
-    start: Wall = "23:00"
-    end: Wall = "07:30"
+    start: Wall = Field(default="23:00", title="시작 시각")
+    end: Wall = Field(default="07:30", title="종료 시각")
 
 
 class Button(EmptyConfig):
-    id: Literal["done", "snooze"]
-    label: str = Field(min_length=1, max_length=20)
-    minutes: Minutes = 10
+    id: Literal["done", "snooze"] = Field(title="버튼 동작")
+    label: str = Field(title="버튼 이름", min_length=1, max_length=20)
+    minutes: Minutes = Field(default=10, title="미루는 시간", json_schema_extra={"unit": "분"})
 
 
 class ShiftRule(EmptyConfig):
     """조건이 참이면 알림 기준 시각(when_field)을 옮긴다. 기록 값은 바꾸지 않는다."""
 
     when: Rules = Field(
+        title="적용 조건",
         description=(
             "이 조건이 참이면 옮긴다. 다른 기록 참조(exists_in·not_exists_in)를 쓰면 "
             "기준 날짜는 이 기록의 알림 날짜다"
-        )
+        ),
     )
-    to: Wall | None = Field(default=None, description="같은 날 이 시각(HH:MM, 서울)으로 옮긴다")
+    to: Wall | None = Field(
+        title="옮길 시각", default=None, description="같은 날 이 시각(HH:MM, 서울)으로 옮긴다"
+    )
     minutes: int | None = Field(
-        default=None, ge=-1440, le=1440, description="또는 이만큼(분) 옮긴다. 음수는 앞당김"
+        title="옮길 시간",
+        json_schema_extra={"unit": "분"},
+        default=None,
+        ge=-1440,
+        le=1440,
+        description="또는 이만큼(분) 옮긴다. 음수는 앞당김",
     )
 
     @model_validator(mode="after")
@@ -70,21 +78,30 @@ class ShiftRule(EmptyConfig):
 
 
 class ReminderConfig(EmptyConfig):
-    where: Rules | None = None
-    collection: str
-    when_field: str
-    until_field: str | None = None
-    repeat: Literal["once", "yearly"] = "once"
+    where: Rules | None = Field(default=None, title="기록 조건")
+    collection: str = Field(title="냉장고 기록")
+    when_field: str = Field(title="알림 날짜 항목")
+    until_field: str | None = Field(default=None, title="완료 표시 항목")
+    repeat: Literal["once", "yearly"] = Field(default="once", title="반복 방식")
     _periods: Periods = PrivateAttr(default=())
 
-    title_template: str = Field(default="마감 알림", max_length=200)
-    body_template: str = Field(default="", max_length=2000)
-    before: list[Minutes] = Field(default_factory=list, max_length=20)
-    escalation: list[Minutes | NextDay] = Field(
-        default_factory=lambda: [30, 60, 180, "다음날 08:00"], max_length=20
+    title_template: str = Field(title="알림 제목", default="마감 알림", max_length=200)
+    body_template: str = Field(title="알림 내용", default="", max_length=2000)
+    before: list[Minutes] = Field(
+        title="미리 알릴 시점",
+        json_schema_extra={"unit": "분"},
+        default_factory=list,
+        max_length=20,
     )
-    quiet_hours: QuietHours = Field(default_factory=QuietHours)
+    escalation: list[Minutes | NextDay] = Field(
+        title="다시 알릴 시점",
+        json_schema_extra={"unit": "분"},
+        default_factory=lambda: [30, 60, 180, "다음날 08:00"],
+        max_length=20,
+    )
+    quiet_hours: QuietHours = Field(title="조용한 시간", default_factory=QuietHours)
     actions: list[Button] = Field(
+        title="알림 버튼",
         default_factory=lambda: [
             Button(id="done", label="완료"),
             Button(id="snooze", label="미루기"),
@@ -92,6 +109,7 @@ class ReminderConfig(EmptyConfig):
         max_length=2,
     )
     shift_if: list[ShiftRule] = Field(
+        title="알림을 옮길 조건",
         default_factory=list,
         max_length=5,
         description=(

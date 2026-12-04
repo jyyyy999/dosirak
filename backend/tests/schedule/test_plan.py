@@ -102,6 +102,14 @@ def test_class_notify_zero_fires_at_start() -> None:
     assert item.title == "자료구조 수업 시작"
 
 
+def test_agent_notify_before_overrides_each_course() -> None:
+    (item,) = build_plan(
+        [course(weekday=0, notify=10)], [], config(days_ahead=1, notify_before_min=30), NOW
+    )
+    assert item.fire_at == seoul(11, 30, 8, 30)
+    assert item.title == "자료구조 수업 30분 전"
+
+
 def test_class_notify_is_capped_at_180_minutes() -> None:
     (item,) = build_plan([course(weekday=0, notify=600)], [], config(days_ahead=1), NOW)
     assert item.fire_at == seoul(11, 30, 6, 0)

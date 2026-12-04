@@ -24,13 +24,17 @@ _VARIABLE = re.compile(r"\{([^{}]+)\}")
 
 
 class NotionExportConfig(EmptyConfig):
-    enabled: bool = Field(default=False, description="노션 내보내기 사용 여부(기본 꺼짐)")
+    enabled: bool = Field(
+        title="노션 내보내기", default=False, description="노션 내보내기 사용 여부(기본 꺼짐)"
+    )
     parent_page_id: str = Field(
+        title="노션 부모 페이지",
         default="",
         max_length=300,
         description="요약 페이지를 넣을 노션 부모 페이지 id 또는 URL(통합에 공유돼 있어야 함)",
     )
     path_template: str = Field(
+        title="페이지 경로",
         default="수업정리/{과목}/{날짜}",
         min_length=1,
         max_length=200,
@@ -40,7 +44,9 @@ class NotionExportConfig(EmptyConfig):
         ),
     )
     collection: str | None = Field(
-        default=None, description="경로 값을 읽을 기록의 컬렉션 키. null이면 첫 기록 후보"
+        title="경로 값을 읽을 기록",
+        default=None,
+        description="경로 값을 읽을 기록의 컬렉션 키. null이면 첫 기록 후보",
     )
 
     @field_validator("parent_page_id")

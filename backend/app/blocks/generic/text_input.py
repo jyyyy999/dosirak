@@ -9,8 +9,14 @@ from app.schemas.data import DataKey
 
 
 class TextConfig(EmptyConfig):
-    max_chars: int = Field(default=2000, gt=0, description="정리한 입력의 최대 글자 수")
-    strip: bool = Field(default=True, description="공백과 빈 줄 정리")
+    max_chars: int = Field(
+        title="최대 글자 수",
+        json_schema_extra={"unit": "자"},
+        default=2000,
+        gt=0,
+        description="정리한 입력의 최대 글자 수",
+    )
+    strip: bool = Field(title="공백 정리", default=True, description="공백과 빈 줄 정리")
 
 
 @register_block

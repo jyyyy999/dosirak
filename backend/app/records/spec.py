@@ -192,9 +192,11 @@ class CollectionDisplay(_Strict):
 
 
 class ViewFilter(_Strict):
-    field: str
-    op: Literal["=", "!=", "<", ">", "오늘", "이번주", "지남", "비어있음"]
-    value: str | int | float | bool | list[str] | None = None
+    field: str = Field(title="기록 항목")
+    op: Literal["=", "!=", "<", ">", "오늘", "이번주", "지남", "비어있음"] = Field(
+        title="비교 방식"
+    )
+    value: str | int | float | bool | list[str] | None = Field(default=None, title="비교할 값")
 
 
 class ViewSort(_Strict):

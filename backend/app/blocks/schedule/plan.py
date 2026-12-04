@@ -7,7 +7,7 @@ plan_id는 알림 내용(종류·원본 id·시각·제목·본문·딥링크)�
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 
 from app.blocks.schedule.config import MAX_CLASS_NOTIFY_MIN, SchedulePlanConfig
@@ -254,6 +254,9 @@ def build_plan(
     if now.tzinfo is None:
         raise ValueError("now는 tz 정보가 있어야 합니다.")
     end = now + timedelta(days=config.days_ahead)
+    if config.notify_before_min is not None:
+        # 반찬에서 정한 수업 알림 시점이 있으면 과목별 설정보다 먼저 쓴다.
+        courses = [replace(c, notify_before_min=config.notify_before_min) for c in courses]
     course_names = {c.id: c.name for c in courses}
     items = [
         *class_items(courses, now, end),

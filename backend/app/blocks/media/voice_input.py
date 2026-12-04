@@ -37,10 +37,18 @@ class AudioPayload(BaseModel):
 
 class VoiceInputConfig(EmptyConfig):
     max_minutes: int = Field(
-        default=MAX_MINUTES, ge=1, le=MAX_MINUTES, description="받을 수 있는 녹음 길이(분)"
+        title="최대 녹음 길이",
+        json_schema_extra={"unit": "분"},
+        default=MAX_MINUTES,
+        ge=1,
+        le=MAX_MINUTES,
+        description="받을 수 있는 녹음 길이(분)",
     )
     language: str = Field(
-        default="ko", pattern=r"^[a-z]{2}$", description="녹음 언어(ISO 639-1, 예: ko, en)"
+        title="녹음 언어",
+        default="ko",
+        pattern=r"^[a-z]{2}$",
+        description="녹음 언어(ISO 639-1, 예: ko, en)",
     )
 
 

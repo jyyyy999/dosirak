@@ -13,15 +13,28 @@ from .keys import CHUNKS, TRANSCRIPT, LectureTranscript
 
 class ChunkTextConfig(EmptyConfig):
     unit: Literal["minutes", "chars"] = Field(
+        title="나누는 기준",
         default="minutes",
         description=(
             "나누는 기준. minutes=녹음 시간 단위(받아쓰기 'transcript'가 있을 때), "
             "chars=글자 수 단위. 시간 정보가 없는 글은 minutes여도 글자 수로 나눈다"
         ),
     )
-    minutes: int = Field(default=20, ge=1, le=180, description="unit=minutes일 때 조각 길이(분)")
+    minutes: int = Field(
+        title="조각 길이",
+        json_schema_extra={"unit": "분"},
+        default=20,
+        ge=1,
+        le=180,
+        description="unit=minutes일 때 조각 길이(분)",
+    )
     chars: int = Field(
-        default=6000, ge=200, le=50_000, description="unit=chars(또는 시간 정보 없음)일 때 글자 수"
+        title="조각 글자 수",
+        json_schema_extra={"unit": "자"},
+        default=6000,
+        ge=200,
+        le=50_000,
+        description="unit=chars(또는 시간 정보 없음)일 때 글자 수",
     )
 
 

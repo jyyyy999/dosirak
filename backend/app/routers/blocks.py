@@ -3,9 +3,9 @@
 from typing import Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app.catalog import CATALOG, field_refs
+from app.catalog import CATALOG, SENTENCES, field_refs
 from app.deps import CurrentUser
 from app.engine.block import BLOCK_REGISTRY
 
@@ -22,6 +22,10 @@ class BlockMetadata(BaseModel):
     label: str
     description: str
     config_schema: dict[str, Any]
+    sentence: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="문장 틀. {text} 또는 {slot: config 경로, kind} 순서열(app.catalog.SENTENCES)",
+    )
 
 
 router = APIRouter(tags=["blocks"])
@@ -41,6 +45,7 @@ def block_metadata(name: str) -> BlockMetadata:
         field_refs=field_refs(name),
         text_templates=[k for k in block.config_schema.model_fields if k.endswith("_template")],
         config_schema=block.config_schema.model_json_schema(),
+        sentence=SENTENCES.get(name, []),
     )
 
 

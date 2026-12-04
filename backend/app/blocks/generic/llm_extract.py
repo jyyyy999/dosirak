@@ -14,13 +14,17 @@ from .dates import resolve_occurred_at
 
 
 class ExtractConfig(EmptyConfig):
-    collection: str = Field(min_length=1, description="기록을 추출할 컬렉션 키")
-    instructions: str = Field(default="", description="기록 추출에 반영할 추가 지시문")
+    collection: str = Field(
+        title="기록할 냉장고", min_length=1, description="기록을 추출할 컬렉션 키"
+    )
+    instructions: str = Field(
+        title="추가 지시", default="", description="기록 추출에 반영할 추가 지시문"
+    )
     model_tier: Literal["small", "smart"] = Field(
-        default="small", description="추출에 사용할 모델 등급"
+        title="분석 방식", default="small", description="추출에 사용할 모델 등급"
     )
     few_shot: list[dict[str, Any]] = Field(
-        default_factory=list, description="입력과 추출 결과 예시 목록"
+        title="예시", default_factory=list, description="입력과 추출 결과 예시 목록"
     )
 
 

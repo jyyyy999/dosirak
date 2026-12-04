@@ -345,4 +345,11 @@ def card_summary(
             )
     if isinstance(title := values.get("title"), str) and title:
         return title
+    if values and block:
+        # 값을 하나라도 정한 재료는 설명 대신 문장 틀에 값을 채워 보여준다.
+        # 값이 없으면 모바일 cardSummary.ts와 같은 설명 문구를 유지한다(공동 스냅샷).
+        from app.friendly.sentence import SENTENCES, block_text
+
+        if block in SENTENCES:
+            return block_text(block, values, collections)
     return (meta.description or meta.display_name if meta else "") or "알 수 없는 재료"

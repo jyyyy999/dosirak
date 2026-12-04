@@ -21,15 +21,29 @@ MAP_PROMPT = (
 
 
 class SummarizeConfig(PeriodConfig):
-    collection: str | None = Field(default=None, description="기간 기록을 읽을 컬렉션 키")
-    style: str = Field(default="", description="원하는 요약 문체")
-    max_chars: int = Field(default=300, gt=0, description="요약문의 최대 글자 수")
+    collection: str | None = Field(
+        title="요약할 기록", default=None, description="기간 기록을 읽을 컬렉션 키"
+    )
+    style: str = Field(title="문체", default="", description="원하는 요약 문체")
+    max_chars: int = Field(
+        title="최대 글자 수",
+        json_schema_extra={"unit": "자"},
+        default=300,
+        gt=0,
+        description="요약문의 최대 글자 수",
+    )
 
-    format: Literal["개조식", "서술형", "표"] = Field(default="개조식", description="요약 형식")
-    length: str = Field(default="짧게", description="원하는 요약 길이")
-    tone: str = Field(default="담백하게", description="요약에 사용할 말투")
-    instructions: str = Field(default="", description="요약에 반영할 추가 지시문")
-    style_examples: list[str] = Field(default_factory=list, description="문체 참고용 예시 노트")
+    format: Literal["개조식", "서술형", "표"] = Field(
+        title="요약 형식", default="개조식", description="요약 형식"
+    )
+    length: str = Field(title="요약 길이", default="짧게", description="원하는 요약 길이")
+    tone: str = Field(title="말투", default="담백하게", description="요약에 사용할 말투")
+    instructions: str = Field(
+        title="추가 지시", default="", description="요약에 반영할 추가 지시문"
+    )
+    style_examples: list[str] = Field(
+        title="문체 예시", default_factory=list, description="문체 참고용 예시 노트"
+    )
 
 
 @register_block

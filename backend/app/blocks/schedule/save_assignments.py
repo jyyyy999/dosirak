@@ -30,6 +30,7 @@ class SaveAssignmentsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     collection: str = Field(
+        title="과제 기록",
         default="assignment_notice",
         min_length=1,
         description=(
@@ -38,9 +39,14 @@ class SaveAssignmentsConfig(BaseModel):
         ),
     )
     min_confidence: float = Field(
-        default=0.7, ge=0, le=1, description="자동 저장할 최소 추출 신뢰도. 낮으면 확인 대기"
+        title="최소 확신도",
+        default=0.7,
+        ge=0,
+        le=1,
+        description="자동 저장할 최소 추출 신뢰도. 낮으면 확인 대기",
     )
     confirm_before_save: bool = Field(
+        title="저장 전 확인",
         default=True,
         description="true면 저장 전에 모든 후보를 확인 대기(records)로 남긴다. false면 바로 저장",
     )

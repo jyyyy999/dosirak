@@ -15,10 +15,10 @@ from .reporting import PeriodConfig, numeric_total, period_data
 
 
 class ThresholdConfig(PeriodConfig):
-    collection: str
-    sum_field: str | None = Field(default=None, title="합계 필드", description="비우면 기록 횟수")
-    comparison: Literal["above", "below"]
-    threshold: int | FiniteFloat
+    collection: str = Field(title="냉장고 기록")
+    sum_field: str | None = Field(default=None, title="합산할 항목", description="비우면 기록 횟수")
+    comparison: Literal["above", "below"] = Field(title="비교 방식")
+    threshold: int | FiniteFloat = Field(title="기준 값")
 
 
 @register_block
