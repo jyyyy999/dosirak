@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.blocks.reminder.config import RecurringReminderConfig
 from app.blocks.reminder.plan import build_reminder_items
 from app.engine.block import Block, RunContext, register_block
+from app.engine.periods import active_items
 from app.models import NotificationKind, NotificationPlan
 from app.records.validation import RecordValidationError, validate_record
 from app.schemas.data import DataKey, NotificationPlanItem
@@ -104,6 +105,7 @@ class RecurringReminderBlock(Block[RecurringReminderConfig]):
             raise ValueError("recurring_reminder는 에이전트 안에서만 실행할 수 있습니다.")
         check_action_records(ctx, config)
         items = build_reminder_items(config.schedules, ctx.agent_id, ctx.now, config.days_ahead)
+        items = active_items(items)
         replace_agent_reminders(ctx.db, ctx.user_id, ctx.agent_id, items, ctx.now)
         # 엔진이 이 키를 기존 목록 뒤에 이어붙이므로 이 블록이 만든 항목만 돌려준다.
         return {DataKey.NOTIFICATIONS: items}

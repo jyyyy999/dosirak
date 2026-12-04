@@ -12,6 +12,7 @@ from alembic import context
 from app import models  # noqa: F401 - 모델을 메타데이터에 등록
 from app.config import get_settings
 from app.db import Base
+from app.records import threshold_claims  # noqa: F401 - 기간별 발송 키
 
 config = context.config
 if config.config_file_name is not None and config.attributes.get("configure_logger", True):

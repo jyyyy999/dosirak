@@ -18,6 +18,7 @@ from app.blocks.reminder.config import ReminderSchedule
 from app.blocks.reminder.plan import build_reminder_items
 from app.blocks.reminder.recurring_reminder import replace_agent_reminders
 from app.engine.block import SEOUL, Block, EmptyConfig, RunContext, register_block
+from app.engine.periods import active_items
 from app.records.service import MAX_QUERY_LIMIT
 from app.schemas.collections import RecordOut
 from app.schemas.data import DataKey
@@ -126,6 +127,7 @@ class SubscriptionReminder(Block[SubscriptionReminderConfig]):
             rows, config, today=today, deeplink=f"dosirak://collections/{view.id}"
         )
         items = build_reminder_items(schedules, ctx.agent_id, ctx.now, PLAN_DAYS_AHEAD)
+        items = active_items(items)
         replace_agent_reminders(ctx.db, ctx.user_id, ctx.agent_id, items, ctx.now)
         # 엔진이 이 키를 기존 목록 뒤에 이어붙이므로 이 블록이 만든 항목만 돌려준다.
         return {DataKey.NOTIFICATIONS: items}

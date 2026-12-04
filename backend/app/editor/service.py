@@ -14,6 +14,9 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.blocks.generic.digest_report import DigestConfig
+from app.blocks.generic.reporting import check_sum_field
+from app.blocks.generic.threshold_alert import ThresholdConfig
 from app.blocks.reminder.record_reminder import (
     ReminderConfig,
     reminder_configs,
@@ -36,6 +39,7 @@ from app.engine.block import (
     CallLLMFn,
     validate_agent_config,
 )
+from app.engine.periods import active_at, periods_for
 from app.lunchboxes import default_box, lock_owner
 from app.models import Agent, AgentVersion, Collection, FeatureRequest, Lunchbox, NotificationPlan
 from app.records.service import (
@@ -162,6 +166,11 @@ def _validate_new_config(
             options = BLOCK_REGISTRY[spec.block].config_schema.model_validate(
                 spec.config, strict=True
             )
+            if isinstance(options, ThresholdConfig | DigestConfig):
+                target = available.get(options.collection)
+                if target is None:
+                    raise ValueError("집계할 냉장고가 없습니다.")
+                check_sum_field(target, options.sum_field)
             if isinstance(options, ReminderConfig):
                 target = available.get(options.collection)
                 if target is None:
@@ -200,6 +209,19 @@ def _sync(db: Session, agent: Agent, config: AgentConfig) -> None:
     )
     own_keys = {c.key for c in config.collections}
     now = utcnow()
+    periods = periods_for(config.model_dump())
+    if periods:
+        plans = db.scalars(
+            select(NotificationPlan).where(
+                NotificationPlan.user_id == agent.user_id,
+                NotificationPlan.agent_id == agent.id,
+                NotificationPlan.fire_at >= now,
+                ~NotificationPlan.plan_id.startswith("record:"),
+            )
+        )
+        for plan in plans:
+            if not active_at(periods, plan.fire_at):
+                db.delete(plan)
     # 냉장고에서 빌려 쓰는 컬렉션의 계속 알림도 이 설정 기준으로 다시 계획한다.
     for key in sorted(
         {

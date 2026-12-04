@@ -32,8 +32,12 @@ SYSTEM_RULES = """\
 6. 재료의 field_refs 위치(예: when_field, rules[].field)에는
    그 재료가 쓰는 기록의 필드 key만 넣는다.
    text_templates(…_template)에는 {필드key} 자리표시를 쓸 수 있다.
-   기록 알림(record_reminder)의 when_field는 datetime 필드만 된다(date 필드는 안 됨).
-   생일·마감처럼 날짜만 있는 일도 datetime 필드로 만들고, until_field는 bool 필드로 둔다.
+   계속 알림은 when_field=datetime, until_field=bool을 쓴다. 생일·기념일은 repeat=yearly로
+   date 또는 datetime의 월·일을 쓰고, 하루 전은 before=[1440]으로 정한다.
+   시험 기간 등 특정 날짜에만 실행하면 steps에 active_period를 넣고 매년 이 기간이면 yearly=true.
+   합계나 횟수가 넘으면 threshold_alert(comparison=above), 미만이면 below. 기록 저장 다음에
+   두거나 요청한 점검 시각에 예약 출력한다. 숫자 합계는 sum_field, 횟수는 필드를 생략한다.
+   목표까지 남은 양·하루 권장량은 digest_report의 summary_type=goal_remaining과 target을 쓴다.
 7. 재료의 input_keys는 앞 단계의 output_keys나 manual_input 트리거의 accepts로 준비돼 있어야 한다.
 8. cron은 '분 시 일 월 요일' 5필드, 요일은 이름(mon..sun)만, 시간대는 Asia/Seoul이다.
    예: 매일 21시 = "0 21 * * *", 매주 월요일 8시 = "0 8 * * mon".

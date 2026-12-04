@@ -51,7 +51,7 @@ def _parse_ids(item_id: str, prefix: str, count: int) -> list[int]:
 
 
 def _follow_up_config(configs: list[ReminderConfig], data: dict[str, Any]) -> ReminderConfig | None:
-    return next((c for c in configs if data.get(c.when_field)), None)
+    return next((c for c in configs if c.repeat != "yearly" and data.get(c.when_field)), None)
 
 
 def _shift_date(value: str, kind: str, delta: timedelta) -> str:

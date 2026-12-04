@@ -236,7 +236,7 @@ def follow_up_item(
         if not raw_due:
             continue
         try:
-            due = datetime.fromisoformat(raw_due)
+            due = config.due_at(raw_due, datetime.combine(day, time(), SEOUL))
         except (TypeError, ValueError):
             continue
         if config.where and not config.where.accepts(data, ctx.spec, now, ctx.lookup, anchor=due):
@@ -264,7 +264,7 @@ def follow_up_item(
             title=record_title(ctx.spec, data, ctx.collection.name),
             subtitle=f"기한 지남 · {day_label(due_day)} {hhmm(due)}" if overdue else "",
             source=ctx.agent.source(ctx.collection_ref),
-            actions=actions,
+            actions=[] if config.repeat == "yearly" else actions,
             done=done,
             overdue=overdue,
             deeplink=f"dosirak://collections/{ctx.collection.id}",
