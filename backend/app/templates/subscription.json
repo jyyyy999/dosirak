@@ -6,8 +6,8 @@
   },
   "name": "구독 관리",
   "triggers": [
-    { "type": "data_changed", "entity": "transactions" },
-    { "type": "schedule", "cron": "10 0 * * *", "timezone": "Asia/Seoul" }
+    { "type": "data_changed", "entity": "transactions", "internal": true },
+    { "type": "schedule", "cron": "10 0 * * *", "timezone": "Asia/Seoul", "internal": true }
   ],
   "steps": [
     {

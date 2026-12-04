@@ -34,7 +34,8 @@ Expo 앱 + FastAPI 서버. 1인 개발 MVP, 사용자는 개발자 본인.
 ## 스택
 - apps/mobile: Expo(최신 SDK), Expo Router, TypeScript strict, NativeWind, TanStack Query
 - backend: Python 3.12, FastAPI, SQLAlchemy 2.x, Alembic, Pydantic v2, APScheduler
-- DB: SQLite(개발) / PostgreSQL(배포, `DATABASE_URL`). 배포는 Railway.
+- DB: SQLite(개발) / PostgreSQL(배포, `DATABASE_URL`).
+- 배포: Oracle Cloud 무료 VM + Docker Compose(Postgres·백엔드·Caddy, `deploy/oracle/`). 절차는 `docs/DEPLOY.md` 1-B. 백엔드 컨테이너·워커는 1개만 둔다(예약 작업 중복 방지).
 
 ## 작업 방식
 - 작업 시작 전에 LESSONS.md를 읽는다. 작업 중 새 함정을 겪었다면 PR에 LESSONS.md 항목 추가를 포함한다.

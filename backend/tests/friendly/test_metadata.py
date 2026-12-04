@@ -59,9 +59,9 @@ SAMPLES: dict[str, tuple[dict[str, Any], str]] = {
         "식단",
     ),
     "recurring_reminder": ({"schedules": [{"time": "08:00", "title": "물 마시기"}]}, "08:00"),
-    "save_assignments": ({"collection": "water", "confirm_before_save": False}, "바로 저장"),
-    "save_records": ({"confirm_before_save": False}, "바로 저장"),
-    "save_transactions": ({"confirm_before_save": False}, "바로 저장"),
+    "save_assignments": ({"collection": "water", "confirm_before_save": False}, "확인하지 않아요"),
+    "save_records": ({"confirm_before_save": False}, "확인하지 않아요"),
+    "save_transactions": ({"confirm_before_save": False}, "확인하지 않아요"),
     "schedule_plan": ({"days_ahead": 7, "assignment_remind_before_hours": [24, 1]}, "24시간"),
     "sms_parse": ({"ignore_keywords": ["광고"]}, "광고"),
     "subscription_reminder": ({"time": "20:00"}, "20:00"),
@@ -152,6 +152,6 @@ def test_schedule_plan_summary_shows_values() -> None:
     config = {"days_ahead": 7, "assignment_remind_before_hours": [24, 1], "briefing_time": "07:30"}
     summary = card_summary(config, block_metadata("schedule_plan"), block="schedule_plan")
     assert summary == (
-        "앞으로 7일 동안 수업 시작 과목마다 정한 시간 전, 과제 마감 24시간 · 1시간 전에 알리고, "
-        "07:30에 오늘 브리핑을 보내요. 주말 브리핑은 쉬어요."
+        "수업 시작 전(과목마다 정한 시간)과 과제 마감 24시간·1시간 전에 알리고, "
+        "07:30에 오늘 브리핑을 보내요(주말엔 쉬어요)."
     )

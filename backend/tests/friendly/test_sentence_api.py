@@ -90,6 +90,21 @@ def test_every_slot_path_points_to_config(
             assert part.get("value", None) == found, path
 
 
+def save(
+    client: TestClient, headers: dict[str, str], agent: dict[str, Any], config: dict[str, Any]
+) -> None:
+    check = client.post(
+        f"/agents/{agent['id']}/config/validate", json={"config": config}, headers=headers
+    )
+    assert check.status_code == 200 and check.json()["ok"] is True, check.text
+    saved = client.put(
+        f"/agents/{agent['id']}/config",
+        json={"config": config, "base_version": agent["current_version"]},
+        headers=headers,
+    )
+    assert saved.status_code == 200, saved.text
+
+
 def test_round_trip_saves_edited_slots(client: TestClient, auth_headers: dict[str, str]) -> None:
     agent = create_agent(client, auth_headers, "class_alarm")
     config = agent_state(client, auth_headers, agent["id"])["config"]
@@ -98,63 +113,87 @@ def test_round_trip_saves_edited_slots(client: TestClient, auth_headers: dict[st
     briefing = find(sentence, "briefing_time")
     assert briefing["slot"] == {"kind": "time", "title": "아침 브리핑 시각"}
     assert briefing["value"] == "08:00"
-    notify = find(sentence, "notify_before_min")
-    assert notify == {
-        "slot": {
-            "kind": "duration",
-            "title": "수업 알림 시점",
-            "description": "수업 시작 몇 분 전에 알릴지",
-            "unit": "분",
-            "minimum": 0,
-            "maximum": 180,
-            "step": 1,
-        },
-        "path": ["steps", 0, "config", "notify_before_min"],
-    }
     hours = find(sentence, "assignment_remind_before_hours")
     assert hours["value"] == [24, 1]
     assert hours["slot"]["unit"] == "시간" and hours["slot"]["multiple"] is True
-    days = find(sentence, "days_ahead")
-    assert days["slot"]["unit"] == "일" and days["slot"]["minimum"] == 1
     enabled = find(sentence, "briefing_enabled")
     assert enabled["slot"]["options"] == [
         {"value": True, "label": "보내요"},
         {"value": False, "label": "보내지 않아요"},
     ]
-    times, weekdays = (
-        find(sentence, "triggers", 2, "times"),
-        find(sentence, "triggers", 2, "weekdays"),
-    )
-    assert times["value"] == ["00:05"] and times["slot"]["kind"] == "times"
-    assert weekdays["value"] == [] and weekdays["slot"]["kind"] == "weekdays"
+    # 과목마다 정하는 수업 알림 시점·내부 계획 기간·내부 트리거는 빈칸이 없다.
+    paths = [p["path"] for p in slots(sentence)]
+    assert not [p for p in paths if p[-1] in ("notify_before_min", "days_ahead")]
+    assert not [p for p in paths if p[0] == "triggers"]
 
     edited = replace_at(config, briefing["path"], "07:30")
     edited = replace_at(edited, hours["path"], [48, 2])
-    edited = replace_at(edited, times["path"], ["06:00"])
-    edited = replace_at(edited, weekdays["path"], ["mon", "tue", "wed", "thu", "fri"])
-    check = client.post(
-        f"/agents/{agent['id']}/config/validate", json={"config": edited}, headers=auth_headers
-    )
-    assert check.status_code == 200 and check.json()["ok"] is True, check.text
-    saved = client.put(
-        f"/agents/{agent['id']}/config",
-        json={"config": edited, "base_version": agent["current_version"]},
-        headers=auth_headers,
-    )
-    assert saved.status_code == 200, saved.text
+    save(client, auth_headers, agent, edited)
 
     stored = agent_state(client, auth_headers, agent["id"])["config"]
     assert read(stored, briefing["path"]) == "07:30"
     assert read(stored, hours["path"]) == [48, 2]
     assert stored["triggers"][2] == {
         "type": "schedule",
-        "cron": "0 6 * * mon-fri",
+        "cron": "5 0 * * *",
         "timezone": "Asia/Seoul",
+        "internal": True,
     }
     again = sentence_of(client, auth_headers, agent["id"])
     assert find(again, "briefing_time")["value"] == "07:30"
-    assert find(again, "triggers", 2, "times")["value"] == ["06:00"]
-    assert find(again, "triggers", 2, "weekdays")["value"] == ["mon", "tue", "wed", "thu", "fri"]
+
+
+def test_user_trigger_is_shown_with_its_own_index(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    """내부 트리거 뒤에 사용자가 정한 시각 트리거를 붙이면 그것만 보이고, 경로는 원래 순서다."""
+    agent = create_agent(client, auth_headers, "class_alarm")
+    config = agent_state(client, auth_headers, agent["id"])["config"]
+    config["triggers"].append({"type": "schedule", "cron": "0 7 * * mon", "timezone": "Asia/Seoul"})
+    save(client, auth_headers, agent, config)
+    agent = agent_state(client, auth_headers, agent["id"])
+
+    sentence = sentence_of(client, auth_headers, agent["id"])
+    trigger_paths = [p["path"] for p in slots(sentence) if p["path"][0] == "triggers"]
+    assert trigger_paths == [["triggers", 3, "weekdays"], ["triggers", 3, "times"]]
+    times, weekdays = (
+        find(sentence, "triggers", 3, "times"),
+        find(sentence, "triggers", 3, "weekdays"),
+    )
+    assert times["value"] == ["07:00"] and weekdays["value"] == ["mon"]
+    assert sentence["parts"][0]["path"] == weekdays["path"]  # 맨 앞에 내부 트리거 글이 없다
+
+    edited = replace_at(agent["config"], times["path"], ["06:00"])
+    edited = replace_at(edited, weekdays["path"], ["mon", "tue", "wed", "thu", "fri"])
+    save(client, auth_headers, agent, edited)
+    stored = agent_state(client, auth_headers, agent["id"])["config"]
+    # 사용자 트리거는 internal 기본값(False)을 저장하지 않아 예전 설정과 같은 JSON이다.
+    assert stored["triggers"][3] == {
+        "type": "schedule",
+        "cron": "0 6 * * mon-fri",
+        "timezone": "Asia/Seoul",
+    }
+    assert stored["triggers"][2]["internal"] is True
+
+
+def test_output_schedule_slots_round_trip(client: TestClient, auth_headers: dict[str, str]) -> None:
+    agent = create_agent(client, auth_headers, "supplement")
+    config = agent_state(client, auth_headers, agent["id"])["config"]
+    sentence = sentence_of(client, auth_headers, agent["id"])
+    times = find(sentence, "outputs", 0, "trigger", "times")
+    weekdays = find(sentence, "outputs", 0, "trigger", "weekdays")
+    title = find(sentence, "schedules", 0, "title")
+    assert times["value"] == ["21:00"] and weekdays["value"] == ["sun"]
+    assert title["value"] == "아침 영양제"
+
+    edited = replace_at(config, times["path"], ["20:30"])
+    edited = replace_at(edited, title["path"], "저녁 약")
+    save(client, auth_headers, agent, edited)
+    stored = agent_state(client, auth_headers, agent["id"])["config"]
+    assert stored["outputs"][0]["trigger"]["cron"] == "30 20 * * sun"
+    again = sentence_of(client, auth_headers, agent["id"])
+    texts = "".join(p.get("text", "") for p in again["parts"])
+    assert "'을 알려줘요." in texts  # 바뀐 제목(저녁 약)에 맞춘 조사
 
 
 def test_bad_virtual_value_is_reported_on_its_slot(
@@ -189,9 +228,9 @@ def test_sentence_text_reads_naturally(client: TestClient, auth_headers: dict[st
     agent = create_agent(client, auth_headers, "class_alarm")
     sentence = sentence_of(client, auth_headers, agent["id"])
     texts = [p["text"] for p in sentence["parts"] if "text" in p]
-    assert texts[0] == "수업이 바뀔 때, 과제가 바뀔 때, "
-    assert " 동안 수업 시작 " in texts
+    assert texts[0] == "수업 시작 전(과목마다 정한 시간)과 과제 마감 "
     assert "에 오늘 브리핑을 " in texts
+    assert "(주말엔 " in texts
 
 
 def test_input_pipeline_is_one_sentence(client: TestClient, auth_headers: dict[str, str]) -> None:

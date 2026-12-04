@@ -114,6 +114,11 @@
 
 있었던 일: 한국어 Windows에서 alembic이 `alembic.ini`를 `encoding="locale"`(cp949)로 읽어 마이그레이션·통합 테스트 31개가 `UnicodeDecodeError`로 실패했다. `-X utf8`로도 바뀌지 않는다.\
 그래서: 로컬 Windows에서 실패하면 먼저 cp949 오류인지 확인하고, 그 테스트는 CI(리눅스) 결과로 판단한다.
+로컬에서 꼭 돌려야 하면 `alembic.ini`를 백업하고 한글을 `?`로 바꾼 ASCII 사본으로 잠시 실행한 뒤 바로 되돌린다(커밋 금지, `git status`로 확인).
+
+### 한글 사용자 폴더에서 openapi-typescript 절대 경로
+
+있었던 일: `C:/Users/<한글 이름>/...` 절대 경로의 openapi.json을 넘기자 openapi-typescript가 경로를 URL 인코딩해 `ENOENT`로 실패했다.그래서: openapi.json을 `apps/mobile` 안에 임시로 두고 `./openapi.tmp.json` 같은 상대 경로로 생성한 뒤 지운다. 생성 결과에서 이번 변경과 무관한 차이(로컬 FastAPI 버전 차이 등)는 되돌린다.
 
 ### LLM 평가의 과한 기대
 
@@ -144,6 +149,10 @@
 
 있었던 일: compose 시스템 프롬프트에 규칙·카탈로그(고정)와 냉장고·현재 시각(가변)이 한 문자열로 섞여 있어, 그대로 캐시하면 시각이 바뀔 때마다 캐시가 깨진다.\
 그래서: 고정 부분은 별도 함수(`fixed_system_prompt`)로 만들어 앞에 두고 `cache_prefix`로 경계를 표시한다. 요청·시각이 달라도 접두사가 글자 하나까지 같은지 테스트로 확인하고, 실제 실행에서는 `cache_read_input_tokens`가 0이 아닌지 본다.
+
+### 저장 설정에 기본값 필드가 새로 붙음
+
+있었던 일: 트리거 스키마에 `internal: bool = False`를 추가하면 설정이 `model_dump`로 저장될 때 모든 트리거에 `"internal": false`가 붙어, 기존 설정과 JSON이 달라지고 생성된 앱 타입에서는 필수 필드가 됐다.그래서: 선택 표시 필드는 `exclude_if`로 기본값일 때 저장에서 빼고, JSON Schema에서 `default`를 지워 앱 타입이 선택 필드(`internal?:`)가 되게 한다.
 
 ### 실행 결과와 실제 푸시 발송 검증
 

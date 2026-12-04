@@ -7,7 +7,7 @@
   },
   "triggers": [
     { "type": "manual_input", "accepts": ["text"] },
-    { "type": "schedule", "cron": "5 0 * * *", "timezone": "Asia/Seoul" }
+    { "type": "schedule", "cron": "5 0 * * *", "timezone": "Asia/Seoul", "internal": true }
   ],
   "steps": [
     { "block": "text_input", "config": {} },
