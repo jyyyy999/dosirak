@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import Storage from '@react-native-async-storage/async-storage';
+import { useState, useEffect } from 'react';
 import { Alert, Text, TextInput, View } from 'react-native';
 import { apiFetch, type Schemas } from '@/api/client';
-import { Card, Screen, Header } from '@/components/ui';
+import { Card, Screen, Header, Button } from '@/components/ui';
 import { Action, message, useBoxes } from '@/features/lunchbox/common';
 import { icon, move, type Box } from '@/features/lunchbox/catalog';
 
@@ -13,6 +14,20 @@ export default function Lunchboxes() {
   const [moving, setMoving] = useState<number | null>(null);
   const [ordering, setOrdering] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [guide, setGuide] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    Storage.getItem('lunchbox-guide-v1')
+      .then((seen) => {
+        if (live && !seen) setGuide(0);
+      })
+      .catch(() => {
+        if (live) setGuide(0);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
   async function change(path: string, method: string, json?: unknown) {
     setBusy(true);
     try {
@@ -45,8 +60,38 @@ export default function Lunchboxes() {
   return (
     <Screen>
       <Header title="도시락" />
+      {guide !== null && (
+        <Card className="gap-4">
+          <Text className="text-base font-semibold text-blue-700">
+            도시락 시작하기 · {guide + 1}/3
+          </Text>
+          <Text className="text-xl font-bold">
+            {
+              [
+                '도시락은 관련된 일을 담는 묶음이에요.',
+                '반찬은 도시락이 챙겨줄 할 일 하나예요.',
+                '원하는 일을 말로 만들거나 레시피로 시작해요.',
+              ][guide]
+            }
+          </Text>
+          <Button
+            label={guide === 2 ? '시작하기' : '다음'}
+            onPress={() => {
+              if (guide === 2) {
+                setGuide(null);
+                void Storage.setItem('lunchbox-guide-v1', '1').catch(() => {});
+              } else setGuide(guide + 1);
+            }}
+          />
+        </Card>
+      )}
       {boxes.isPending && <Text>불러오는 중</Text>}
-      {boxes.error && <Text>{message(boxes.error)}</Text>}
+      {boxes.error && (
+        <Card>
+          <Text>도시락을 불러오지 못했어요.</Text>
+          <Button label="다시 불러오기" onPress={() => void boxes.refetch()} />
+        </Card>
+      )}
       {(moving !== null || ordering !== null) && (
         <View>
           <Text>
@@ -61,6 +106,12 @@ export default function Lunchboxes() {
           />
         </View>
       )}
+      {boxes.data?.length === 0 && (
+        <Button
+          label="말로 만들기"
+          onPress={() => router.push({ pathname: '/recipes', params: { talk: '1' } })}
+        />
+      )}
       {boxes.data?.map((box, index) => (
         <Card key={box.id}>
           <Action
@@ -69,12 +120,20 @@ export default function Lunchboxes() {
             onPress={() => choose(box, index)}
             onLongPress={() => setOrdering(index)}
           />
+          {!box.agents?.length && (
+            <Button
+              label="말로 만들기"
+              onPress={() =>
+                router.push({ pathname: '/recipes', params: { talk: '1', box: String(box.id) } })
+              }
+            />
+          )}
           <View className="flex-row flex-wrap">
             {box.agents?.map((a) => (
               <View key={a.id} className="w-1/2 p-2">
                 <Action
                   label={a.name}
-                  onPress={() => router.push(`/agents/${a.id}/assemble`)}
+                  onPress={() => router.push(`/agents/${a.id}`)}
                   onLongPress={() => setMoving(a.id)}
                 />
                 <Text>

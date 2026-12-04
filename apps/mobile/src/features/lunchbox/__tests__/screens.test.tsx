@@ -1,3 +1,4 @@
+import storage from '@react-native-async-storage/async-storage';
 import { screen, fireEvent, waitFor } from '@testing-library/react-native';
 import Lunchboxes from '@/../app/(tabs)/lunchboxes';
 import Fridge from '@/../app/(tabs)/fridge';
@@ -75,9 +76,8 @@ it('재료를 넣고 변경 미리보기를 확인한 뒤 기준 버전과 함�
     'PUT /agents/2/config': { version: 4 },
   });
   await renderScreen(<Assembly />);
-  const add = await screen.findAllByText('＋');
-  await fireEvent.press(add[1]!);
-  await fireEvent.press(screen.getByText('💬 입력 확인'));
+  await fireEvent.press(await screen.findByLabelText('마지막에 재료 추가'));
+  await fireEvent.press(screen.getByText('입력 확인'));
   expect(await screen.findByText('입력한 문구를 확인해요')).toBeOnTheScreen();
   await waitFor(() =>
     expect(
@@ -97,7 +97,7 @@ it('재료를 넣고 변경 미리보기를 확인한 뒤 기준 버전과 함�
   );
 });
 
-it('선택한 레시피와 도시락으로 반찬을 만들고 조립 화면을 연다', async () => {
+it('선택한 레시피와 도시락으로 반찬을 만들고 문장 화면을 연다', async () => {
   const { calls } = mockApi({
     ...auth,
     'GET /lunchboxes': [{ id: 3, name: '생활', icon: 'basket', position: 0, agents: [] }],
@@ -118,10 +118,25 @@ it('선택한 레시피와 도시락으로 반찬을 만들고 조립 화면을 
   expect(await screen.findByLabelText('결제 문자 읽기')).toBeOnTheScreen();
   await fireEvent.press(screen.getByText('이 레시피로 반찬 만들기'));
   await fireEvent.press(await screen.findByText('생활'));
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/agents/7/assemble'));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/agents/7'));
   expect(calls).toContainEqual({
     method: 'POST',
     path: '/recipes/ledger/cook',
     body: { lunchbox_id: 3 },
   });
+});
+
+it('처음 세 단계 안내를 마치면 다음 방문에는 빈 도시락의 만들기 버튼을 보여준다', async () => {
+  await storage.removeItem('lunchbox-guide-v1');
+  mockApi({ ...auth, 'GET /lunchboxes': [{ id: 4, name: '학교', icon: 'basket', agents: [] }] });
+  const first = await renderScreen(<Lunchboxes />);
+  expect(await screen.findByText('도시락은 관련된 일을 담는 묶음이에요.')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByText('다음'));
+  expect(screen.getByText('반찬은 도시락이 챙겨줄 할 일 하나예요.')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByText('다음'));
+  await fireEvent.press(screen.getByText('시작하기'));
+  await first.unmount();
+  await renderScreen(<Lunchboxes />);
+  expect(await screen.findByText('말로 만들기')).toBeOnTheScreen();
+  expect(screen.queryByText('다음')).toBeNull();
 });

@@ -4,6 +4,9 @@ export { summary, inputSummary, groupIngredients, type CollectionLabels } from '
 export interface Schema {
   type?: string;
   title?: string;
+  description?: string;
+  minimum?: number;
+  maximum?: number;
   properties?: Record<string, Schema>;
   default?: unknown;
   items?: Schema;
