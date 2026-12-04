@@ -52,7 +52,9 @@ def test_request_fixtures_propose_and_confirm(
     response = propose(client, auth_headers, case.message)
     assert response.status_code == 200, response.text
     body = response.json()
-    assert [c["block"] for c in body["cards"]] == case.blocks
+    assert [
+        item["block"] for card in body["cards"] for item in (card["ingredients"] or [card])
+    ] == case.blocks
     assert [c["summary"] for c in body["cards"]] == case.summaries
     assert all(c["display_name"] and c["category"] and c["icon"] for c in body["cards"])
     assert [c["key"] for c in body["reused_collections"]] == case.reused

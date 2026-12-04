@@ -8,10 +8,21 @@ export const EXAMPLES = [
   '할 일 안 끝나면 계속 알려줘',
 ];
 
+interface CardView {
+  key: string;
+  icon: string;
+  category: string;
+  displayName: string;
+  summary: string;
+  section: 'steps' | 'outputs';
+  index: number;
+  ingredients: CardView[];
+}
+
 export interface ComposeView {
   name: string;
   box: string;
-  cards: { key: string; icon: string; category: string; displayName: string; summary: string }[];
+  cards: CardView[];
   notes: string[];
   unsupported: string[];
   canSave: boolean;
@@ -19,18 +30,29 @@ export interface ComposeView {
 
 /** 서버 제안을 미리보기 화면 문구로 바꾼다. */
 export function composeView(p: ComposeProposal): ComposeView {
+  const positions = { steps: 0, outputs: 0 };
+  function cardView(c: ComposeProposal['cards'][number], index: number): CardView {
+    return {
+      key: `${c.section}-${index}`,
+      icon: c.icon,
+      category: c.category,
+      displayName: c.display_name,
+      summary: c.summary,
+      section: c.section,
+      index,
+      ingredients: c.ingredients?.map((child, offset) => cardView(child, index + offset)) ?? [],
+    };
+  }
   return {
     name: p.name,
     box: p.lunchbox.is_new
       ? `새 도시락 「${p.lunchbox.name}」에 담겨요`
       : `「${p.lunchbox.name}」에 담겨요`,
-    cards: p.cards.map((c, i) => ({
-      key: `${c.section}-${i}`,
-      icon: c.icon,
-      category: c.category,
-      displayName: c.display_name,
-      summary: c.summary,
-    })),
+    cards: p.cards.map((c) => {
+      const index = positions[c.section];
+      positions[c.section] += c.ingredients?.length || 1;
+      return cardView(c, index);
+    }),
     notes: [
       ...p.reused_collections.map((c) => `냉장고에서 가져옴: ${c.name}`),
       ...p.new_collections.map(

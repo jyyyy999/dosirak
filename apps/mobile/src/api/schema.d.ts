@@ -1430,6 +1430,8 @@ export interface components {
             display_name: string;
             /** Summary */
             summary: string;
+            /** Ingredients */
+            ingredients?: components["schemas"]["ComposeCard"][] | null;
         };
         /** ComposeConfirmRequest */
         ComposeConfirmRequest: {

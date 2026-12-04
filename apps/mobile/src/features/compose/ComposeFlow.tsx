@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { Card } from '@/components/ui';
 import { Action } from '@/features/lunchbox/common';
-import { IngredientCard } from '@/features/lunchbox/IngredientCard';
+import { IngredientCard, IngredientGroup } from '@/features/lunchbox/IngredientCard';
 import { confirmAgent, proposeAgent, type ComposeProposal } from './api';
-import { setDraft } from './draft';
+import { setDraft, type Draft } from './draft';
 import { composeErrorMessage, composeView, EXAMPLES } from './view';
 
 /** 말로 만들기: 요청 → 제안 미리보기(재료 카드) → 담기 / 재료 고치기 / 다시 말하기. */
@@ -45,27 +45,45 @@ export function ComposeFlow({ lunchboxId }: { lunchboxId?: number }) {
     await cache.invalidateQueries();
     router.replace(`/agents/${dish.id}`);
   }
-  function edit() {
+  function edit(target?: Draft['edit']) {
     if (!proposal?.proposal_id) return;
-    setDraft({ proposalId: proposal.proposal_id, config: proposal.config, proposal });
+    setDraft({ proposalId: proposal.proposal_id, config: proposal.config, proposal, edit: target });
     router.push('/agents/draft');
   }
 
   if (proposal) {
     const view = composeView(proposal);
+    const card = (c: (typeof view.cards)[number]) => (
+      <IngredientCard
+        iconKey={c.icon}
+        category={c.category}
+        displayName={c.displayName}
+        summary={c.summary}
+      />
+    );
     return (
       <View>
         <Text>{view.name}</Text>
         <Text>{view.box}</Text>
-        {view.cards.map((c) => (
-          <IngredientCard
-            key={c.key}
-            iconKey={c.icon}
-            category={c.category}
-            displayName={c.displayName}
-            summary={c.summary}
-          />
-        ))}
+        {view.cards.map((c) =>
+          c.ingredients.length ? (
+            <IngredientGroup key={c.key} card={card(c)}>
+              {c.ingredients.map((child) => (
+                <Pressable
+                  key={child.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={child.displayName + ' 고치기'}
+                  disabled={busy}
+                  onPress={() => edit({ section: child.section, index: child.index })}
+                >
+                  {card(child)}
+                </Pressable>
+              ))}
+            </IngredientGroup>
+          ) : (
+            <View key={c.key}>{card(c)}</View>
+          ),
+        )}
         {view.notes.map((n) => (
           <Text key={n}>{n}</Text>
         ))}
@@ -75,7 +93,7 @@ export function ComposeFlow({ lunchboxId }: { lunchboxId?: number }) {
         {view.canSave ? (
           <>
             <Action disabled={busy} label="이대로 담기" onPress={() => void save()} />
-            <Action disabled={busy} label="재료 고치기" onPress={edit} />
+            <Action disabled={busy} label="재료 고치기" onPress={() => edit()} />
           </>
         ) : (
           <Text>만들 수 있는 재료가 없어요</Text>

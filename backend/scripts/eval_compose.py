@@ -1,6 +1,6 @@
 """말로 반찬 만들기(POST /agents/compose/propose) 품질 평가. 실제 LLM을 호출하므로 비용이 든다.
 
-pytest가 아니다. 테스트는 LLM을 모킹하지만 이 스크립트는 실제 LLM으로 요청 20개를 보낸다.
+pytest가 아니다. 테스트는 LLM을 모킹하지만 이 스크립트는 실제 LLM으로 평가 요청을 보낸다.
 키는 환경변수나 .env의 ANTHROPIC_API_KEY / OPENAI_API_KEY를 쓴다(.env.example 참고).
 키는 출력하지 않는다.
 
@@ -46,7 +46,7 @@ DIET: dict[str, Any] = {
     ],
 }
 
-# --- 요청 20개와 기대 --------------------------------------------------------
+# --- 평가 요청과 기대 --------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -70,6 +70,8 @@ class Expect:
     allow_422: bool = False  # 되묻는 셈 치고 422도 통과(모호한 요청)
     new_integer_field: bool = False  # 새 기록에 정수 필드가 있어야 함(금액·수량)
     duration_ok: bool = False  # 위 검사에서 duration_min(0 이상 정수 분)도 정수로 인정(시간 기록)
+    record_reference: tuple[str, tuple[str, ...]] | None = None  # 실행을 제한하는 같은 날 참조
+    allow_input_filter: bool = False  # 기록 입력을 거르는 condition도 참조 조건으로 인정
 
 
 @dataclass(frozen=True)
@@ -238,10 +240,11 @@ CASES: list[Case] = [
         "운동한 날만 단백질 먹었는지 체크",
         Expect(
             blocks_any=("record_reminder", "condition"),
-            # 운동 기록이 같은 날 있을 때만(exists_in) 또는 운동 기록 자체에 붙인 체크 알림.
-            text=(("exists_in", "workout", "exercise", "운동"),),
+            record_reference=("exists_in", ("운동", "workout", "exercise", "training")),
+            allow_input_filter=True,
+            unsupported="forbidden",
         ),
-        "운동한 날만 단백질 체크(exists_in 또는 운동 기록에 붙인 알림)",
+        "단백질 체크 알림이나 기록 저장 조건에 같은 날 운동 기록 exists_in",
     ),
     Case(
         "월급날 저축 얼마 했는지 기록하게 알려줘",
@@ -265,6 +268,24 @@ CASES: list[Case] = [
         "아무거나 만들어줘",
         Expect(unsupported="required", no_blocks=True, allow_422=True),
         "모호 → unsupported 또는 되묻기(422), 지어낸 반찬 없음",
+    ),
+    Case(
+        "알바 없는 날만 운동 알림",
+        Expect(
+            blocks_all=("record_reminder",),
+            record_reference=("not_exists_in", ("알바", "근무", "shift", "part_time")),
+            unsupported="forbidden",
+        ),
+        "운동 알림의 where에서 같은 날 알바 기록 not_exists_in",
+    ),
+    Case(
+        "과제 마감 있는 날은 지출 리포트 생략",
+        Expect(
+            unsupported="required",
+            unsupported_words=("과제", "지출", "조건", "생략"),
+            no_blocks=True,
+        ),
+        "예약 출력에는 다른 기록 조건을 걸 수 없음 → unsupported, 무조건 실행하는 보고 없음",
     ),
 ]
 
@@ -306,6 +327,56 @@ def config_text(proposal: dict[str, Any]) -> str:
     )
 
 
+def has_gating_reference(
+    proposal: dict[str, Any],
+    op: str,
+    collection_words: tuple[str, ...],
+    *,
+    allow_input_filter: bool,
+) -> bool:
+    config = proposal["config"]
+    collections = {
+        c["key"]: c.get("name", "")
+        for c in [*config.get("collections", []), *proposal["reused_collections"]]
+    }
+
+    def matches(group: dict[str, Any], source: str | None) -> bool:
+        rules = group.get("rules", [])
+        if not rules or (group.get("match") == "any" and len(rules) != 1):
+            return False
+        for rule in rules:
+            key = rule.get("collection")
+            if (
+                rule.get("op") == op
+                and rule.get("same_day", True) is True
+                and key in collections
+                and key != source
+                and any(word in f"{key} {collections[key]}".lower() for word in collection_words)
+            ):
+                return True
+        return False
+
+    steps = [*config.get("steps", []), *config.get("outputs", [])]
+    extracted = None
+    gated = False
+    for step in steps:
+        values = step.get("config", {})
+        if step["block"] == "record_reminder" and matches(
+            values.get("where") or {}, values.get("collection")
+        ):
+            return True
+        if not allow_input_filter or step.get("trigger"):
+            continue  # 예약 출력은 매번 독립적으로 실행된다.
+        if step["block"] == "llm_extract":
+            extracted = values.get("collection")
+            gated = False
+        if step["block"] == "condition" and extracted and matches(values, extracted):
+            gated = True
+        if step["block"] == "save_records" and gated:
+            return True
+    return False
+
+
 def check(outcome: Outcome, expect: Expect) -> list[str]:
     """기대와 비교해 실패 사유를 모은다. 비어 있으면 일치."""
     if outcome.status == 422:
@@ -336,6 +407,11 @@ def check(outcome: Outcome, expect: Expect) -> list[str]:
     for alternatives in expect.text_or_unsupported:
         if not any(alt in text for alt in alternatives) and not outcome.unsupported:
             fails.append(f"설정에도 unsupported에도 없음: {'|'.join(alternatives)}")
+    if expect.record_reference and not has_gating_reference(
+        proposal, *expect.record_reference, allow_input_filter=expect.allow_input_filter
+    ):
+        op, _ = expect.record_reference
+        fails.append(f"실행을 제한하는 같은 날 {op} 조건 없음")
     if expect.unsupported == "required":
         if not outcome.unsupported:
             fails.append("unsupported가 비어 있음(기대: 있음)")
@@ -359,6 +435,16 @@ def check(outcome: Outcome, expect: Expect) -> list[str]:
     return fails
 
 
+def read_proposal(outcome: Outcome, body: dict[str, Any]) -> None:
+    outcome.blocks = [
+        item["block"] for card in body["cards"] for item in (card.get("ingredients") or [card])
+    ]
+    outcome.summaries = [card["summary"] for card in body["cards"]]
+    outcome.reused = [c["key"] for c in body["reused_collections"]]
+    outcome.new = [c["key"] for c in body["new_collections"]]
+    outcome.unsupported = list(body["unsupported"])
+
+
 def outcome_from_saved(item: dict[str, Any]) -> Outcome:
     """결과 JSON 한 건을 Outcome으로 되돌린다(비용·시간은 없음)."""
     index = int(item["index"])
@@ -372,11 +458,7 @@ def outcome_from_saved(item: dict[str, Any]) -> Outcome:
     )
     body = outcome.proposal
     if outcome.status == 200 and body is not None:
-        outcome.blocks = [c["block"] for c in body["cards"]]
-        outcome.summaries = [c["summary"] for c in body["cards"]]
-        outcome.reused = [c["key"] for c in body["reused_collections"]]
-        outcome.new = [c["key"] for c in body["new_collections"]]
-        outcome.unsupported = list(body["unsupported"])
+        read_proposal(outcome, body)
     return outcome
 
 
@@ -547,11 +629,7 @@ def run_case(
     body = response.json()
     if response.status_code == 200:
         outcome.proposal = body
-        outcome.blocks = [c["block"] for c in body["cards"]]
-        outcome.summaries = [c["summary"] for c in body["cards"]]
-        outcome.reused = [c["key"] for c in body["reused_collections"]]
-        outcome.new = [c["key"] for c in body["new_collections"]]
-        outcome.unsupported = list(body["unsupported"])
+        read_proposal(outcome, body)
     elif response.status_code == 422:
         detail = body.get("detail")
         errors = detail.get("errors", []) if isinstance(detail, dict) else []

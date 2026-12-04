@@ -74,7 +74,7 @@ CASES: list[Case] = [
             },
         ),
         ["recurring_reminder"],
-        ["08:00, 21:00에 약 먹을 시간"],
+        ["매일 08:00, 21:00에 약 먹을 시간"],
     ),
     Case(
         "식단에서 약이랑 영양제만 시간 되면 알려줘",
@@ -104,7 +104,10 @@ CASES: list[Case] = [
             reused=("diet",),
         ),
         ["record_reminder"],
-        ["식단의 시간이 되면"],
+        [
+            "식단 · 종류가 약 또는 종류가 영양제 조건이면 · 시각이 되면 알림 · "
+            "먹음 체크 전까지 30·60·180분 뒤, 다음 날부터 매일 08:00 재알림"
+        ],
         reused=["diet"],
     ),
     Case(
@@ -130,10 +133,8 @@ CASES: list[Case] = [
         ),
         ["text_input", "llm_extract", "save_records", "digest_report"],
         [
-            "입력한 글을 정리합니다.",
-            "입력에서 냉장고에 담을 값을 읽습니다.",
-            "확인한 내용을 냉장고에 저장합니다.",
-            "오늘 물",
+            "말로 기록하기 → 물 마시기(시각, 잔 수)",
+            "물 마시기 일간 요약 · 잔 수 합계 · 매일 21:00",
         ],
         new=["water"],
     ),
@@ -159,7 +160,10 @@ CASES: list[Case] = [
             reused=("shifts",),
         ),
         ["record_reminder"],
-        ["알바 근무의 시간이 되면"],
+        [
+            "알바 근무 · 30분 전과 출근이 되면 알림 · "
+            "출근 확인 체크 전까지 30·60·180분 뒤, 다음 날부터 매일 08:00 재알림"
+        ],
         reused=["shifts"],
     ),
     Case(
@@ -182,7 +186,7 @@ CASES: list[Case] = [
             reused=("workout",),
         ),
         ["digest_report"],
-        ["지난주 운동 요약"],
+        ["운동 주간 요약 · 기록 수 · 월요일 08:00"],
         reused=["workout"],
     ),
     Case(
@@ -207,7 +211,7 @@ CASES: list[Case] = [
             },
         ),
         ["record_reminder"],
-        ["할 일의 시간이 되면"],
+        ["할 일 · 마감이 되면 알림 · 완료 체크 전까지 30분 뒤, 60분마다 재알림"],
         reused=["tasks"],
     ),
     Case(
@@ -246,7 +250,10 @@ CASES: list[Case] = [
             reused=("workout",),
         ),
         ["record_reminder"],
-        ["운동의 시간이 되면"],
+        [
+            "운동 · 예정이 되면 알림 · 같은 날 알바 근무 기록이 있으면 20:00에 알림 · "
+            "완료 체크 전까지 30·60·180분 뒤, 다음 날부터 매일 08:00 재알림"
+        ],
         reused=["shifts", "workout"],
     ),
     Case(
@@ -286,7 +293,7 @@ CASES: list[Case] = [
             },
         ),
         ["recurring_reminder"],
-        ["07:00에 영양제 챙기기"],
+        ["평일 07:00에 영양제 챙기기"],
         reused=["diet"],
     ),
     Case(
@@ -305,7 +312,7 @@ CASES: list[Case] = [
             unsupported=("30분 넘은 운동만 골라 보고하기(보고 재료에 조건을 걸 수 없음)",),
         ),
         ["digest_report"],
-        ["기간별 기록을 모아 알려줍니다."],
+        ["운동 주간 요약 · 기록 수 · 일요일 20:00"],
         reused=["workout"],
         unsupported=["30분 넘은 운동만 골라 보고하기(보고 재료에 조건을 걸 수 없음)"],
     ),
@@ -332,7 +339,7 @@ CASES: list[Case] = [
             },
         ),
         ["recurring_reminder"],
-        ["22:00에 내일 할 일 정리"],
+        ["매일 22:00에 내일 할 일 정리"],
     ),
 ]
 

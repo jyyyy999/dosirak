@@ -6,6 +6,7 @@ export interface Draft {
   proposalId: string;
   config: AgentConfig;
   proposal: ComposeProposal;
+  edit?: { section: 'steps' | 'outputs'; index: number };
 }
 let current: Draft | null = null;
 export const setDraft = (draft: Draft | null) => {

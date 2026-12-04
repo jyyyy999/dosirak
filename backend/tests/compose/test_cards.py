@@ -1,60 +1,89 @@
-"""카드 요약 규칙. 모바일 `src/features/lunchbox/__tests__/catalog.test.ts`의 같은 표와 맞춘다."""
+"""서버와 모바일이 공동 문장 스냅샷을 사용한다."""
 
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from app.compose.cards import CollectionLabels, FieldLabel, card_summary
+from app.blocks import load_blocks
+from app.compose.cards import CollectionLabels, card_summary, input_summary
+from app.compose.service import build_cards
+from app.engine.block import AgentConfig
+from app.routers.blocks import block_metadata
+from tests.compose.cases import WATER
+
+SNAPSHOTS = json.loads(Path(__file__).with_name("card_summaries.json").read_text(encoding="utf-8"))
+COLLECTIONS = [CollectionLabels.model_validate(c) for c in SNAPSHOTS["collections"]]
 
 
 @dataclass
-class Meta:
-    category: str
-    display_name: str = "재료"
-    description: str = "설명"
-    text_templates: list[str] = field(default_factory=list)
+class NotifyMeta:
+    display_name: str = "알림"
+    description: str = "알림을 보냅니다."
+    text_templates: list[str] = field(default_factory=lambda: ["title_template"])
 
 
-COLLECTIONS = [
-    CollectionLabels(
-        key="diet",
-        name="식단",
-        fields=[FieldLabel(key="kind", label="종류"), FieldLabel(key="memo", label="메모")],
-    ),
-    CollectionLabels(key="shifts", name="알바 근무", fields=[]),
-]
-
-# (config, meta, 기대 문장) — 모바일 테스트와 같은 표
-CASES: list[tuple[dict[str, Any], Meta | None, str]] = [
-    ({"collection": "diet"}, Meta("언제", text_templates=["title_template"]), "식단의 시간이 되면"),
-    (
-        {"title_template": "{name} 먹기"},
-        Meta("출력", text_templates=["title_template"]),
-        "{name} 먹기",
-    ),
-    (
-        {"schedules": [{"time": "08:00", "title": "약"}, {"time": "21:00", "title": "약"}]},
-        Meta("언제"),
-        "08:00, 21:00에 약",
-    ),
-    ({"collection": "meds"}, Meta("언제"), "meds의 시간이 되면"),
-    ({"rules": [{"field": "kind", "op": "=", "value": "약"}]}, Meta("조건"), "종류가 약일 때"),
-    ({"rules": [{"field": "memo", "op": "=", "value": True}]}, Meta("조건"), "메모가 true일 때"),
-    (
-        {"rules": [{"op": "exists_in", "collection": "shifts"}]},
-        Meta("조건"),
-        "알바 근무 기록이 있으면",
-    ),
-    ({"rules": [{"op": "not_exists_in", "collection": "x"}]}, Meta("조건"), "x 기록이 없으면"),
-    ({"title": "주간 요약"}, Meta("출력"), "주간 요약"),
-    ({}, Meta("동작", description=""), "재료"),
-    ({}, None, "알 수 없는 재료"),
-]
+@pytest.fixture(scope="module", autouse=True)
+def registered_blocks() -> None:
+    load_blocks()
 
 
-@pytest.mark.parametrize(("config", "meta", "expected"), CASES)
-def test_card_summary_matches_mobile(
-    config: dict[str, Any], meta: Meta | None, expected: str
-) -> None:
-    assert card_summary(config, meta, COLLECTIONS) == expected
+@pytest.mark.parametrize("case", SNAPSHOTS["cases"], ids=lambda case: case["name"])
+def test_card_summary_matches_mobile(case: dict[str, Any]) -> None:
+    block = case["block"]
+    meta = None
+    if block == "notify":
+        meta = NotifyMeta()
+    elif block != "unknown":
+        meta = block_metadata(block)
+    assert (
+        card_summary(
+            case["config"],
+            meta,
+            COLLECTIONS,
+            block=block,
+            record_source=case.get("record_source"),
+            cron=case.get("cron"),
+        )
+        == case["expected"]
+    )
+
+
+def test_only_consecutive_input_steps_are_grouped() -> None:
+    text = {"block": "text_input", "config": {"max_chars": 400}}
+    extract = {"block": "llm_extract", "config": {"collection": "water"}}
+    save = {"block": "save_records", "config": {}}
+    other = {"block": "condition", "config": {"rules": []}}
+    steps = [text, extract, other, save, text, extract, save, text, extract, save, text, extract]
+    config = AgentConfig.model_validate(
+        {"name": "음성 기록", "steps": steps, "outputs": [save], "collections": [WATER]}
+    )
+    before = config.model_dump()
+    cards = build_cards(config, config.collections)
+    assert [c.block for c in cards] == [
+        "text_input",
+        "llm_extract",
+        "condition",
+        "save_records",
+        "text_input",
+        "text_input",
+        "text_input",
+        "llm_extract",
+        "save_records",
+    ]
+    for card in cards[4:6]:
+        assert card.display_name == "기록 입력"
+        assert (
+            card.summary
+            == input_summary("water", COLLECTIONS)
+            == "말로 기록하기 → 물 마시기(시각, 잔 수)"
+        )
+        assert [child.block for child in card.ingredients or []] == [
+            "text_input",
+            "llm_extract",
+            "save_records",
+        ]
+    assert [i for i, card in enumerate(cards) if card.ingredients] == [4, 5]
+    assert config.model_dump() == before

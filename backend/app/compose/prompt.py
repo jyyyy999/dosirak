@@ -48,6 +48,19 @@ SYSTEM_RULES = """\
    반찬을 지어내지 않는다. 냉장고 기록을 보고 짐작해서 만들지도 않는다.
    steps와 outputs를 빈 배열로 두고, unsupported에 무엇을 알려 주면 만들 수 있는지 한 줄로 적는다.
    예: "요청이 모호함(무엇을 기록하거나 언제 알릴지 알려 주세요)".
+13. 다른 기록이 있을 때만/없을 때만 동작하라는 요청에는 각각 exists_in/not_exists_in을 쓴다.
+   다른 기록이 생긴다는 이유만으로 그 기록에 알림을 붙이면 조건을 충족하지 못한다.
+   "운동한 날만 단백질 먹었는지 체크"는 단백질 체크용 record_reminder의 where에
+   {"rules":[{"op":"exists_in","collection":"workouts","same_day":true}]}를 둔다.
+   체크 기록을 입력받아 저장하는 방식이면 같은 조건을 llm_extract와 save_records 사이의
+   condition 재료에 둔다.
+   "알바 없는 날만 운동 알림"은 운동 record_reminder의 where에
+   {"rules":[{"op":"not_exists_in","collection":"shifts","same_day":true}]}를 둔다.
+   collection은 실제 운동·근무 기록 key로 바꾼다. 상대 날짜가 마감일·출근일 같은 기록 필드에
+   들어 있다면 other_date_field에 그 날짜 필드 key를 지정한다.
+   condition 재료는 전달받은 기록만 거른다. 예약 출력이나 recurring_reminder의 실행을
+   막지 못한다. "과제 마감 있는 날은 지출 리포트 생략"처럼 조건부 예약 보고를 만들 수
+   없으면 unsupported에 적고 조건 없는 보고를 만들지 않는다.
 """
 
 RETRY_TEMPLATE = """\
