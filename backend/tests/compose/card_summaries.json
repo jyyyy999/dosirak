@@ -1,0 +1,301 @@
+{
+  "collections": [
+    {
+      "key": "diet",
+      "name": "식단",
+      "fields": [
+        {
+          "key": "at",
+          "label": "시간"
+        },
+        {
+          "key": "kind",
+          "label": "종류"
+        },
+        {
+          "key": "name",
+          "label": "이름"
+        },
+        {
+          "key": "done",
+          "label": "먹음"
+        }
+      ]
+    },
+    {
+      "key": "shifts",
+      "name": "알바 근무 기록",
+      "fields": [
+        {
+          "key": "start",
+          "label": "출근"
+        },
+        {
+          "key": "state",
+          "label": "상태"
+        }
+      ]
+    },
+    {
+      "key": "water",
+      "name": "물 마시기",
+      "fields": [
+        {
+          "key": "at",
+          "label": "시각"
+        },
+        {
+          "key": "cups",
+          "label": "잔 수"
+        }
+      ],
+      "summaries": [
+        {
+          "field": "cups",
+          "agg": "sum",
+          "period": "day",
+          "label": "오늘 합계"
+        },
+        {
+          "field": "cups",
+          "agg": "avg",
+          "period": "day",
+          "label": "오늘 평균"
+        },
+        {
+          "field": "cups",
+          "agg": "max",
+          "period": "week",
+          "label": "주간 최대"
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "name": "조건, 사전 알림, 재알림, 완료 체크, 시각 이동, 조용한 시간",
+      "block": "record_reminder",
+      "config": {
+        "collection": "diet",
+        "when_field": "at",
+        "until_field": "done",
+        "where": {
+          "rules": [
+            {
+              "field": "kind",
+              "op": "=",
+              "value": "영양제"
+            }
+          ]
+        },
+        "before": [
+          15,
+          30
+        ],
+        "escalation": [
+          60,
+          "다음날 22:00"
+        ],
+        "shift_if": [
+          {
+            "when": {
+              "rules": [
+                {
+                  "op": "exists_in",
+                  "collection": "shifts"
+                }
+              ]
+            },
+            "to": "20:00"
+          },
+          {
+            "when": {
+              "rules": [
+                {
+                  "field": "kind",
+                  "op": "=",
+                  "value": "약"
+                }
+              ]
+            },
+            "minutes": -15
+          }
+        ],
+        "quiet_hours": {
+          "start": "23:00",
+          "end": "07:30"
+        }
+      },
+      "expected": "식단에서 종류가 영양제인 것 · 15·30분 전과 시간이 되면 알림 · 같은 날 알바 근무 기록이 있으면 20:00에 알림 · 종류가 약일 때 15분 앞당김 · 먹음 체크 전까지 60분 뒤, 다음 날부터 매일 22:00 재알림 · 23:00~07:30 알림 미룸"
+    },
+    {
+      "name": "같은 날 다른 기록이 없을 때만 알림, 재알림 없음",
+      "block": "record_reminder",
+      "config": {
+        "collection": "diet",
+        "when_field": "at",
+        "until_field": "done",
+        "where": {
+          "rules": [
+            {
+              "op": "not_exists_in",
+              "collection": "shifts"
+            }
+          ]
+        },
+        "escalation": []
+      },
+      "expected": "식단 · 같은 날 알바 근무 기록이 없으면 · 시간이 되면 알림 · 먹음 체크 전까지"
+    },
+    {
+      "name": "반복 규칙별 요일, 시각, 제목과 본문",
+      "block": "recurring_reminder",
+      "config": {
+        "schedules": [
+          {
+            "weekdays": [
+              "wed",
+              "mon"
+            ],
+            "time": "08:00",
+            "title": "물",
+            "body": "한 잔 마셔요"
+          },
+          {
+            "weekdays": [
+              "mon",
+              "wed"
+            ],
+            "time": "21:00",
+            "title": "물",
+            "body": "한 잔 마셔요"
+          },
+          {
+            "cron": "30 19 * * sun",
+            "title": "운동"
+          },
+          {
+            "cron": "0 8 1 * *",
+            "title": "월초 점검"
+          }
+        ]
+      },
+      "expected": "월·수요일 08:00, 21:00에 물 / 한 잔 마셔요 · 일요일 19:30에 운동 · 매월 1일 08:00에 월초 점검"
+    },
+    {
+      "name": "논리합으로 이어진 조건 전체",
+      "block": "condition",
+      "record_source": "water",
+      "config": {
+        "match": "any",
+        "rules": [
+          {
+            "field": "at",
+            "op": "오늘"
+          },
+          {
+            "field": "cups",
+            "op": ">",
+            "value": 3
+          },
+          {
+            "op": "exists_in",
+            "collection": "shifts"
+          }
+        ]
+      },
+      "expected": "시각 오늘 또는 잔 수 3 초과 또는 같은 날 알바 근무 기록이 있음 조건이면"
+    },
+    {
+      "name": "양쪽 기준 날짜와 상대 기록의 필터",
+      "block": "condition",
+      "record_source": "water",
+      "config": {
+        "rules": [
+          {
+            "op": "exists_in",
+            "collection": "shifts",
+            "date_field": "at",
+            "other_date_field": "start",
+            "rules": [
+              {
+                "field": "state",
+                "op": "=",
+                "value": "확정"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": "시각과 출근이 같은 날 알바 근무 기록(상태가 확정)이 있으면"
+    },
+    {
+      "name": "날짜 제한 없는 기록 참조",
+      "block": "condition",
+      "config": {
+        "rules": [
+          {
+            "op": "not_exists_in",
+            "collection": "shifts",
+            "same_day": false
+          }
+        ]
+      },
+      "expected": "알바 근무 기록이 없으면"
+    },
+    {
+      "name": "요약 기간에 맞는 집계와 예약 시각",
+      "block": "digest_report",
+      "config": {
+        "collection": "water",
+        "period": "day",
+        "title": "오늘 물"
+      },
+      "cron": "0 21 * * *",
+      "expected": "물 마시기 일간 요약 · 잔 수 합계, 잔 수 평균 · 매일 21:00"
+    },
+    {
+      "name": "집계 설정이 비어 있을 때 기록 수",
+      "block": "digest_report",
+      "config": {
+        "collection": "diet"
+      },
+      "expected": "식단 주간 요약 · 기록 수"
+    },
+    {
+      "name": "입력에서 읽을 필드 라벨",
+      "block": "llm_extract",
+      "config": {
+        "collection": "water"
+      },
+      "expected": "입력에서 읽기 → 물 마시기(시각, 잔 수)"
+    },
+    {
+      "name": "기존 문구 템플릿에 들어가는 필드 라벨",
+      "block": "notify",
+      "config": {
+        "collection": "diet",
+        "title_template": "{name} 먹기"
+      },
+      "expected": "{이름} 먹기"
+    },
+    {
+      "name": "글 입력 기본 문구",
+      "block": "text_input",
+      "config": {},
+      "expected": "입력한 글을 정리합니다."
+    },
+    {
+      "name": "기록 저장 기본 문구",
+      "block": "save_records",
+      "config": {},
+      "expected": "확인한 내용을 냉장고에 저장합니다."
+    },
+    {
+      "name": "카탈로그에 없는 재료",
+      "block": "unknown",
+      "config": {},
+      "expected": "알 수 없는 재료"
+    }
+  ]
+}

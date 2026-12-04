@@ -14,7 +14,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.catalog import CATALOG
-from app.compose.cards import CollectionLabels, FieldLabel, card_summary
+from app.compose.cards import (
+    INPUT_PIPELINE,
+    CollectionLabels,
+    FieldLabel,
+    card_summary,
+    input_summary,
+)
 from app.compose.prompt import build_compose_messages, build_retry_messages
 from app.compose.schemas import (
     CollectionBrief,
@@ -136,6 +142,7 @@ def _labels(specs: list[CollectionSpec]) -> list[CollectionLabels]:
             key=s.key,
             name=s.name,
             fields=[FieldLabel(key=f.key, label=f.label) for f in s.fields if not f.hidden],
+            summaries=s.display.summaries,
         )
         for s in specs
     ]
@@ -144,19 +151,52 @@ def _labels(specs: list[CollectionSpec]) -> list[CollectionLabels]:
 def build_cards(config: AgentConfig, collections: list[CollectionSpec]) -> list[ComposeCard]:
     labels = _labels(collections)
     cards: list[ComposeCard] = []
+    record_source = None
     for section, specs in (("steps", config.steps), ("outputs", config.outputs)):
+        items: list[ComposeCard] = []
         for spec in specs:
             meta = block_metadata(spec.block) if spec.block in CATALOG else None
-            cards.append(
+            trigger = getattr(spec, "trigger", None)
+            items.append(
                 ComposeCard(
                     section=section,  # type: ignore[arg-type]
                     block=spec.block,
                     category=meta.category if meta else "",
                     icon=meta.icon if meta else "",
                     display_name=meta.display_name if meta else spec.block,
-                    summary=card_summary(spec.config, meta, labels),
+                    summary=card_summary(
+                        spec.config,
+                        meta,
+                        labels,
+                        block=spec.block,
+                        record_source=record_source if not trigger else None,
+                        cron=trigger.cron if trigger else None,
+                    ),
                 )
             )
+            if spec.block == "llm_extract" and not trigger:
+                record_source = spec.config.get("collection")
+        index = 0
+        while index < len(items):
+            batch = specs[index : index + len(INPUT_PIPELINE)]
+            if tuple(s.block for s in batch) == INPUT_PIPELINE and not any(
+                getattr(s, "trigger", None) for s in batch
+            ):
+                end = index + len(INPUT_PIPELINE)
+                cards.append(
+                    items[index].model_copy(
+                        update={
+                            "display_name": "기록 입력",
+                            "icon": "microphone",
+                            "summary": input_summary(batch[1].config.get("collection"), labels),
+                            "ingredients": items[index:end],
+                        }
+                    )
+                )
+                index = end
+            else:
+                cards.append(items[index])
+                index += 1
     return cards
 
 

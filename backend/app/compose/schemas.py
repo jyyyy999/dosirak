@@ -23,6 +23,7 @@ class ComposeCard(BaseModel):
     icon: str
     display_name: str
     summary: str
+    ingredients: list["ComposeCard"] | None = None
 
 
 class CollectionBrief(BaseModel):

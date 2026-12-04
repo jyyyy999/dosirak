@@ -1,4 +1,5 @@
-import { Text } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import { Card } from '@/components/ui';
 import { icon } from './catalog';
 
@@ -16,17 +17,48 @@ export function IngredientCard({
   summary: string;
   errors?: string[];
 }) {
+  const [showSummary, setShowSummary] = useState(false);
   return (
     <Card>
       <Text>
         {icon(iconKey ?? '')} {category} · {displayName}
       </Text>
-      <Text>{summary}</Text>
+      <Text numberOfLines={showSummary ? undefined : 2}>{summary}</Text>
+      {Array.from(summary).length > 55 && (
+        <Text
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showSummary }}
+          className="text-sm text-blue-700"
+          onPress={(event) => {
+            event.stopPropagation();
+            setShowSummary(!showSummary);
+          }}
+        >
+          {showSummary ? '요약 접기' : '요약 전체 보기'}
+        </Text>
+      )}
       {errors.map((e, i) => (
         <Text key={i} style={{ color: 'red' }}>
           {e}
         </Text>
       ))}
     </Card>
+  );
+}
+
+export function IngredientGroup({ card, children }: { card: ReactNode; children: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded(!expanded)}
+      >
+        {card}
+        <Text className="text-sm text-blue-700">{expanded ? '재료 접기' : '재료 3개 펼치기'}</Text>
+      </Pressable>
+      {expanded && <View className="pl-4">{children}</View>}
+    </View>
   );
 }

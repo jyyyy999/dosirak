@@ -10,8 +10,17 @@ import { setDraft, type Draft } from '@/features/compose/draft';
 import type { AgentConfig, AgentDetail, StepSpec } from '@/features/types';
 import { ConfigField } from './Form';
 import { Action, message } from './common';
-import { displayCopy, icon, insert, move, summary, type Ingredient } from './catalog';
-import { IngredientCard } from './IngredientCard';
+import {
+  displayCopy,
+  groupIngredients,
+  icon,
+  inputSummary,
+  insert,
+  move,
+  summary,
+  type Ingredient,
+} from './catalog';
+import { IngredientCard, IngredientGroup } from './IngredientCard';
 type Section = 'steps' | 'outputs';
 type Position = { section: Section; index: number };
 type Preview = Schemas['Preview'];
@@ -40,14 +49,18 @@ export function Editor({ mode, ingredients }: { mode: EditorMode; ingredients: I
     key: c.key,
     name: c.name,
     fields: c.fields.filter((f) => !f.hidden).map((f) => ({ key: f.key, label: f.label ?? f.key })),
+    summaries: c.display?.summaries,
   }));
   const [validated, setValidated] = useState<{ config: AgentConfig; preview: Preview } | null>(
       null,
     ),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<'drawer' | 'edit' | 'preview' | null>(null),
-    [pos, position] = useState<Position>({ section: 'steps', index: 0 }),
+  const initialEdit = mode.kind === 'draft' ? mode.draft.edit : undefined;
+  const [sheet, setSheet] = useState<'drawer' | 'edit' | 'preview' | null>(
+      initialEdit ? 'edit' : null,
+    ),
+    [pos, position] = useState<Position>(initialEdit ?? { section: 'steps', index: 0 }),
     [moving, setMoving] = useState<Position | null>(null);
   const touch = useRef(0),
     swiped = useRef(false);
@@ -166,51 +179,97 @@ export function Editor({ mode, ingredients }: { mode: EditorMode; ingredients: I
       {moving && <Text>같은 줄에서 옮길 위치의 +를 누르세요</Text>}
       {(['steps', 'outputs'] as const).map((section) => {
         const items = config[section] ?? [];
+        let recordSource: unknown;
+        const preceding = section === 'outputs' ? (config.steps ?? []) : [];
+        const sources = [...preceding, ...items]
+          .map((step) => {
+            const previous = recordSource;
+            if (step.block === 'llm_extract' && !('trigger' in step && step.trigger))
+              recordSource = step.config?.collection;
+            return previous;
+          })
+          .slice(preceding.length);
+        function insertAt(index: number) {
+          return <Action label="＋" onPress={() => at({ section, index })} />;
+        }
+        function errorsAt(index: number) {
+          return (
+            preview?.errors
+              .filter((e) => e.path.startsWith(section + '[' + index + ']'))
+              .map((e) => e.message) ?? []
+          );
+        }
+        function renderIngredient(
+          step: (typeof items)[number],
+          index: number,
+          showInsert: boolean,
+        ) {
+          const item = ingredients.find((m) => m.name === step.block);
+          return (
+            <View key={index}>
+              {showInsert && insertAt(index)}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={item ? item.display_name + ' 고치기' : undefined}
+                onTouchStart={(e) => {
+                  touch.current = e.nativeEvent.pageX;
+                  swiped.current = false;
+                }}
+                onTouchEnd={(e) => {
+                  if (Math.abs(e.nativeEvent.pageX - touch.current) > 65) {
+                    swiped.current = true;
+                    update(
+                      section,
+                      items.filter((_, i) => i !== index),
+                    );
+                  }
+                }}
+                onLongPress={() => setMoving({ section, index })}
+                onPress={() => {
+                  if (!swiped.current) {
+                    position({ section, index });
+                    setSheet('edit');
+                  }
+                }}
+              >
+                <IngredientCard
+                  iconKey={item?.icon}
+                  category={item?.category}
+                  displayName={item?.display_name}
+                  summary={summary(step, item, labels, sources[index])}
+                  errors={errorsAt(index)}
+                />
+              </Pressable>
+            </View>
+          );
+        }
         return (
           <View key={section}>
             <Text>{section === 'steps' ? '재료' : '출력'}</Text>
-            {items.map((step, index) => {
-              const item = ingredients.find((m) => m.name === step.block),
-                errors = preview?.errors.filter((e) =>
-                  e.path.startsWith(section + '[' + index + ']'),
-                );
-              return (
+            {groupIngredients(items).map(({ index, items: group }) =>
+              group.length === 1 ? (
+                renderIngredient(group[0]!, index, true)
+              ) : (
                 <View key={index}>
-                  <Action label="＋" onPress={() => at({ section, index })} />
-                  <Text className="text-center">│</Text>
-                  <Pressable
-                    onTouchStart={(e) => {
-                      touch.current = e.nativeEvent.pageX;
-                      swiped.current = false;
-                    }}
-                    onTouchEnd={(e) => {
-                      if (Math.abs(e.nativeEvent.pageX - touch.current) > 65) {
-                        swiped.current = true;
-                        update(
-                          section,
-                          items.filter((_, i) => i !== index),
-                        );
-                      }
-                    }}
-                    onLongPress={() => setMoving({ section, index })}
-                    onPress={() => {
-                      if (!swiped.current) {
-                        position({ section, index });
-                        setSheet('edit');
-                      }
-                    }}
+                  {insertAt(index)}
+                  <IngredientGroup
+                    card={
+                      <IngredientCard
+                        iconKey="microphone"
+                        category="기록"
+                        displayName="기록 입력"
+                        summary={inputSummary(group[1]?.config?.collection, labels)}
+                        errors={group.flatMap((_, offset) => errorsAt(index + offset))}
+                      />
+                    }
                   >
-                    <IngredientCard
-                      iconKey={item?.icon}
-                      category={item?.category}
-                      displayName={item?.display_name}
-                      summary={summary(step, item, labels)}
-                      errors={errors?.map((e) => e.message)}
-                    />
-                  </Pressable>
+                    {group.map((step, offset) =>
+                      renderIngredient(step, index + offset, offset > 0),
+                    )}
+                  </IngredientGroup>
                 </View>
-              );
-            })}
+              ),
+            )}
             <Action label="＋" onPress={() => at({ section, index: items.length })} />
           </View>
         );

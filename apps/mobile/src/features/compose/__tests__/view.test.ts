@@ -37,7 +37,7 @@ it('제안을 카드·냉장고·새 기록 문구로 바꾼다', () => {
   expect(view.box).toBe('새 도시락 「건강」에 담겨요');
   expect(view.cards.map((c) => [c.key, c.displayName, c.summary])).toEqual([
     ['steps-0', '계속 알림', '식단의 시간이 되면'],
-    ['outputs-1', '기록 보고', '오늘 물'],
+    ['outputs-0', '기록 보고', '오늘 물'],
   ]);
   expect(view.notes).toEqual(['냉장고에서 가져옴: 식단', '새로 만들 기록: 물 마시기(시각, 잔 수)']);
   expect(view.canSave).toBe(true);
