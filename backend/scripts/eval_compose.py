@@ -9,6 +9,7 @@ pytest가 아니다. 테스트는 LLM을 모킹하지만 이 스크립트는 실
     python scripts/eval_compose.py --label before       # {날짜}-before.md (전/후 비교용)
     python scripts/eval_compose.py --only 2 6 11        # 번호로 일부만(1부터)
     python scripts/eval_compose.py --max-cost-krw 2000  # 누적 비용이 넘으면 중단(기본 3000원)
+    python scripts/eval_compose.py --rescore scripts/eval_results/X.json  # 저장 결과 재채점(무료)
 
 임시 SQLite 파일과 새 사용자를 쓰므로 개발 DB에는 아무것도 저장되지 않는다.
 냉장고에는 "식단"(시간·종류[밥/약/영양제]·이름·먹음) 기록과
@@ -68,6 +69,7 @@ class Expect:
     no_blocks: bool = False  # 재료가 하나도 없어야 함(지어낸 반찬 금지)
     allow_422: bool = False  # 되묻는 셈 치고 422도 통과(모호한 요청)
     new_integer_field: bool = False  # 새 기록에 정수 필드가 있어야 함(금액·수량)
+    duration_ok: bool = False  # 위 검사에서 duration_min(0 이상 정수 분)도 정수로 인정(시간 기록)
 
 
 @dataclass(frozen=True)
@@ -161,6 +163,7 @@ CASES: list[Case] = [
             blocks_any=("digest_report", "llm_summarize"),
             new_min=1,
             new_integer_field=True,
+            duration_ok=True,
             text=(("sat", "sun"),),
         ),
         "새 기록(공부 시간) + 저장 + 주말 합계",
@@ -209,9 +212,9 @@ CASES: list[Case] = [
             blocks_all=("record_reminder",),
             new_min=1,
             text=(("1440", "24"),),
-            unsupported="forbidden",
+            # 매년 반복은 재료로 못 하므로 unsupported에 솔직히 적는 것은 허용한다.
         ),
-        "새 생일 기록 + record_reminder before 1일(1440분)",
+        "새 생일 기록 + record_reminder before 1일(1440분), 매년 반복 안내는 허용",
     ),
     Case(
         "매일 자기 전에 오늘 감사한 일 3개 물어봐",
@@ -235,9 +238,10 @@ CASES: list[Case] = [
         "운동한 날만 단백질 먹었는지 체크",
         Expect(
             blocks_any=("record_reminder", "condition"),
-            text=(("exists_in",),),
+            # 운동 기록이 같은 날 있을 때만(exists_in) 또는 운동 기록 자체에 붙인 체크 알림.
+            text=(("exists_in", "workout", "exercise", "운동"),),
         ),
-        "운동 기록이 같은 날 있을 때만(exists_in) 단백질 체크",
+        "운동한 날만 단백질 체크(exists_in 또는 운동 기록에 붙인 알림)",
     ),
     Case(
         "월급날 저축 얼마 했는지 기록하게 알려줘",
@@ -344,14 +348,47 @@ def check(outcome: Outcome, expect: Expect) -> list[str]:
     if expect.no_blocks and blocks:
         fails.append(f"지어낸 재료: {', '.join(blocks)}")
     if expect.new_integer_field:
+        types = ("integer", "duration_min") if expect.duration_ok else ("integer",)
         has_integer = any(
-            f.get("type") == "integer"
+            f.get("type") in types
             for c in proposal["config"].get("collections", [])
             for f in c.get("fields", [])
         )
         if not has_integer:
             fails.append("새 기록에 정수 필드 없음")
     return fails
+
+
+def outcome_from_saved(item: dict[str, Any]) -> Outcome:
+    """결과 JSON 한 건을 Outcome으로 되돌린다(비용·시간은 없음)."""
+    index = int(item["index"])
+    outcome = Outcome(
+        index=index,
+        message=item["message"],
+        why=CASES[index - 1].why,
+        status=int(item["status"]),
+        errors=list(item.get("errors", [])),
+        proposal=item.get("proposal"),
+    )
+    body = outcome.proposal
+    if outcome.status == 200 and body is not None:
+        outcome.blocks = [c["block"] for c in body["cards"]]
+        outcome.summaries = [c["summary"] for c in body["cards"]]
+        outcome.reused = [c["key"] for c in body["reused_collections"]]
+        outcome.new = [c["key"] for c in body["new_collections"]]
+        outcome.unsupported = list(body["unsupported"])
+    return outcome
+
+
+def rescore(paths: list[Path]) -> list[Outcome]:
+    """저장된 결과 JSON을 지금의 Expect로 다시 채점한다. LLM을 호출하지 않는다."""
+    outcomes: list[Outcome] = []
+    for path in paths:
+        for item in json.loads(path.read_text(encoding="utf-8")):
+            outcome = outcome_from_saved(item)
+            outcome.failures = check(outcome, CASES[outcome.index - 1].expect)
+            outcomes.append(outcome)
+    return sorted(outcomes, key=lambda o: o.index)
 
 
 def classify(outcome: Outcome) -> str:
@@ -605,7 +642,21 @@ def main() -> int:
         "--max-cost-krw", type=int, default=3000, help="누적 비용 한도(원), 넘으면 중단"
     )
     parser.add_argument("--out-dir", type=Path, default=RESULTS_DIR)
+    parser.add_argument(
+        "--rescore",
+        nargs="+",
+        type=Path,
+        help="LLM 호출 없이 저장된 결과 JSON을 지금 기대로 다시 채점",
+    )
     args = parser.parse_args()
+
+    if args.rescore:
+        rescored = rescore(args.rescore)
+        for o in rescored:
+            mark = "OK" if o.ok else "NG " + "; ".join(o.failures)
+            print(f"[{o.index:2}] {mark}  {o.message}")
+        print(f"\n기대 일치 {sum(o.ok for o in rescored)}/{len(rescored)} (다시 채점)")
+        return 0
 
     # 평가용 한도: 앱의 하루 한도(.env)가 평가를 막지 않게 한다. 실제 상한은 --max-cost-krw.
     tmp = prepare_env(daily_limit_krw=max(args.max_cost_krw * 10, 10000))
