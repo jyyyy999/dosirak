@@ -7,6 +7,7 @@ import {
   academicPair,
   assignmentPair,
   DECEMBER,
+  DECEMBER_EN,
   listForm,
   loadPage,
   mainPage,
@@ -162,5 +163,55 @@ describe('syuEclass 어댑터', () => {
 
   it('PC 화면을 받도록 User-Agent를 지정한다', () => {
     expect(syuEclass.userAgent).toMatch(/Macintosh/);
+  });
+
+  it('영어 화면(Due Date·Not Submitted·MM/DD/YYYY)도 읽는다', () => {
+    const { items, skipped } = extractSyuEclass(load(mainPage(DECEMBER_EN)));
+    expect(skipped).toBe(0);
+    expect(items).toEqual([
+      expect.objectContaining({
+        title: '[Team Project]가상 모델 발표자료',
+        courseName: 'Virtual Management',
+        section: '901-01',
+        dueAt: '2026-12-06T23:59:00+09:00',
+        allDay: false,
+        kind: 'assignment',
+      }),
+      expect.objectContaining({
+        title: '[Assignments]가상 성찰일지',
+        dueAt: '2026-12-06T23:59:00+09:00',
+        status: '미제출',
+      }),
+      expect.objectContaining({
+        title: '[Assignments]아침 퀴즈',
+        dueAt: '2026-12-15T00:30:00+09:00',
+        status: '제출',
+      }),
+      expect.objectContaining({
+        title: '[대학]가상 학기 오픈',
+        dueAt: '2026-12-11T00:00:00+09:00',
+        allDay: true,
+        kind: 'academic',
+      }),
+      expect.objectContaining({
+        title: '[대학]가상 기말고사',
+        dueAt: '2026-12-08T00:00:00+09:00',
+        allDay: true,
+        kind: 'academic',
+      }),
+    ]);
+  });
+
+  it('영어 날짜의 잘못된 달 이름은 건너뛴다', () => {
+    const html = mainPage(
+      listForm(
+        assignmentPair({
+          title: '가짜',
+          course: 'X(1)',
+          txt: ['Due Date : Abc 06, 2026 PM 11:59'],
+        }),
+      ),
+    );
+    expect(extractSyuEclass(load(html))).toEqual({ items: [], skipped: 1 });
   });
 });

@@ -96,3 +96,26 @@ export function mainPage(list: string, opts: { calendar?: boolean } = {}): strin
     <div id="list" style="display: ${opts.calendar ? 'none' : 'block'}">${list}</div>
   </div>`;
 }
+
+/** 영어 화면 12월 목록(학교 화면 언어가 English일 때, 2026-12 실기기 확인) */
+export const DECEMBER_EN = listForm(
+  assignmentPair({
+    title: '[Team Project]가상 모델 발표자료',
+    dday: 'Today',
+    course: 'Virtual Management(901-01)',
+    txt: ['Due Date : Dec 06, 2026 PM 11:59'],
+  }),
+  assignmentPair({
+    title: '[Assignments]가상 성찰일지',
+    dday: 'Today',
+    course: 'Fake Programming(902-01)',
+    txt: ['Due Date : Dec 06, 2026 PM 11:59', '상태 : Not Submitted'],
+  }),
+  assignmentPair({
+    title: '[Assignments]아침 퀴즈',
+    course: 'Fake Statistics(903-01)',
+    txt: ['Due Date : Dec 15, 2026 AM 12:30', '상태 : Submitted'],
+  }),
+  academicPair('[대학]가상 학기 오픈', '12/11/2026'),
+  academicPair('[대학]가상 기말고사', '12/08/2026 ~ 12/14/2026'),
+);
