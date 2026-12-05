@@ -84,7 +84,13 @@ export function runPageImport(
     pages += 1;
   }
   function finish(): void {
-    send({ type: 'result', items: items, skipped: skipped, pages: pages });
+    var debug = '';
+    try {
+      debug = page.describe(doc);
+    } catch {
+      debug = 'describe-failed';
+    }
+    send({ type: 'result', items: items, skipped: skipped, pages: pages, debug: debug });
   }
   function readFrom(remaining: number): void {
     collect();
@@ -98,7 +104,15 @@ export function runPageImport(
       },
       function (changed) {
         if (!changed) return finish();
-        readFrom(remaining - 1);
+        // 목록이 바뀐 뒤에도 내용이 다 들어올 때까지 기다린다(못 들어와도 있는 만큼 읽는다).
+        waitFor(
+          function () {
+            return page.isLoaded(doc);
+          },
+          function () {
+            readFrom(remaining - 1);
+          },
+        );
       },
     );
   }
@@ -117,7 +131,15 @@ export function runPageImport(
           },
           function (shown) {
             if (!shown) return send({ type: 'error', reason: 'list-not-found' });
-            readFrom(options.pages);
+            // 목록 틀은 먼저 그려지고 일정은 나중에 불러오는 화면이 있어, 내용이 들어올 때까지 기다린다.
+            waitFor(
+              function () {
+                return page.isLoaded(doc);
+              },
+              function () {
+                readFrom(options.pages);
+              },
+            );
           },
         );
       },

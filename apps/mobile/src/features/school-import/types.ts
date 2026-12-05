@@ -37,6 +37,12 @@ export type PageControls = {
   goNext(doc: Document): boolean;
   /** 목록이 바뀌었는지 비교할 문자열 */
   signature(doc: Document): string;
+  /** 목록 내용이 다 불러와졌는가(일정 줄이 있거나 "일정 없음" 표시) */
+  isLoaded(doc: Document): boolean;
+  /**
+   * 못 읽었을 때 원인을 찾기 위한 요약. 개수·주소 경로만 담고 일정 내용·개인정보는 넣지 않는다.
+   */
+  describe(doc: Document): string;
 };
 
 /**
@@ -69,6 +75,6 @@ export type SchoolAdapter = {
 
 /** 웹뷰 → 앱 메시지 */
 export type PageMessage =
-  | { type: 'result'; items: ImportItem[]; skipped: number; pages: number }
+  | { type: 'result'; items: ImportItem[]; skipped: number; pages: number; debug?: string }
   | { type: 'not-ready' }
   | { type: 'error'; reason: string };

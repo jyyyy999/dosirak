@@ -192,6 +192,40 @@ export function createSyuEclassControls(): PageControls {
       next.click();
       return true;
     },
+    isLoaded: function (doc: Document): boolean {
+      var found = lists(doc);
+      for (var i = 0; i < found.length; i++) {
+        var form = found[i]!;
+        if (form.querySelector('.schedule_view_list_box')) return true;
+        if (/일정이\s*없|등록된\s*일정|없습니다/.test(form.textContent || '')) return true;
+      }
+      return false;
+    },
+    describe: function (doc: Document): string {
+      // 개수와 주소 경로만. 일정 제목·과목명 같은 내용은 담지 않는다.
+      var forms = lists(doc);
+      var visibleForms = 0;
+      var direct = 0;
+      for (var i = 0; i < forms.length; i++) {
+        if (visible(forms[i]!)) visibleForms++;
+        var kids = forms[i]!.children;
+        for (var k = 0; k < kids.length; k++) {
+          var cls = ' ' + (kids[k]!.getAttribute('class') || '') + ' ';
+          if (cls.indexOf(' schedule_view_list_box ') >= 0) direct++;
+        }
+      }
+      var path = (doc.location && doc.location.pathname) || '';
+      return [
+        'path=' + path,
+        'form=' + forms.length + '/' + visibleForms,
+        'box=' + doc.querySelectorAll('.schedule_view_list_box').length,
+        'direct=' + direct,
+        'detail=' + doc.querySelectorAll('.schedule_view_detail_box').length,
+        'link=' + doc.querySelectorAll('.schedule_view_detail_box a.site-link').length,
+        'sched=' + doc.querySelectorAll('[class*="schedule"]').length,
+        'frame=' + doc.querySelectorAll('iframe, frame').length,
+      ].join(' ');
+    },
     signature: function (doc: Document): string {
       var found = lists(doc);
       var text = '';
