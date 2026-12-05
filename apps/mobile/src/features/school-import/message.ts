@@ -48,5 +48,8 @@ export function parsePageMessage(data: string): PageMessage | null {
     else skipped += 1;
   }
   const pages = typeof r.pages === 'number' ? Math.floor(r.pages) : 0;
-  return { type: 'result', items, skipped, pages };
+  const debug = text(r.debug, 200);
+  return debug
+    ? { type: 'result', items, skipped, pages, debug }
+    : { type: 'result', items, skipped, pages };
 }

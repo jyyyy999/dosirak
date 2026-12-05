@@ -36,7 +36,7 @@ type Phase =
   | { kind: 'browsing'; hint?: string | null }
   | { kind: 'reading'; auto: boolean }
   | { kind: 'preview'; items: ImportItem[]; skipped: number; selected: Set<number> }
-  | { kind: 'failed'; reason: FailReason };
+  | { kind: 'failed'; reason: FailReason; debug?: string };
 
 /** 주소 표시줄: 실제 주소의 호스트와 경로(검색어 등은 줄인다) */
 function displayUrl(url: string): string {
@@ -126,7 +126,11 @@ export default function SchoolImportScreen() {
       } else if (outcome.kind === 'browsing') {
         setPhase({ kind: 'browsing', hint: outcome.hint });
       } else {
-        setPhase({ kind: 'failed', reason: outcome.reason });
+        setPhase(
+          outcome.debug
+            ? { kind: 'failed', reason: outcome.reason, debug: outcome.debug }
+            : { kind: 'failed', reason: outcome.reason },
+        );
       }
     },
     [adapter, setPhase],
@@ -274,6 +278,7 @@ export default function SchoolImportScreen() {
           {/* TODO(x1): 스크린샷으로 과제를 넣는 경로가 생기면 여기서 연결한다. */}
           <Text testID="import-fail-reason" className="px-1 text-xs text-gray-400">
             이유: {phase.reason}
+            {phase.debug ? `\n${phase.debug}` : ''}
           </Text>
           <Button testID="back-to-school" label="학교 화면으로 돌아가기" onPress={backToSchool} />
           <Button

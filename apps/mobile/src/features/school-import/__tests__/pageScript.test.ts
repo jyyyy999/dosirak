@@ -107,8 +107,29 @@ describe('buildInjectedScript', () => {
     expect(await run(page, script)).toEqual({ type: 'error', reason: 'list-not-found' });
   });
 
-  it('빈 목록이면 0개 결과', async () => {
+  it('빈 목록이면 0개 결과와 내용 없는 요약을 보낸다', async () => {
     const page = loadPage(mainPage('<div class="schedule_view_list_form"></div>'));
-    expect(await run(page, script)).toMatchObject({ type: 'result', items: [], skipped: 0 });
+    const message = await run(page, script);
+    expect(message).toMatchObject({ type: 'result', items: [], skipped: 0 });
+    if (message.type !== 'result') throw new Error(message.type);
+    expect(message.debug).toMatch(/form=1\/1 box=0 direct=0 detail=0/);
+  });
+
+  it('목록 틀이 먼저 뜨고 일정이 나중에 들어와도 기다렸다 읽는다', async () => {
+    const page = loadPage(mainPage('<div class="schedule_view_list_form" id="late"></div>'));
+    page.setTimeout(() => {
+      page.document.getElementById('list')!.innerHTML = DECEMBER;
+    }, 40);
+    const message = await run(page, script);
+    if (message.type !== 'result') throw new Error(message.type);
+    expect(message.items.length).toBeGreaterThan(0);
+  });
+
+  it('요약에는 일정 내용이 들어가지 않는다', async () => {
+    const page = loadPage(mainPage(DECEMBER));
+    const message = await run(page, script);
+    if (message.type !== 'result') throw new Error(message.type);
+    expect(message.debug).toBeDefined();
+    expect(message.debug).not.toMatch(/발표|문제|보고서|기말/);
   });
 });

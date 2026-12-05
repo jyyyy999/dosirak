@@ -13,7 +13,7 @@ export type FailReason =
 export type ReadOutcome =
   | { kind: 'preview'; items: ImportItem[]; skipped: number }
   | { kind: 'browsing'; hint: string | null }
-  | { kind: 'failed'; reason: FailReason };
+  | { kind: 'failed'; reason: FailReason; debug?: string };
 
 export const AUTO_MISS_HINT =
   '일정 목록을 아직 못 찾았어요. 로그인한 뒤 "일정 읽기"를 눌러 주세요.';
@@ -34,7 +34,10 @@ export function outcomeOf(message: PageMessage, auto: boolean): ReadOutcome {
     return { kind: 'browsing', hint: auto ? null : '먼저 학교 화면에서 로그인해 주세요.' };
   }
   if (auto) return { kind: 'browsing', hint: AUTO_MISS_HINT };
-  return { kind: 'failed', reason: reasonOf(message) };
+  const debug = message.type === 'result' ? message.debug : undefined;
+  return debug
+    ? { kind: 'failed', reason: reasonOf(message), debug }
+    : { kind: 'failed', reason: reasonOf(message) };
 }
 
 /** 시간 안에 답이 없을 때 */
