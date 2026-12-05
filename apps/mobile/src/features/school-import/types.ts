@@ -55,6 +55,10 @@ export type SchoolAdapter = {
   startUrl: string;
   /** 학교 연결 끊기 때 불러 학교 쪽 세션을 끝내는 주소 */
   logoutUrl?: string;
+  /**
+   * 웹뷰 User-Agent. 학교 사이트가 폰이면 다른(모바일) 화면을 주는 경우, 파서가 아는 PC 화면을 받으려고 쓴다.
+   */
+  userAgent?: string;
   /** 읽을 페이지(달) 수. 이번 달 + 다음 달이면 2 */
   pageCount: number;
   /** 로그인 후 일정이 있는 화면에 도착했는가 */
