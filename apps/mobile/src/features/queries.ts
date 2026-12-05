@@ -213,6 +213,11 @@ export function useSaveAssignment() {
   });
 }
 
+export function useImportAssignments() {
+  const changed = useScheduleChanged();
+  return useMutation({ mutationFn: api.importAssignments, onSuccess: changed });
+}
+
 export function useDeleteAssignment() {
   const changed = useScheduleChanged();
   return useMutation({ mutationFn: (id: number) => api.deleteAssignment(id), onSuccess: changed });

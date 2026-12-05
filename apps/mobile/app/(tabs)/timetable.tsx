@@ -229,6 +229,14 @@ export default function TimetableScreen() {
             />
           ))
         )}
+        <Button
+          testID="school-import"
+          label="학교에서 과제 가져오기"
+          variant="secondary"
+          small
+          className="mt-2"
+          onPress={() => router.push('/school-import')}
+        />
       </Card>
     </Screen>
   );

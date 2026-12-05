@@ -15,6 +15,7 @@
 | G1 | backend/app/blocks/generic/ | 범용 블록: text_input, llm_extract, llm_summarize, save_records, digest_report |
 | G2 | backend/app/blocks/reminder/, apps/mobile/src/notifications/ | recurring_reminder, 반복 알림의 로컬 알림 동기화 |
 | G3 | apps/mobile/app/collections/, apps/mobile/src/features/collections/ | 컬렉션 목록·기록 입력·기록 목록·요약 화면 |
+| X1 | apps/mobile/app/school-import/, apps/mobile/src/features/school-import/ | 학교 사이트 가져오기(웹뷰 로그인 → 기기에서 일정 읽기 → 확인 후 저장), 학교별 어댑터 레지스트리 |
 
 블록별 이름·입력 키·출력 키·config 필드 표는 W0에서 이 파일에 추가한다.
 
@@ -49,7 +50,7 @@ W8에서 아래 라우터를 전체 FastAPI 앱에 연결하고 HTTP 통합 테�
 | `routers/usage.py` | `GET /usage/summary` | W2 |
 | `routers/transactions.py` | `/transactions` CRUD, `POST /transactions/confirm` | W4 |
 | `routers/reports.py` | `GET /reports/weekly`, `GET /reports/monthly` | W5 |
-| `routers/schedule.py` | `/courses` CRUD, `/assignments` CRUD, `GET /notifications/plan` | W6 |
+| `routers/schedule.py` | `/courses` CRUD, `/assignments` CRUD, `POST /assignments/import`(X1), `GET /notifications/plan` | W6 |
 | `routers/collections.py` | `GET /collections`, `GET /collections/{id}`, `/collections/{id}/records` CRUD, `GET /collections/{id}/summary` | G0 (구현 완료) |
 
 ## 블록 계약

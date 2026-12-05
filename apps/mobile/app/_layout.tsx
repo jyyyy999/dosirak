@@ -121,6 +121,11 @@ export default function RootLayout() {
               options={{ title: '과제', presentation: 'modal' }}
             />
             <Stack.Screen name="settings/shortcuts" options={{ title: 'iOS 단축어 자동화' }} />
+            <Stack.Screen
+              name="school-import/index"
+              options={{ title: '학교에서 과제 가져오기' }}
+            />
+            <Stack.Screen name="school-import/[id]" options={{ title: '' }} />
           </Stack>
         </ShareIntentRoot>
       </DeviceAuth>

@@ -8,6 +8,8 @@ import type {
   AgentVersion,
   Assignment,
   AssignmentCreate,
+  AssignmentImportRequest,
+  AssignmentImportResult,
   AssignmentUpdate,
   Course,
   CourseCreate,
@@ -174,3 +176,7 @@ export const updateAssignment = (id: number, body: AssignmentUpdate): Promise<As
 
 export const deleteAssignment = (id: number): Promise<void> =>
   apiFetch<void>(`/assignments/${id}`, { method: 'DELETE' });
+
+/** 학교 화면에서 가져와 고른 과제를 한 번에 저장(X1). 이미 있는 (과목, 제목, 마감)은 건너뛴다. */
+export const importAssignments = (body: AssignmentImportRequest): Promise<AssignmentImportResult> =>
+  apiFetch<AssignmentImportResult>('/assignments/import', { method: 'POST', json: body });

@@ -106,6 +106,13 @@ export default function SettingsScreen() {
       <Card>
         <CardTitle title="입력 자동화" />
         <Row
+          testID="school-import"
+          title="학교에서 과제 가져오기"
+          subtitle="학교 사이트에 직접 로그인하면 과제 마감을 읽어 와요"
+          onPress={() => router.push('/school-import')}
+          right={<Text className="text-xl text-gray-300">›</Text>}
+        />
+        <Row
           title={Platform.OS === 'ios' ? 'iOS 단축어로 결제 문자 자동 입력' : '결제 문자 공유하기'}
           subtitle={
             Platform.OS === 'ios'
