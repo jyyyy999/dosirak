@@ -144,14 +144,55 @@ describe('학교에서 과제 가져오기', () => {
   it.each([
     ['읽기 실패', { type: 'error', reason: 'list-not-found' }],
     ['0개', { type: 'result', items: [], skipped: 0, pages: 2 }],
-  ])('%s면 스크린샷 대체 안내를 보여 준다', async (_, data) => {
+  ])(
+    '자동 읽기가 %s면 웹뷰에 남고, "일정 읽기"로 다시 실패하면 대체 안내를 보여 준다',
+    async (_, data) => {
+      mockApi({});
+      await renderScreen(<SchoolImportScreen />);
+      await loaded(MAIN);
+      await message(data);
+      // 자동 읽기 실패는 웹뷰를 가리지 않는다(로그인할 수 있어야 한다).
+      expect(screen.queryByTestId('import-failed')).toBeNull();
+      expect(screen.getByTestId('mock-webview')).toBeOnTheScreen();
+      expect(screen.getByText(/일정 목록을 아직 못 찾았어요/)).toBeOnTheScreen();
+
+      await fireEvent.press(screen.getByTestId('read-now'));
+      expect(mockWeb.injected).toHaveLength(2);
+      await message(data);
+      expect(screen.getByTestId('import-failed')).toHaveTextContent(
+        /화면을 못 읽었어요\. 일정 목록을 스크린샷으로 넣어주세요/,
+      );
+      expect(screen.getByTestId('import-fail-reason')).toHaveTextContent(
+        data.type === 'error' ? /list-not-found/ : /empty/,
+      );
+
+      await fireEvent.press(screen.getByTestId('back-to-school'));
+      expect(screen.queryByTestId('import-failed')).toBeNull();
+      expect(screen.getByText('일정 읽기')).toBeOnTheScreen();
+    },
+  );
+
+  it('일정 화면이 아닐 때 "일정 읽기"를 누르면 첫 화면을 다시 불러 도착하면 읽는다', async () => {
+    mockApi({});
+    await renderScreen(<SchoolImportScreen />);
+    await loaded(LOGIN);
+    await fireEvent.press(screen.getByTestId('read-now'));
+    expect(mockWeb.injected).toHaveLength(1);
+    expect(mockWeb.injected[0]).toContain('main_form.acl');
+    await loaded(MAIN);
+    expect(mockWeb.injected).toHaveLength(2);
+    await message({ type: 'error', reason: 'exception' });
+    // 수동 읽기였으므로 실패 화면을 보여 준다.
+    expect(screen.getByTestId('import-fail-reason')).toHaveTextContent(/exception/);
+  });
+
+  it('실패 화면에서 과제 직접 추가로 갈 수 있다', async () => {
     mockApi({});
     await renderScreen(<SchoolImportScreen />);
     await loaded(MAIN);
-    await message(data);
-    expect(screen.getByTestId('import-failed')).toHaveTextContent(
-      /화면을 못 읽었어요\. 일정 목록을 스크린샷으로 넣어주세요/,
-    );
+    await message({ type: 'not-ready' });
+    await fireEvent.press(screen.getByTestId('read-now'));
+    await message({ type: 'error', reason: 'list-not-found' });
     await fireEvent.press(screen.getByText('과제 직접 추가'));
     expect(mockPush).toHaveBeenCalledWith('/timetable/assignment');
   });

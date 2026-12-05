@@ -172,7 +172,8 @@ export function createSyuEclassControls(): PageControls {
     hasSchedule: function (doc: Document): boolean {
       // 로그인 칸이 보이면 아직 로그인 전이다(값은 읽지 않고 있는지만 본다).
       if (visible(doc.querySelector('input[type="password"]'))) return false;
-      return !!doc.querySelector('.schedule_view_list_form, [class*="schedule"]');
+      // 로그인 전 화면에도 schedule이 들어간 요소가 있을 수 있어, 실제 일정 목록 틀이 있을 때만 준비로 본다.
+      return !!doc.querySelector('.schedule_view_list_form');
     },
     isListShown: function (doc: Document): boolean {
       var found = lists(doc);
@@ -207,6 +208,9 @@ export const syuEclass: SchoolAdapter = {
   startUrl: `https://${HOST}/ilos/main/main_form.acl`,
   // TODO(x1): 실제 로그아웃 주소는 기기에서 확인 필요(ILOS 공통 경로로 추정).
   logoutUrl: `https://${HOST}/ilos/lo/logout.acl`,
+  // 폰 브라우저면 모바일 화면으로 바뀔 수 있어, 파서가 아는 PC 화면을 받는다(2026-12 PC 화면 기준).
+  userAgent:
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
   pageCount: 2,
   isReadyPage(url: string): boolean {
     const match = /^https:\/\/([^/?#]+)(\/[^?#]*)?/.exec(url);

@@ -154,4 +154,13 @@ describe('syuEclass 어댑터', () => {
     const doc = load(`<form><input type="password"></form>${mainPage(DECEMBER)}`);
     expect(createSyuEclassControls().hasSchedule(doc)).toBe(false);
   });
+
+  it('일정 목록 틀이 없으면(로그인 전 소개 화면 등) 준비 안 된 것으로 본다', () => {
+    const doc = load('<div class="main_schedule_banner">학사 일정 안내</div><a>로그인</a>');
+    expect(createSyuEclassControls().hasSchedule(doc)).toBe(false);
+  });
+
+  it('PC 화면을 받도록 User-Agent를 지정한다', () => {
+    expect(syuEclass.userAgent).toMatch(/Macintosh/);
+  });
 });

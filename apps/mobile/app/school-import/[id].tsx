@@ -18,20 +18,25 @@ import {
   FALLBACK_MESSAGE,
   formatDue,
   getSchoolAdapter,
+  markSchoolConnected,
+  outcomeOf,
   parsePageMessage,
   savedMessage,
+  timeoutOutcome,
   toImportRequest,
+  type FailReason,
   type ImportItem,
+  type ReadOutcome,
 } from '@/features/school-import';
 import { WebView, type WebViewRef } from '@/features/school-import/webview';
 
 const READ_TIMEOUT_MS = 30_000;
 
 type Phase =
-  | { kind: 'browsing' }
-  | { kind: 'reading' }
+  | { kind: 'browsing'; hint?: string | null }
+  | { kind: 'reading'; auto: boolean }
   | { kind: 'preview'; items: ImportItem[]; skipped: number; selected: Set<number> }
-  | { kind: 'failed' };
+  | { kind: 'failed'; reason: FailReason };
 
 /** 주소 표시줄: 실제 주소의 호스트와 경로(검색어 등은 줄인다) */
 function displayUrl(url: string): string {
@@ -89,6 +94,8 @@ export default function SchoolImportScreen() {
   const [phase, setPhaseState] = useState<Phase>({ kind: 'browsing' });
   const phaseRef = useRef<Phase>(phase);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** "일정 읽기"로 첫 화면을 다시 부른 뒤 도착하면 수동으로 읽는다 */
+  const manualPending = useRef(false);
 
   const setPhase = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -106,28 +113,59 @@ export default function SchoolImportScreen() {
     [],
   );
 
-  const read = useCallback(() => {
-    if (!script) {
-      setPhase({ kind: 'failed' });
+  const apply = useCallback(
+    (outcome: ReadOutcome) => {
+      if (outcome.kind === 'preview') {
+        setPhase({
+          kind: 'preview',
+          items: outcome.items,
+          skipped: outcome.skipped,
+          selected: defaultSelection(outcome.items),
+        });
+        if (adapter) void markSchoolConnected(adapter.id);
+      } else if (outcome.kind === 'browsing') {
+        setPhase({ kind: 'browsing', hint: outcome.hint });
+      } else {
+        setPhase({ kind: 'failed', reason: outcome.reason });
+      }
+    },
+    [adapter, setPhase],
+  );
+
+  /** auto: 페이지 도착 때 알아서 읽는 것(실패해도 조용히 웹뷰에 남는다) */
+  const read = useCallback(
+    (auto: boolean) => {
+      if (!script) {
+        if (!auto) setPhase({ kind: 'failed', reason: 'no-script' });
+        return;
+      }
+      setPhase({ kind: 'reading', auto });
+      webview.current?.injectJavaScript(script);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        const current = phaseRef.current;
+        if (current.kind === 'reading') apply(timeoutOutcome(current.auto));
+      }, READ_TIMEOUT_MS);
+    },
+    [script, setPhase, apply],
+  );
+
+  /** "일정 읽기": 일정 화면이면 바로 읽고, 아니면 첫 화면을 다시 불러 도착하면 읽는다. */
+  const readNow = () => {
+    if (!adapter) return;
+    if (adapter.isReadyPage(url)) {
+      read(false);
       return;
     }
-    setPhase({ kind: 'reading' });
-    webview.current?.injectJavaScript(script);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      if (phaseRef.current.kind === 'reading') setPhase({ kind: 'failed' });
-    }, READ_TIMEOUT_MS);
-  }, [script, setPhase]);
-
-  /** 첫 화면을 다시 불러 이번 달부터 다시 읽는다(로그인이 남아 있으면 도착하자마자 읽음). */
-  const restart = () => {
+    manualPending.current = true;
     setPhase({ kind: 'browsing' });
-    if (adapter) {
-      webview.current?.injectJavaScript(
-        `window.location.href = ${JSON.stringify(adapter.startUrl)}; true;`,
-      );
-    }
+    webview.current?.injectJavaScript(
+      `window.location.href = ${JSON.stringify(adapter.startUrl)}; true;`,
+    );
   };
+
+  /** 학교 화면(웹뷰)으로 돌아간다. 다시 로그인하거나 화면을 직접 볼 수 있다. */
+  const backToSchool = () => setPhase({ kind: 'browsing' });
 
   if (!adapter) {
     return (
@@ -140,7 +178,10 @@ export default function SchoolImportScreen() {
   const onLoadEnd = (loaded: string) => {
     setUrl(loaded);
     // 로그인 후 메인에 도착하면 자동으로 읽는다. 읽는 중·미리보기 중에는 다시 읽지 않는다.
-    if (phaseRef.current.kind === 'browsing' && adapter.isReadyPage(loaded)) read();
+    if (phaseRef.current.kind !== 'browsing' || !adapter.isReadyPage(loaded)) return;
+    const manual = manualPending.current;
+    manualPending.current = false;
+    read(!manual);
   };
 
   const onMessage = (event: WebViewMessageEvent) => {
@@ -148,18 +189,8 @@ export default function SchoolImportScreen() {
     if (phaseRef.current.kind !== 'reading' || !adapter.isReadyPage(event.nativeEvent.url)) return;
     const message = parsePageMessage(event.nativeEvent.data);
     if (!message) return;
-    if (message.type === 'not-ready') {
-      setPhase({ kind: 'browsing' }); // 아직 로그인 전. 로그인하면 다시 자동으로 읽는다.
-    } else if (message.type === 'error' || message.items.length === 0) {
-      setPhase({ kind: 'failed' });
-    } else {
-      setPhase({
-        kind: 'preview',
-        items: message.items,
-        skipped: message.skipped,
-        selected: defaultSelection(message.items),
-      });
-    }
+    const current = phaseRef.current;
+    if (current.kind === 'reading') apply(outcomeOf(message, current.auto));
   };
 
   const toggle = (index: number) => {
@@ -183,7 +214,6 @@ export default function SchoolImportScreen() {
   };
 
   const showWeb = phase.kind === 'browsing' || phase.kind === 'reading';
-  const ready = adapter.isReadyPage(url);
   const title = `${adapter.schoolName} ${adapter.systemName}`;
 
   return (
@@ -206,6 +236,7 @@ export default function SchoolImportScreen() {
           ref={webview}
           testID="school-webview"
           source={{ uri: adapter.startUrl }}
+          userAgent={adapter.userAgent}
           onNavigationStateChange={(nav) => setUrl(nav.url)}
           onLoadEnd={(event) => onLoadEnd(event.nativeEvent.url)}
           onMessage={onMessage}
@@ -218,15 +249,15 @@ export default function SchoolImportScreen() {
           <Text className="flex-1 self-center text-sm text-gray-600">
             {phase.kind === 'reading'
               ? '일정 목록을 읽는 중…'
-              : '로그인하면 일정 목록을 자동으로 읽어요'}
+              : (phase.hint ?? '로그인하면 일정 목록을 자동으로 읽어요')}
           </Text>
           <Button
             testID="read-now"
             label="일정 읽기"
             small
             loading={phase.kind === 'reading'}
-            disabled={!ready}
-            onPress={restart}
+            disabled={phase.kind === 'reading'}
+            onPress={readNow}
           />
         </BottomBar>
       ) : null}
@@ -241,7 +272,10 @@ export default function SchoolImportScreen() {
             </Text>
           </Card>
           {/* TODO(x1): 스크린샷으로 과제를 넣는 경로가 생기면 여기서 연결한다. */}
-          <Button label="다시 읽기" onPress={restart} />
+          <Text testID="import-fail-reason" className="px-1 text-xs text-gray-400">
+            이유: {phase.reason}
+          </Text>
+          <Button testID="back-to-school" label="학교 화면으로 돌아가기" onPress={backToSchool} />
           <Button
             label="과제 직접 추가"
             variant="secondary"
@@ -268,7 +302,7 @@ export default function SchoolImportScreen() {
             ) : null}
           </ScrollView>
           <BottomBar>
-            <Button label="다시 읽기" variant="secondary" onPress={restart} />
+            <Button label="다시 읽기" variant="secondary" onPress={backToSchool} />
             <Button
               testID="import-submit"
               className="flex-1"
