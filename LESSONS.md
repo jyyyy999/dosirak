@@ -93,6 +93,21 @@
 있었던 일: 카드 요약에 설정 값을 넣으려고 서버 `card_summary`만 바꾸면 `backend/tests/compose/card_summaries.json`을 같이 읽는 모바일 `summaryParity` 테스트가 깨진다(값이 없는 `text_input {}` 사례가 설명 문구를 기대).\
 그래서: 공동 스냅샷이 걸린 문구는 서버만 바꾸지 않는다. 기존 사례는 유지하고 새 동작은 서버 전용 테스트로 검증한 뒤, 모바일에 맞출 변경을 PR "넘길 것"에 적는다.
 
+### 학교 화면 구조 변경
+
+있었던 일: 학교 e-Class 가져오기는 학교 사이트의 화면 구조(클래스 이름, 문구 "마감일 : … 오후 11:59")에 기대므로, 학교가 화면을 바꾸면 조용히 0개를 읽을 수 있다.\
+그래서: 어댑터 파서는 실제 구조를 흉내 낸 HTML 픽스처(`src/testing/syuEclassFixture.ts`) 테스트로 고정하고, 읽기 실패·0개일 때는 항상 스크린샷 대체 경로를 안내한다.
+
+### 웹뷰 주입 함수의 소스
+
+있었던 일: 웹뷰에 넣을 스크립트를 `함수.toString()`으로 만들면 Hermes에서는 소스 대신 `[bytecode]`가 나오고, 바벨이 헬퍼(`_toConsumableArray` 등)를 함수 밖에 끼워 넣으면 웹뷰에서 깨진다.\
+그래서: 주입 함수는 첫 줄에 `'show source'` 지시어를 두고, 바깥 참조 없이 `var`·`function`·`for`만 쓰는 자기 완결 함수로 작성한다. 소스를 못 꺼내면 실행하지 않고 대체 안내를 띄우며, Jest는 만든 스크립트를 jsdom 페이지에서 그대로 실행해 확인한다.
+
+### jest-expo와 jsdom 환경
+
+있었던 일: 테스트 파일에 `@jest-environment jsdom`을 붙이자 jest-expo 기본 setup이 `Cannot redefine property: window`로 실패했다.\
+그래서: DOM이 필요한 순수 함수 테스트는 환경을 바꾸지 말고 `new JSDOM(html)`으로 문서를 직접 만든다.
+
 ### 특정 템플릿 전용 기능
 
 있었던 일: 특정 템플릿에서만 쓰는 블록과 API를 만들려 했다.\

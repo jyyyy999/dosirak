@@ -215,9 +215,7 @@ export default function SchoolImportScreen() {
           <Text className="flex-1 self-center text-sm text-gray-600">
             {phase.kind === 'reading'
               ? '일정 목록을 읽는 중…'
-              : ready
-                ? '일정 목록을 다시 읽을 수 있어요'
-                : '로그인하면 일정 목록을 자동으로 읽어요'}
+              : '로그인하면 일정 목록을 자동으로 읽어요'}
           </Text>
           <Button
             testID="read-now"

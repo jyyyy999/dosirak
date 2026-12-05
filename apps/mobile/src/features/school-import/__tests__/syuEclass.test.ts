@@ -87,9 +87,17 @@ describe('extractSyuEclass', () => {
   it('파싱 못 한 쌍은 건너뛰고 개수를 센다', () => {
     const html = listForm(
       // 1) 날짜가 틀림
-      assignmentPair({ title: '틀린 날짜', course: '과목', txt: ['마감일 : 2026.13.40 오후 1:00'] }),
+      assignmentPair({
+        title: '틀린 날짜',
+        course: '과목',
+        txt: ['마감일 : 2026.13.40 오후 1:00'],
+      }),
       // 2) 시각이 틀림
-      assignmentPair({ title: '틀린 시각', course: '과목', txt: ['마감일 : 2026.12.01 오후 13:00'] }),
+      assignmentPair({
+        title: '틀린 시각',
+        course: '과목',
+        txt: ['마감일 : 2026.12.01 오후 13:00'],
+      }),
       // 3) 날짜 없음
       academicPair('날짜 없는 일정', '추후 공지'),
       // 4) 짝 없는 제목 상자(다음도 제목 상자)
@@ -120,9 +128,9 @@ describe('syuEclass 어댑터', () => {
     expect(
       syuEclass.isReadyPage('https://lms.suwings.syu.ac.kr/ilos/main/main_form.acl?x=1#top'),
     ).toBe(true);
-    expect(syuEclass.isReadyPage('https://lms.suwings.syu.ac.kr/ilos/main/member/login_form.acl')).toBe(
-      false,
-    );
+    expect(
+      syuEclass.isReadyPage('https://lms.suwings.syu.ac.kr/ilos/main/member/login_form.acl'),
+    ).toBe(false);
     expect(syuEclass.isReadyPage('https://evil.example.com/ilos/main/main_form.acl')).toBe(false);
     expect(syuEclass.isReadyPage('http://lms.suwings.syu.ac.kr/ilos/main/main_form.acl')).toBe(
       false,
