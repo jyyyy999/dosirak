@@ -56,6 +56,9 @@ Expo 앱 + FastAPI 서버. 1인 개발 MVP, 사용자는 개발자 본인.
   바꿔야 하면 코드는 그대로 두고 PR 본문 "인터페이스 변경 요청"에 이유와 제안을 적는다.
 - 남의 담당 경로에 필요한 것이 있으면 stub이나 목업으로 대체하고 `TODO(w번호):` 주석을 남긴다.
 
+## 화면 규칙
+- 앱 화면은 `docs/design/RULES.md`(애플 기본 앱 느낌)를 따른다.
+
 ## 코드 규칙
 - 식별자는 영어, 사용자에게 보이는 문구는 한국어. 주석·문서는 한국어도 가능.
 - Python: ruff(lint + format), 타입 힌트 필수. TypeScript: strict, eslint, prettier.
