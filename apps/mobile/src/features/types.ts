@@ -31,6 +31,8 @@ export type CourseUpdate = Schemas['CourseUpdate'];
 export type Assignment = Schemas['AssignmentOut'];
 export type AssignmentCreate = Schemas['AssignmentCreate'];
 export type AssignmentUpdate = Schemas['AssignmentUpdate'];
+export type AssignmentImportRequest = Schemas['AssignmentImportRequest'];
+export type AssignmentImportResult = Schemas['AssignmentImportResult'];
 
 /** 기존 설정 요약 카드가 사용하는 카탈로그 필드. */
 export type BlockMetadata = Pick<

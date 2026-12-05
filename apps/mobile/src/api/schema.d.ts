@@ -656,6 +656,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assignments/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Assignments
+         * @description 폰이 학교 사이트 화면에서 읽고 사용자가 고른 과제를 한 번에 저장한다(X1).
+         *
+         *     과목명은 시간표 수업과 맞추고(match_course), 못 찾으면 과목 없이 저장하되 과제명 앞에
+         *     [과목명]을 붙여 남긴다(save_assignments 블록과 같은 규칙). (과목, 제목, 마감)이 이미 있으면
+         *     건너뛰므로 같은 화면을 다시 가져와도 과제가 두 번 생기지 않는다.
+         */
+        post: operations["import_assignments_assignments_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assignments/{assignment_id}": {
         parameters: {
             query?: never;
@@ -1111,6 +1135,50 @@ export interface components {
              * Format: date-time
              */
             due_at: string;
+        };
+        /**
+         * AssignmentImportItem
+         * @description 폰이 학교 사이트 화면에서 읽어 사용자가 고른 과제 한 건(X1 가져오기).
+         */
+        AssignmentImportItem: {
+            /** Title */
+            title: string;
+            /**
+             * Course Name
+             * @description 과목명. 분반 제외
+             */
+            course_name?: string | null;
+            /**
+             * Section
+             * @description 분반(예: 822-01)
+             */
+            section?: string | null;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /**
+             * Done
+             * @description 학교 화면에서 이미 '제출'이면 true
+             * @default false
+             */
+            done: boolean;
+        };
+        /** AssignmentImportRequest */
+        AssignmentImportRequest: {
+            /** Items */
+            items: components["schemas"]["AssignmentImportItem"][];
+        };
+        /** AssignmentImportResult */
+        AssignmentImportResult: {
+            /** Created */
+            created: components["schemas"]["AssignmentOut"][];
+            /**
+             * Skipped
+             * @description 이미 있는 (과목, 제목, 마감)이라 건너뛴 개수
+             */
+            skipped: number;
         };
         /** AssignmentOut */
         AssignmentOut: {
@@ -4432,6 +4500,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssignmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_assignments_assignments_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentImportResult"];
                 };
             };
             /** @description Validation Error */
