@@ -19,7 +19,7 @@ jest.mock('@/notifications', () => ({ syncNotifications: jest.fn(() => Promise.r
 
 type WebProps = {
   onLoadEnd: (e: { nativeEvent: { url: string } }) => void;
-  onMessage: (e: { nativeEvent: { data: string } }) => void;
+  onMessage: (e: { nativeEvent: { data: string; url: string } }) => void;
   children?: ReactNode;
 };
 const mockWeb: { props?: WebProps; injected: string[] } = { injected: [] };
@@ -47,8 +47,8 @@ const inDays = (d: number, hour = '23:59') => {
 };
 
 const loaded = (url: string) => act(() => mockWeb.props!.onLoadEnd({ nativeEvent: { url } }));
-const message = (data: unknown) =>
-  act(() => mockWeb.props!.onMessage({ nativeEvent: { data: JSON.stringify(data) } }));
+const message = (data: unknown, url = MAIN) =>
+  act(() => mockWeb.props!.onMessage({ nativeEvent: { data: JSON.stringify(data), url } }));
 
 beforeEach(() => {
   mockWeb.injected = [];
@@ -156,10 +156,14 @@ describe('학교에서 과제 가져오기', () => {
     expect(mockPush).toHaveBeenCalledWith('/timetable/assignment');
   });
 
-  it('읽는 중이 아닐 때 온 메시지는 무시한다', async () => {
+  it('읽는 중이 아니거나 일정 화면이 아닌 곳에서 온 메시지는 무시한다', async () => {
     mockApi({});
     await renderScreen(<SchoolImportScreen />);
     await message({ type: 'error', reason: 'exception' });
     expect(screen.queryByTestId('import-failed')).toBeNull();
+    await loaded(MAIN);
+    await message({ type: 'error', reason: 'exception' }, 'https://evil.example.com/');
+    expect(screen.queryByTestId('import-failed')).toBeNull();
+    expect(screen.getByText('일정 목록을 읽는 중…')).toBeOnTheScreen();
   });
 });

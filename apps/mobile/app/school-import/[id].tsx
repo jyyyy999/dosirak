@@ -113,6 +113,7 @@ export default function SchoolImportScreen() {
     }
     setPhase({ kind: 'reading' });
     webview.current?.injectJavaScript(script);
+    if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       if (phaseRef.current.kind === 'reading') setPhase({ kind: 'failed' });
     }, READ_TIMEOUT_MS);
@@ -143,7 +144,8 @@ export default function SchoolImportScreen() {
   };
 
   const onMessage = (event: WebViewMessageEvent) => {
-    if (phaseRef.current.kind !== 'reading') return;
+    // 읽는 중에, 일정 화면에서 온 메시지만 받는다.
+    if (phaseRef.current.kind !== 'reading' || !adapter.isReadyPage(event.nativeEvent.url)) return;
     const message = parsePageMessage(event.nativeEvent.data);
     if (!message) return;
     if (message.type === 'not-ready') {
@@ -190,7 +192,8 @@ export default function SchoolImportScreen() {
       {showWeb ? (
         <View className="gap-1 border-b border-gray-200 bg-white px-4 py-2">
           <Text testID="school-url" className="text-xs text-gray-500" numberOfLines={1}>
-            🔒 {displayUrl(url)}
+            {url.startsWith('https://') ? '🔒 ' : '⚠️ '}
+            {displayUrl(url)}
           </Text>
           <Text className="text-xs font-semibold text-blue-600">
             dosirak은 비밀번호를 보지 않아요. 학교 화면에서 직접 로그인하세요.
