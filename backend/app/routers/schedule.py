@@ -9,6 +9,7 @@ from pydantic import AwareDatetime
 from sqlalchemy import or_, select, update
 
 from app.blocks.reminder.record_reminder import replenish_reminders
+from app.blocks.schedule.course_match import CourseRef, match_course
 from app.db import utcnow
 from app.deps import CurrentUser, DbSession
 from app.engine import triggers
@@ -17,6 +18,8 @@ from app.models import Agent, Assignment, Course, NotificationKind, Notification
 from app.schemas.data import NotificationAction, NotificationPlanItem
 from app.schemas.schedule import (
     AssignmentCreate,
+    AssignmentImportRequest,
+    AssignmentImportResult,
     AssignmentOut,
     AssignmentUpdate,
     CourseCreate,
@@ -35,6 +38,7 @@ notifications_router = APIRouter(prefix="/notifications", tags=["notifications"]
 DEFAULT_PLAN_DAYS = 7
 _COURSE_NOT_NULL = ("name", "weekday", "start_time", "end_time", "notify_before_min")
 _ASSIGNMENT_NOT_NULL = ("title", "due_at", "done")
+MAX_ASSIGNMENT_TITLE = 200  # Assignment.title 길이
 
 
 async def _emit_data_changed(user_id: int, entity: DataEntity) -> None:
@@ -161,6 +165,50 @@ async def create_assignment(body: AssignmentCreate, user: CurrentUser, db: DbSes
     db.commit()
     await _emit_data_changed(user.id, "assignments")
     return assignment
+
+
+@assignments_router.post("/import", response_model=AssignmentImportResult)
+async def import_assignments(
+    body: AssignmentImportRequest, user: CurrentUser, db: DbSession
+) -> AssignmentImportResult:
+    """폰이 학교 사이트 화면에서 읽고 사용자가 고른 과제를 한 번에 저장한다(X1).
+
+    과목명은 시간표 수업과 맞추고(match_course), 못 찾으면 과목 없이 저장하되 과제명 앞에
+    [과목명]을 붙여 남긴다(save_assignments 블록과 같은 규칙). (과목, 제목, 마감)이 이미 있으면
+    건너뛰므로 같은 화면을 다시 가져와도 과제가 두 번 생기지 않는다.
+    """
+    courses = [
+        CourseRef(c.id, c.name)
+        for c in db.scalars(select(Course).where(Course.user_id == user.id).order_by(Course.id))
+    ]
+    existing = {
+        (a.course_id, a.title, a.due_at)
+        for a in db.scalars(select(Assignment).where(Assignment.user_id == user.id))
+    }
+    created: list[Assignment] = []
+    skipped = 0
+    for item in body.items:
+        course_id = match_course(item.course_name, courses)
+        title = item.title.strip()
+        if course_id is None and item.course_name:
+            prefixed = f"[{item.course_name.strip()}] {title}"
+            title = prefixed if len(prefixed) <= MAX_ASSIGNMENT_TITLE else title
+        key = (course_id, title, item.due_at)
+        if key in existing:
+            skipped += 1
+            continue
+        existing.add(key)
+        row = Assignment(
+            user_id=user.id, course_id=course_id, title=title, due_at=item.due_at, done=item.done
+        )
+        db.add(row)
+        created.append(row)
+    db.commit()
+    if created:
+        await _emit_data_changed(user.id, "assignments")
+    return AssignmentImportResult(
+        created=[AssignmentOut.model_validate(row) for row in created], skipped=skipped
+    )
 
 
 @assignments_router.get("/{assignment_id}", response_model=AssignmentOut)

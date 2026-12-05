@@ -71,6 +71,30 @@ class AssignmentOut(_ORM):
     done: bool
 
 
+MAX_IMPORT_ITEMS = 200
+
+
+class AssignmentImportItem(BaseModel):
+    """폰이 학교 사이트 화면에서 읽어 사용자가 고른 과제 한 건(X1 가져오기)."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str = Field(min_length=1, max_length=200)
+    course_name: str | None = Field(default=None, max_length=100, description="과목명. 분반 제외")
+    section: str | None = Field(default=None, max_length=30, description="분반(예: 822-01)")
+    due_at: AwareDatetime
+    done: bool = Field(default=False, description="학교 화면에서 이미 '제출'이면 true")
+
+
+class AssignmentImportRequest(BaseModel):
+    items: list[AssignmentImportItem] = Field(min_length=1, max_length=MAX_IMPORT_ITEMS)
+
+
+class AssignmentImportResult(BaseModel):
+    created: list[AssignmentOut]
+    skipped: int = Field(description="이미 있는 (과목, 제목, 마감)이라 건너뛴 개수")
+
+
 class NotificationPlanOut(BaseModel):
     """폰이 로컬 알림과 맞출 전체 계획. 폰은 plan_id 기준으로 추가·취소한다."""
 
