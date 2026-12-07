@@ -1,6 +1,8 @@
 import IconCheck from '@tabler/icons-react-native/IconCheck';
 import IconX from '@tabler/icons-react-native/IconX';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+
+import { Press } from './Press';
 
 import { palette, space } from '@/theme';
 
@@ -19,22 +21,22 @@ function CircleButton({
 }) {
   const filled = confirm && !disabled;
   return (
-    <Pressable
+    <Press
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => ({
+      style={{
         width: space.touch,
         height: space.touch,
         borderRadius: space.touch / 2,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: filled ? palette.accentFill : palette.sheetCancel,
-        opacity: pressed ? 0.6 : 1,
-      })}
+      }}
+      pressedStyle={{ opacity: 0.6 }}
     >
       {confirm ? (
         <IconCheck
@@ -45,7 +47,7 @@ function CircleButton({
       ) : (
         <IconX size={20} color={palette.secondary} strokeWidth={2.4} />
       )}
-    </Pressable>
+    </Press>
   );
 }
 

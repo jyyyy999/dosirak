@@ -3,6 +3,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import type { ComponentType } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Press } from './Press';
+
 import { palette, tabBar, tabBarSpace, useInsets } from '@/theme';
 
 import { GlassBar } from './GlassBar';
@@ -75,15 +77,16 @@ export function FloatingTabBar({
           })}
         </GlassBar>
         <GlassBar radius={RADIUS} style={styles.add}>
-          <Pressable
+          <Press
             testID="tab-add"
             accessibilityRole="button"
             accessibilityLabel="새로 적기"
             onPress={onAdd}
-            style={({ pressed }) => [styles.addButton, pressed ? { opacity: 0.6 } : null]}
+            style={styles.addButton}
+            pressedStyle={{ opacity: 0.6 }}
           >
             <IconPlus size={28} color={palette.accent} strokeWidth={2.2} />
-          </Pressable>
+          </Press>
         </GlassBar>
       </View>
     </View>

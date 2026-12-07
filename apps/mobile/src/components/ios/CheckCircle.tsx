@@ -1,5 +1,6 @@
 import IconCheck from '@tabler/icons-react-native/IconCheck';
-import { Pressable } from 'react-native';
+
+import { Press } from './Press';
 
 import { palette, space } from '@/theme';
 
@@ -19,14 +20,14 @@ export function CheckCircle({
   disabled?: boolean;
 }) {
   return (
-    <Pressable
+    <Press
       accessibilityRole="checkbox"
       accessibilityLabel={label}
       accessibilityState={{ checked, disabled: !!disabled }}
       disabled={disabled}
       hitSlop={SLOP}
       onPress={onPress}
-      style={({ pressed }) => ({
+      style={{
         width: SIZE,
         height: SIZE,
         borderRadius: SIZE / 2,
@@ -35,10 +36,11 @@ export function CheckCircle({
         borderWidth: checked ? 0 : 1.5,
         borderColor: palette.tertiary,
         backgroundColor: checked ? palette.accentFill : 'transparent',
-        opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
-      })}
+        opacity: disabled ? 0.4 : 1,
+      }}
+      pressedStyle={{ opacity: 0.6 }}
     >
       {checked ? <IconCheck size={15} color={palette.surface} strokeWidth={3} /> : null}
-    </Pressable>
+    </Press>
   );
 }

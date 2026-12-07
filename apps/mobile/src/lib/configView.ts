@@ -34,6 +34,20 @@ export function blockLabel(block: string, blocks: BlockMetadata[]): string {
   return blocks.find((item) => item.name === block)?.label ?? block;
 }
 
+/** 재료가 아닌 AI 사용처(서버 LLMUsage.block)의 사용자 이름. 개발 용어를 보이지 않는다. */
+const USAGE_LABELS: Record<string, string> = {
+  editor: '말로 바꾸기',
+  composer: '말로 만들기',
+};
+
+/** AI 사용 내역 줄 이름: 재료면 재료 이름, 편집기·만들기는 기능 이름, 모르면 "기타". */
+export function usageLabel(key: string, blocks: BlockMetadata[]): string {
+  const known = USAGE_LABELS[key];
+  if (known) return known;
+  const label = blockLabel(key, blocks);
+  return label === key ? '기타' : label;
+}
+
 export function formatValue(value: unknown, unit = ''): string {
   if (value === null || value === undefined) {
     return '없음';

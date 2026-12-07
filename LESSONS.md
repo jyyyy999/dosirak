@@ -238,3 +238,8 @@
 
 있었던 일: 테스트 하나를 되돌리려고 `git checkout 파일`을 했다가, 그 파일의 커밋 안 한 화면 수정까지 통째로 사라졌다.\
 그래서: 화면 묶음마다 먼저 커밋하고, 되돌릴 때는 `git diff`로 무엇이 사라지는지 본 뒤 한다.
+
+### NativeWind Pressable은 실기기에서 함수 style을 버린다
+
+있었던 일: U2에서 `<Pressable style={({ pressed }) => [...]}>`로 만든 목록 줄·버튼이 아이폰에서 style이 통째로 빠졌다. 그래서 줄이 세로로 쌓이고 제목이 사라졌고, 마이크·＋ 버튼 모양도 깨졌다. Jest(jsdom 렌더)에서는 멀쩡해서 테스트가 통과했다.\
+그래서: 눌림 스타일은 `components/ios/Press`(고정 style + pressedStyle, onPressIn/Out로 추적)만 쓴다. 소스에 함수 style이 다시 생기면 `pressStyle.test.ts`가 실패한다. 화면 작업은 머지 전에 실기기 캡처로 한 번 확인한다.
