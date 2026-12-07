@@ -19,6 +19,7 @@ import type { Transaction } from '@/features/types';
 import { addMonths, formatMonth, formatWon } from '@/lib/format';
 import { groupByDate, sumAmount } from '@/lib/ledger';
 import { useQueuedItems } from '@/offline/queue';
+import { useTabBarInset } from '@/theme';
 
 export default function LedgerScreen() {
   const router = useRouter();
@@ -29,6 +30,7 @@ export default function LedgerScreen() {
   const remove = useDeleteTransaction();
   const pending = usePendingBatches();
   const queued = useQueuedItems();
+  const tabInset = useTabBarInset();
 
   const sections = groupByDate(transactions.data ?? []);
   const total = sumAmount(transactions.data ?? []);
@@ -122,7 +124,7 @@ export default function LedgerScreen() {
         refreshing={transactions.isRefetching}
         onRefresh={() => void transactions.refetch()}
         stickySectionHeadersEnabled={false}
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={{ paddingBottom: tabInset + 120 }}
         ListEmptyComponent={
           <View className="mx-4 rounded-3xl bg-white p-5">
             {transactions.isPending ? (
@@ -154,7 +156,8 @@ export default function LedgerScreen() {
         accessibilityRole="button"
         accessibilityLabel="거래 추가"
         onPress={() => router.push('/ledger/add')}
-        className="absolute bottom-6 right-5 h-14 w-14 items-center justify-center rounded-full bg-blue-500 shadow-lg active:opacity-80"
+        style={{ bottom: tabInset + 24 }}
+        className="absolute right-5 h-14 w-14 items-center justify-center rounded-full bg-blue-500 shadow-lg active:opacity-80"
       >
         <Text className="text-3xl font-light text-white">+</Text>
       </Pressable>

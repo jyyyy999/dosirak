@@ -26,6 +26,8 @@ web-build/
 *.mobileprovision
 ios/
 android/
+# 위 ios/는 네이티브 빌드 폴더용. iOS 느낌 공용 부품 폴더는 커밋한다.
+!apps/mobile/src/components/ios/
 
 # 환경변수 (.env.example은 커밋)
 .env

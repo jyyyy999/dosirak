@@ -1,43 +1,66 @@
+import IconNotebook from '@tabler/icons-react-native/IconNotebook';
+import IconSettings from '@tabler/icons-react-native/IconSettings';
+import IconSun from '@tabler/icons-react-native/IconSun';
 import { Tabs } from 'expo-router';
-import { Text } from 'react-native';
 
-import { colors } from '@/components/theme';
+import { FloatingTabBar, type TabItem } from '@/components/ios';
+import { useOpenQuickEntry } from '@/features/quickEntry';
+import { TabBarInsetProvider, tabBarSpace, useInsets } from '@/theme';
 
-function TabIcon({ emoji, focused }: { emoji: string; focused: boolean }) {
-  return <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.4 }}>{emoji}</Text>;
-}
+/** 탭은 셋(오늘 / 기록 / 설정). 기록 탭 화면 파일은 기존 냉장고(fridge) 라우트를 그대로 쓴다. */
+const TABS: readonly TabItem[] = [
+  { name: 'index', title: '오늘', Icon: IconSun },
+  { name: 'fridge', title: '기록', Icon: IconNotebook },
+  { name: 'settings', title: '설정', Icon: IconSettings },
+];
 
-const TABS = [
-  { name: 'index', title: '오늘', emoji: '🏠' },
-  { name: 'lunchboxes', title: '도시락', emoji: '🍱' },
-  { name: 'fridge', title: '냉장고', emoji: '🧊' },
-  { name: 'settings', title: '설정', emoji: '⚙️' },
-] as const;
+/**
+ * 탭 바에서 뺀 화면(라우트는 그대로). 들어가는 길은 기록·설정의 목록 줄이고,
+ * 그 화면에 있는 동안에는 들어온 탭을 선택된 것으로 보여준다.
+ */
+const HIDDEN: Record<string, string> = {
+  ledger: 'fridge',
+  timetable: 'fridge',
+  lunchboxes: 'settings',
+  agents: 'settings',
+};
 
 export default function TabsLayout() {
+  const insets = useInsets();
+  const openQuickEntry = useOpenQuickEntry();
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.text,
-        tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { borderTopColor: colors.border, backgroundColor: colors.white },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
-      }}
-    >
-      {(['agents', 'ledger', 'timetable'] as const).map((name) => (
-        <Tabs.Screen key={name} name={name} options={{ href: null }} />
-      ))}
-      {TABS.map((tab) => (
-        <Tabs.Screen
-          key={tab.name}
-          name={tab.name}
-          options={{
-            title: tab.title,
-            tabBarIcon: ({ focused }) => <TabIcon emoji={tab.emoji} focused={focused} />,
-          }}
-        />
-      ))}
-    </Tabs>
+    <TabBarInsetProvider value={tabBarSpace(insets.bottom)}>
+      <Tabs
+        screenOptions={{ headerShown: false }}
+        tabBar={({ state, emitter, navigateToTab }) => {
+          const current = state.routes[state.index]?.name;
+          return (
+            <FloatingTabBar
+              tabs={TABS}
+              active={current ? (HIDDEN[current] ?? current) : undefined}
+              onAdd={openQuickEntry}
+              onSelect={(name) => {
+                // 기본 탭 바와 같은 규칙: tabPress를 알리고, 막히지 않았으면 그 탭으로.
+                const route = state.routes.find((r) => r.name === name);
+                if (!route) return;
+                const event = emitter.emit({
+                  type: 'tabPress',
+                  target: route.key,
+                  canPreventDefault: true,
+                });
+                if (current !== name && !event.defaultPrevented) navigateToTab(route.key);
+              }}
+            />
+          );
+        }}
+      >
+        {TABS.map((tab) => (
+          <Tabs.Screen key={tab.name} name={tab.name} options={{ title: tab.title }} />
+        ))}
+        {Object.keys(HIDDEN).map((name) => (
+          <Tabs.Screen key={name} name={name} options={{ href: null }} />
+        ))}
+      </Tabs>
+    </TabBarInsetProvider>
   );
 }
