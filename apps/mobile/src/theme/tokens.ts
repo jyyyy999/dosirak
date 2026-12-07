@@ -37,6 +37,8 @@ export const palette = {
   pill: '#E9E9EB',
   /** 떠 있는 유리 바 */
   glass: 'rgba(255,255,255,0.72)',
+  /** 탭 화면 상태 표시줄 바탕(배경색 #F2F2F7 반투명) */
+  statusBackdrop: 'rgba(242,242,247,0.82)',
   glassBorder: 'rgba(255,255,255,0.9)',
   /** 시트 취소 원 */
   sheetCancel: '#E9E9EB',

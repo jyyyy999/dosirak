@@ -3,7 +3,7 @@ import IconSettings from '@tabler/icons-react-native/IconSettings';
 import IconSun from '@tabler/icons-react-native/IconSun';
 import { Tabs } from 'expo-router';
 
-import { FloatingTabBar, type TabItem } from '@/components/ios';
+import { FloatingTabBar, StatusBarBackdrop, type TabItem } from '@/components/ios';
 import { useOpenQuickEntry } from '@/features/quickEntry';
 import { TabBarInsetProvider, tabBarSpace, useInsets } from '@/theme';
 
@@ -36,22 +36,25 @@ export default function TabsLayout() {
         tabBar={({ state, emitter, navigateToTab }) => {
           const current = state.routes[state.index]?.name;
           return (
-            <FloatingTabBar
-              tabs={TABS}
-              active={current ? (HIDDEN[current] ?? current) : undefined}
-              onAdd={openQuickEntry}
-              onSelect={(name) => {
-                // 기본 탭 바와 같은 규칙: tabPress를 알리고, 막히지 않았으면 그 탭으로.
-                const route = state.routes.find((r) => r.name === name);
-                if (!route) return;
-                const event = emitter.emit({
-                  type: 'tabPress',
-                  target: route.key,
-                  canPreventDefault: true,
-                });
-                if (current !== name && !event.defaultPrevented) navigateToTab(route.key);
-              }}
-            />
+            <>
+              <StatusBarBackdrop />
+              <FloatingTabBar
+                tabs={TABS}
+                active={current ? (HIDDEN[current] ?? current) : undefined}
+                onAdd={openQuickEntry}
+                onSelect={(name) => {
+                  // 기본 탭 바와 같은 규칙: tabPress를 알리고, 막히지 않았으면 그 탭으로.
+                  const route = state.routes.find((r) => r.name === name);
+                  if (!route) return;
+                  const event = emitter.emit({
+                    type: 'tabPress',
+                    target: route.key,
+                    canPreventDefault: true,
+                  });
+                  if (current !== name && !event.defaultPrevented) navigateToTab(route.key);
+                }}
+              />
+            </>
           );
         }}
       >

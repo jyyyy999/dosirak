@@ -1,6 +1,8 @@
 import IconMicrophone from '@tabler/icons-react-native/IconMicrophone';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Press } from './Press';
+
 import { palette, radius, tabBar } from '@/theme';
 
 import { GlassBar } from './GlassBar';
@@ -33,15 +35,16 @@ export function InputPill({
             {placeholder}
           </Text>
         </Pressable>
-        <Pressable
+        <Press
           accessibilityRole="button"
           accessibilityLabel="말로 적기"
           hitSlop={3}
           onPress={onMic}
-          style={({ pressed }) => [styles.mic, pressed ? { opacity: 0.6 } : null]}
+          style={styles.mic}
+          pressedStyle={{ opacity: 0.6 }}
         >
           <IconMicrophone size={20} color={palette.surface} strokeWidth={2} />
-        </Pressable>
+        </Press>
       </View>
     </GlassBar>
   );

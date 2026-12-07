@@ -1,4 +1,6 @@
-import { Pressable, Text } from 'react-native';
+import { Text } from 'react-native';
+
+import { Press } from './Press';
 
 import { palette, radius } from '@/theme';
 
@@ -15,24 +17,25 @@ export function ValuePill({
   disabled?: boolean;
 }) {
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       hitSlop={{ top: 8, bottom: 8 }}
       onPress={onPress}
-      style={({ pressed }) => ({
+      style={{
         backgroundColor: palette.pill,
         borderRadius: radius.pill,
         paddingHorizontal: 11,
         paddingVertical: 6,
-        opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
-      })}
+        opacity: disabled ? 0.4 : 1,
+      }}
+      pressedStyle={{ opacity: 0.6 }}
     >
       <Text className="text-body text-label" style={{ fontVariant: ['tabular-nums'] }}>
         {text}
       </Text>
-    </Pressable>
+    </Press>
   );
 }

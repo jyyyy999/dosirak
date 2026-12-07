@@ -6,6 +6,7 @@ import {
   describeTrigger,
   formatValue,
   humanizeCron,
+  usageLabel,
 } from '../configView';
 
 describe('humanizeCron', () => {
@@ -76,5 +77,15 @@ describe('describeConfig', () => {
       'receipt_image',
     ]);
     expect(acceptedInputs(null)).toEqual([]);
+  });
+});
+
+describe('usageLabel', () => {
+  const blocks = [{ name: 'llm_summarize', label: '요약' }] as Parameters<typeof usageLabel>[1];
+  it('재료는 재료 이름, 편집기·만들기는 기능 이름, 모르는 키는 "기타"', () => {
+    expect(usageLabel('llm_summarize', blocks)).toBe('요약');
+    expect(usageLabel('editor', blocks)).toBe('말로 바꾸기');
+    expect(usageLabel('composer', blocks)).toBe('말로 만들기');
+    expect(usageLabel('something_internal', blocks)).toBe('기타');
   });
 });

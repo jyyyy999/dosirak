@@ -17,7 +17,7 @@ import { useBlocks, useUsageSummary } from '@/features/queries';
 import { SCHOOL_ADAPTERS } from '@/features/school-import/registry';
 import { lastImportText, useSchoolStatus } from '@/features/school-import/status';
 import { BriefingSettingsCard } from '@/features/today';
-import { blockLabel } from '@/lib/configView';
+import { usageLabel } from '@/lib/configView';
 import { formatMonth, formatWon } from '@/lib/format';
 import { useQueuedItems } from '@/offline/queue';
 
@@ -102,7 +102,7 @@ function UsageSection() {
         byBlock.map((b) => (
           <ListRow
             key={b.key}
-            title={blockLabel(b.key, blocks.data ?? [])}
+            title={usageLabel(b.key, blocks.data ?? [])}
             subtitle={`${b.calls}회`}
             right={<Value text={formatWon(b.cost_krw)} />}
           />
@@ -113,7 +113,7 @@ function UsageSection() {
 }
 
 /**
- * 설정 탭: 학교 / 알림 / 연결 / 고급 / 기기 코드. 줄마다 왼쪽 색 아이콘 사각형(설정 앱 스타일).
+ * 설정 탭: 학교 / 알림 / 연결 / 고급 / 이 기기. 줄마다 왼쪽 색 아이콘 사각형(설정 앱 스타일).
  */
 export default function SettingsScreen() {
   const router = useRouter();
@@ -182,7 +182,7 @@ export default function SettingsScreen() {
         <UsageSection />
 
         <Section
-          header="기기 코드"
+          header="이 기기"
           footer="연결이 끊기면 서버에서 받은 기기 코드로 이전 기록에 다시 연결할 수 있어요."
         >
           <ListRow

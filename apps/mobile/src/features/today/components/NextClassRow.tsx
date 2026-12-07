@@ -1,5 +1,7 @@
 import IconChevronRight from '@tabler/icons-react-native/IconChevronRight';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+
+import { Press } from '@/components/ios';
 
 import { courseColor } from '@/lib/timetable';
 import { palette, space } from '@/theme';
@@ -21,20 +23,20 @@ export function NextClassRow({
   const subtitle = classSubtitle(item);
   const openable = !!(onOpen && item.deeplink);
   return (
-    <Pressable
+    <Press
       testID={`today-item-${item.id}`}
       accessibilityRole={openable ? 'button' : undefined}
       disabled={!openable}
       onPress={() => onOpen?.(item)}
-      style={({ pressed }) => ({
+      style={{
         minHeight: space.rowMin,
         flexDirection: 'row',
         alignItems: 'stretch',
         paddingHorizontal: space.rowInset,
         paddingVertical: 12,
         gap: 12,
-        backgroundColor: pressed ? palette.pressed : undefined,
-      })}
+      }}
+      pressedStyle={{ backgroundColor: palette.pressed }}
     >
       <View style={{ minWidth: 64 }}>
         {item.time ? (
@@ -65,6 +67,6 @@ export function NextClassRow({
           <IconChevronRight size={18} color={palette.tertiary} strokeWidth={2.4} />
         </View>
       ) : null}
-    </Pressable>
+    </Press>
   );
 }

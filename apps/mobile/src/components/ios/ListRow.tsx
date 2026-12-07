@@ -1,6 +1,8 @@
 import IconChevronRight from '@tabler/icons-react-native/IconChevronRight';
 import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+
+import { Press } from './Press';
 
 import { palette, space } from '@/theme';
 
@@ -110,20 +112,17 @@ export function ListRow({
     );
   }
   return (
-    <Pressable
+    <Press
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        rowStyle,
-        pressed ? { backgroundColor: palette.pressed } : null,
-        disabled ? { opacity: 0.4 } : null,
-      ]}
+      style={[rowStyle, disabled ? { opacity: 0.4 } : null]}
+      pressedStyle={{ backgroundColor: palette.pressed }}
     >
       {body}
-    </Pressable>
+    </Press>
   );
 }

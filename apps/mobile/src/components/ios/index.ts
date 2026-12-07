@@ -18,3 +18,5 @@ export { Section } from './Section';
 export { SheetHeader } from './SheetHeader';
 export { Toggle } from './Toggle';
 export { ValuePill } from './ValuePill';
+export { Press } from './Press';
+export { StatusBarBackdrop } from './StatusBarBackdrop';

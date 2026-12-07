@@ -22,6 +22,7 @@ import {
   ProgressLine,
   Section,
   SheetHeader,
+  Press,
 } from '@/components/ios';
 import { errorMessage } from '@/features/api';
 import { useImportAssignments } from '@/features/queries';
@@ -200,7 +201,7 @@ function BarButton({
   testID?: string;
 }) {
   return (
-    <Pressable
+    <Press
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -208,15 +209,16 @@ function BarButton({
       disabled={disabled}
       onPress={onPress}
       hitSlop={6}
-      style={({ pressed }) => ({
+      style={{
         minHeight: space.touch,
         justifyContent: 'center',
         paddingHorizontal: 6,
-        opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
-      })}
+        opacity: disabled ? 0.4 : 1,
+      }}
+      pressedStyle={{ opacity: 0.6 }}
     >
       <Text className={`text-body text-accent ${primary ? 'font-semibold' : ''}`}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
