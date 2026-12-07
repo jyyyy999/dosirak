@@ -207,6 +207,16 @@ def test_duplicate_import_fills_only_empty_details(me: Device, emit: AsyncMock) 
     assert me.call("GET", f"/assignments/{first['id']}").json()["details"] == row["details"]
 
 
+def test_duplicate_without_details_only_fills_source(me: Device, emit: AsyncMock) -> None:
+    first = me.call("POST", "/assignments/import", json={"items": [item()]}).json()["created"][0]
+    emit.reset_mock()
+    again = me.call(
+        "POST", "/assignments/import", json={"items": [item(source="syu-eclass")]}
+    ).json()
+    assert again == {"created": [], "skipped": 1, "updated": 0}  # 내용을 채운 것은 아니다
+    assert me.call("GET", f"/assignments/{first['id']}").json()["source"] == "syu-eclass"
+
+
 def test_import_detail_length_limits(me: Device, emit: AsyncMock) -> None:
     def status(**extra: object) -> int:
         payload = {"items": [item(**extra)]}

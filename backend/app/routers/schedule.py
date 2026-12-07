@@ -225,13 +225,17 @@ async def import_assignments(
 
 
 def _fill_empty_details(row: Assignment, item: AssignmentImportItem) -> bool:
-    """가져온 상세 중 row에 비어 있는 것만 채운다. 하나라도 채웠으면 True."""
+    """가져온 상세 중 row에 비어 있는 것만 채운다. 과제 내용을 하나라도 채웠으면 True.
+
+    출처(source)도 비어 있으면 채우지만, 내용이 아니므로 True의 근거로 치지 않는다.
+    """
+    if item.source is not None and row.source is None:
+        row.source = item.source
     changed = False
     simple = {
         "kind": item.kind,
         "description": item.description or None,
         "submitted_at": item.submitted_at,
-        "source": item.source,
     }
     for name, value in simple.items():
         if value is not None and getattr(row, name) is None:

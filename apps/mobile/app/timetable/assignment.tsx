@@ -10,7 +10,7 @@ import {
   useDeleteAssignment,
   useSaveAssignment,
 } from '@/features/queries';
-import { detailKindLabel, visibleFields } from '@/features/school-import';
+import { detailKindLabel, visibleFields } from '@/features/school-import/preview';
 import type { Assignment } from '@/features/types';
 import { addDays, formatDateTime, formatTime, seoulDateKey } from '@/lib/format';
 import { validateAssignment, type AssignmentForm } from '@/lib/forms';
