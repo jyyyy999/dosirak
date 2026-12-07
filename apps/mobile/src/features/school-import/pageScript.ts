@@ -176,7 +176,7 @@ export function runOpenItem(
   extract: SchoolAdapter['extract'],
 ): void {
   'show source';
-  var timeout = options.timeoutMs || 8000;
+  var timeout = options.timeoutMs || 20000;
   var interval = options.intervalMs || 200;
   var started = Date.now();
   var shown = false;
@@ -237,7 +237,7 @@ export function runDetailRead(
   options: DetailReadOptions,
 ): void {
   'show source';
-  var timeout = options.timeoutMs || 5000;
+  var timeout = options.timeoutMs || 20000;
   var interval = options.intervalMs || 200;
   var started = Date.now();
   var path = (doc.location && doc.location.pathname) || '';

@@ -187,7 +187,7 @@ export function extractSyuEclassDetail(doc: ParentNode, path: string): ImportDet
   var LABELS: [string, RegExp][] = [
     [
       '제출일시',
-      /^(제출일시|제출일자|제출시간|제출일|submi(t|tted|ssion)(date|time|datetime|dateandtime|date\/time|on|at)|datesubmitted|timesubmitted|dateofsubmission)$/,
+      /^(제출일시|제출일자|제출시간|제출일|submi(t|tted|ssion)(date|time|datetime|dateandtime|date\/time|on|at)|submitted|datesubmitted|timesubmitted|dateofsubmission)$/,
     ],
     ['지각제출', /^(지각제출|지각제출허용|지각제출여부|late(submission|submit)(allowed)?)$/],
     ['제출방식', /^(제출방식|제출방법|제출형태|submission(type|method)?|submit(type|method))$/],
