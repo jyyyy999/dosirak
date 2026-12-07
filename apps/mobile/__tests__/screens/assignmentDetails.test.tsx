@@ -44,12 +44,13 @@ describe('과제 화면의 학교 과제 내용', () => {
     });
     await renderScreen(<AssignmentEditScreen />);
     const card = await screen.findByTestId('assignment-school-details');
-    expect(card).toHaveTextContent(/종류과제/);
+    expect(screen.getByText('과제')).toBeOnTheScreen(); // 제목 아래 "과목 · 종류"
     expect(card).toHaveTextContent(/배점20/);
     expect(card).toHaveTextContent(/제출방식파일 제출/);
-    expect(card).toHaveTextContent(/가짜_양식\.hwp/);
+    expect(screen.getByText('가짜_양식.hwp')).toBeOnTheScreen();
     expect(card).toHaveTextContent(/제출한 시각12월 5일/);
     expect(card).not.toHaveTextContent(/제목/); // 제목은 위에 이미 있다
+    expect(screen.getByText('삼육대학교 e-Class에서 가져왔어요.')).toBeOnTheScreen();
     expect(screen.getByTestId('assignment-description')).toHaveTextContent(
       '가상 기업을 골라 분석하세요.\n분량: A4 2쪽',
     );

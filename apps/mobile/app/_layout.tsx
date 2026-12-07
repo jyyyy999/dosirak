@@ -258,7 +258,12 @@ export default function RootLayout() {
             />
             <Stack.Screen
               name="timetable/assignment"
-              options={{ title: '과제', presentation: 'modal' }}
+              options={({ route }) => ({
+                title: '',
+                headerBackTitle: '과제',
+                // 저장된 과제는 상세로 밀어 넣고(뒤로 "과제"), 새 과제는 아래에서 올라오는 시트로.
+                presentation: (route.params as { id?: string } | undefined)?.id ? 'card' : 'modal',
+              })}
             />
             <Stack.Screen name="settings/shortcuts" options={{ title: 'iOS 단축어 자동화' }} />
             <Stack.Screen

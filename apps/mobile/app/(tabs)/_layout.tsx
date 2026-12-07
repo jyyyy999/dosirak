@@ -21,6 +21,7 @@ const TABS: readonly TabItem[] = [
 const HIDDEN: Record<string, string> = {
   ledger: 'fridge',
   timetable: 'fridge',
+  assignments: 'fridge',
   lunchboxes: 'settings',
   agents: 'settings',
 };

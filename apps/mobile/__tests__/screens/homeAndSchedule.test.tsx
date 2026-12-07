@@ -2,6 +2,7 @@ import { blocks } from '@/testing/ledgerFixture';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import SettingsScreen from '@/../app/(tabs)/settings';
+import AssignmentsScreen from '@/../app/(tabs)/assignments';
 import TimetableScreen from '@/../app/(tabs)/timetable';
 import { CommentCard } from '@/components/ReportCharts';
 import { seoulParts } from '@/lib/format';
@@ -44,14 +45,23 @@ const assignment = {
 };
 
 describe('시간표', () => {
-  it('주간 그리드에 수업을 그리고, 과제 완료 후 알림을 동기화한다', async () => {
+  it('주간 그리드에 수업을 그린다', async () => {
+    mockApi({ 'GET /courses': [course] });
+    await renderScreen(<TimetableScreen />);
+    expect(await screen.findByTestId('course-1')).toBeOnTheScreen();
+  });
+});
+
+describe('과제', () => {
+  it('다가오는 마감에 D-n을 보여주고, 과제 완료 후 알림을 동기화한다', async () => {
     const { calls } = mockApi({
       'GET /courses': [course],
       'GET /assignments': [assignment],
       'PATCH /assignments/5': { ...assignment, done: true },
     });
-    await renderScreen(<TimetableScreen />);
-    expect(await screen.findByTestId('course-1')).toBeOnTheScreen();
+    await renderScreen(<AssignmentsScreen />);
+    const upcoming = await screen.findByTestId('deadline-upcoming');
+    expect(upcoming).toHaveTextContent(/연결 리스트 과제/);
     expect(screen.getByText(/^D-[23]$/)).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByLabelText('연결 리스트 과제 완료'));

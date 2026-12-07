@@ -4,15 +4,25 @@
  * 이번 달 과제는 하나씩 눌러 상세 내용(설명·배점·제출방식·첨부 이름)을 읽음(최대 15개) →
  * 미리보기에서 고름 → 고른 것만 서버에 저장. 비밀번호·쿠키는 읽지도 보내지도 않는다.
  */
+import IconCheck from '@tabler/icons-react-native/IconCheck';
+import IconChevronDown from '@tabler/icons-react-native/IconChevronDown';
+import IconChevronLeft from '@tabler/icons-react-native/IconChevronLeft';
+import IconChevronUp from '@tabler/icons-react-native/IconChevronUp';
+import IconLock from '@tabler/icons-react-native/IconLock';
+import IconLockOpen from '@tabler/icons-react-native/IconLockOpen';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import IconChevronDown from '@tabler/icons-react-native/IconChevronDown';
-import IconChevronUp from '@tabler/icons-react-native/IconChevronUp';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { WebViewMessageEvent } from 'react-native-webview';
 
-import { Badge, BottomBar, Button, Card, CardTitle, Empty, Screen } from '@/components/ui';
+import {
+  GlassBar,
+  GroupedScroll,
+  ListRow,
+  ProgressLine,
+  Section,
+  SheetHeader,
+} from '@/components/ios';
 import { errorMessage } from '@/features/api';
 import { useImportAssignments } from '@/features/queries';
 import {
@@ -27,19 +37,24 @@ import {
   getSchoolAdapter,
   keyFields,
   markSchoolConnected,
+  markSchoolImported,
   outcomeOf,
   parsePageMessage,
   savedMessage,
   timeoutOutcome,
   toImportRequest,
+  useRefreshSchoolStatus,
   withDetails,
   type FailReason,
   type ImportItem,
   type ReadOutcome,
 } from '@/features/school-import';
 import { WebView, type WebViewRef } from '@/features/school-import/webview';
+import { hairline, palette, radius, space, tabBar, useInsets } from '@/theme';
 
 const READ_TIMEOUT_MS = 30_000;
+/** 떠 있는 진행 바 높이 + 웹뷰와의 틈. 웹뷰 아래쪽이 바에 가리지 않게 둔다. */
+const BAR_SPACE = 84;
 
 type Phase =
   | { kind: 'browsing'; hint?: string | null }
@@ -54,21 +69,24 @@ type Phase =
     }
   | { kind: 'failed'; reason: FailReason; debug?: string };
 
-/** 주소 표시줄: 실제 주소의 호스트와 경로(검색어 등은 줄인다) */
-function displayUrl(url: string): string {
-  return url.replace(/^https?:\/\//, '').replace(/[?#].*$/, '');
+/** 주소 칸: 실제 주소의 호스트만(경로·검색어는 줄인다) */
+export function displayHost(url: string): string {
+  return url.replace(/^https?:\/\//, '').replace(/[/?#].*$/, '');
 }
 
+/** 미리보기 한 줄: 본문(누르면 상세 펼침) · 오른쪽 파란 ✓(선택). */
 function ItemRow({
   item,
   checked,
   expanded,
+  last,
   onToggle,
   onExpand,
 }: {
   item: ImportItem;
   checked: boolean;
   expanded: boolean;
+  last: boolean;
   onToggle: () => void;
   onExpand: () => void;
 }) {
@@ -78,22 +96,8 @@ function ItemRow({
   const detail = item.detail;
   const Chevron = expanded ? IconChevronUp : IconChevronDown;
   return (
-    <View className="py-3">
-      <View className="flex-row items-center">
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked }}
-          accessibilityLabel={`${item.title} 넣기`}
-          onPress={onToggle}
-          hitSlop={10}
-          className="mr-3"
-        >
-          <View
-            className={`h-6 w-6 items-center justify-center rounded-full ${checked ? 'bg-blue-500' : 'border-2 border-gray-300'}`}
-          >
-            {checked ? <Text className="text-xs font-bold text-white">✓</Text> : null}
-          </View>
-        </Pressable>
+    <View style={{ minHeight: space.rowMin }}>
+      <View className="flex-row items-center" style={{ paddingLeft: space.rowInset }}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
@@ -101,45 +105,118 @@ function ItemRow({
           }
           accessibilityState={detail ? { expanded } : undefined}
           onPress={detail ? onExpand : onToggle}
-          className="flex-1 flex-row items-center"
+          className="flex-1 flex-row items-center gap-2 py-3"
         >
           <View className="flex-1">
-            <Text className="text-base font-medium text-gray-900" numberOfLines={2}>
+            <Text className="text-body text-label" numberOfLines={2}>
               {item.title}
             </Text>
-            <Text className="mt-0.5 text-sm text-gray-500">
+            <Text className="mt-0.5 text-sub text-secondary" numberOfLines={1}>
               {[course, formatDue(item)].filter(Boolean).join(' · ')}
+              {item.status === '제출' ? ' · 제출' : ''}
             </Text>
           </View>
-          {item.status === '미제출' ? <Badge label="미제출" tone="red" /> : null}
-          {item.status === '제출' ? <Badge label="제출" tone="green" /> : null}
-          {detail ? (
-            <View className="ml-2">
-              <Chevron size={18} color="#6C6C70" strokeWidth={1.8} />
-            </View>
-          ) : null}
+          {item.status === '미제출' ? <Text className="text-sub text-danger">미제출</Text> : null}
+          {detail ? <Chevron size={16} color={palette.tertiary} strokeWidth={2.2} /> : null}
+        </Pressable>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked }}
+          accessibilityLabel={`${item.title} 넣기`}
+          onPress={onToggle}
+          style={styles.check}
+        >
+          {checked ? <IconCheck size={20} color={palette.accent} strokeWidth={2.6} /> : null}
         </Pressable>
       </View>
       {detail && expanded ? (
-        <View testID="import-detail" className="ml-9 mt-2 gap-1">
+        <View
+          testID="import-detail"
+          className="gap-1 pb-3"
+          style={{ paddingLeft: space.rowInset, paddingRight: space.touch }}
+        >
           {keyFields(detail).map((f) => (
-            <Text key={f.label} className="text-sm text-gray-600">
+            <Text key={f.label} className="text-sub text-secondary">
               {f.label} · {f.value}
             </Text>
           ))}
           {detail.description ? (
-            <Text className="text-sm text-gray-600" numberOfLines={3}>
+            <Text className="text-sub text-secondary" numberOfLines={3}>
               {detail.description}
             </Text>
           ) : null}
           {detail.attachments.length > 0 ? (
-            <Text className="text-sm text-gray-600" numberOfLines={2}>
+            <Text className="text-sub text-secondary" numberOfLines={2}>
               첨부 · {detail.attachments.join(', ')}
             </Text>
           ) : null}
         </View>
       ) : null}
+      {last ? null : <View style={[styles.separator, { left: space.rowInset }]} />}
     </View>
+  );
+}
+
+/** 웹뷰 위 상단 바: ‹ 취소 · 학교 이름. */
+function TopBar({ title, onCancel }: { title: string; onCancel: () => void }) {
+  const insets = useInsets();
+  return (
+    <View className="flex-row items-center px-2 pb-2" style={{ paddingTop: insets.top + 6 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="취소"
+        onPress={onCancel}
+        hitSlop={8}
+        className="flex-row items-center"
+        style={{ minHeight: space.touch, minWidth: 72 }}
+      >
+        <IconChevronLeft size={24} color={palette.accent} strokeWidth={2.2} />
+        <Text className="text-body text-accent">취소</Text>
+      </Pressable>
+      <Text
+        accessibilityRole="header"
+        className="flex-1 text-center text-body font-semibold text-label"
+        numberOfLines={1}
+      >
+        {title}
+      </Text>
+      <View style={{ minWidth: 72 }} />
+    </View>
+  );
+}
+
+/** 떠 있는 바 안 작은 동작 버튼(글자만). primary는 파랑 굵게. */
+function BarButton({
+  label,
+  onPress,
+  disabled,
+  primary,
+  testID,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  primary?: boolean;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => ({
+        minHeight: space.touch,
+        justifyContent: 'center',
+        paddingHorizontal: 6,
+        opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
+      })}
+    >
+      <Text className={`text-body text-accent ${primary ? 'font-semibold' : ''}`}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -149,6 +226,8 @@ export default function SchoolImportScreen() {
   const adapter = getSchoolAdapter(id);
   const script = useMemo(() => (adapter ? buildInjectedScript(adapter) : null), [adapter]);
   const save = useImportAssignments();
+  const refreshStatus = useRefreshSchoolStatus();
+  const insets = useInsets();
 
   const webview = useRef<WebViewRef>(null);
   const [url, setUrl] = useState(adapter?.startUrl ?? '');
@@ -272,9 +351,11 @@ export default function SchoolImportScreen() {
 
   if (!adapter) {
     return (
-      <Screen edges={[]}>
-        <Empty title="지원하지 않는 학교예요" />
-      </Screen>
+      <GroupedScroll>
+        <Section>
+          <ListRow title="지원하지 않는 학교예요" tone="muted" />
+        </Section>
+      </GroupedScroll>
     );
   }
 
@@ -329,11 +410,12 @@ export default function SchoolImportScreen() {
     const chosen = phase.items.filter((_, index) => phase.selected.has(index));
     save.mutate(toImportRequest(chosen, adapter.id === 'syu-eclass' ? adapter.id : undefined), {
       onSuccess: (result) => {
+        void markSchoolImported(adapter.id).then(refreshStatus);
         Alert.alert(
           '과제를 가져왔어요',
           savedMessage(result.created.length, result.skipped, result.updated),
         );
-        router.navigate('/timetable');
+        router.navigate('/assignments');
       },
       onError: (e) => Alert.alert('넣지 못했어요', errorMessage(e)),
     });
@@ -341,25 +423,53 @@ export default function SchoolImportScreen() {
 
   const showWeb = phase.kind === 'browsing' || phase.kind === 'reading' || phase.kind === 'details';
   const title = `${adapter.schoolName} ${adapter.systemName}`;
+  const secure = url.startsWith('https://');
+  const Lock = secure ? IconLock : IconLockOpen;
+  const progressText =
+    phase.kind === 'details'
+      ? `과제 내용 읽는 중 ${phase.current}/${phase.total}`
+      : phase.kind === 'reading'
+        ? '일정 읽는 중'
+        : phase.kind === 'browsing'
+          ? (phase.hint ?? '로그인한 뒤 일정 읽기를 눌러 주세요.')
+          : '';
+  const progress =
+    phase.kind === 'details'
+      ? phase.total > 0
+        ? (phase.current - 1) / phase.total
+        : 0
+      : phase.kind === 'reading'
+        ? 0.15
+        : null;
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-100" edges={['bottom']}>
-      <Stack.Screen options={{ title }} />
+    <View className="flex-1 bg-grouped">
+      <Stack.Screen options={{ title, headerShown: !showWeb && phase.kind !== 'preview' }} />
       {showWeb ? (
-        <View className="gap-1 border-b border-gray-200 bg-white px-4 py-2">
-          <Text testID="school-url" className="text-xs text-gray-500" numberOfLines={1}>
-            {url.startsWith('https://') ? '🔒 ' : '⚠️ '}
-            {displayUrl(url)}
+        <>
+          <TopBar title={title} onCancel={() => router.back()} />
+          <View style={styles.address}>
+            <Lock size={14} color={palette.secondary} strokeWidth={2} />
+            <Text testID="school-url" className="text-sub text-secondary" numberOfLines={1}>
+              {displayHost(url)}
+            </Text>
+          </View>
+          <Text
+            className="mb-2 mt-1.5 text-center text-footnote text-secondary"
+            style={{ paddingHorizontal: space.headerInset }}
+          >
+            dosirak은 비밀번호를 보지 않아요.
           </Text>
-          <Text className="text-xs font-semibold text-blue-600">
-            dosirak은 비밀번호를 보지 않아요. 학교 화면에서 직접 로그인하세요.
-          </Text>
-        </View>
+        </>
       ) : null}
 
       <View
         pointerEvents={phase.kind === 'details' ? 'none' : 'auto'}
-        style={showWeb ? { flex: 1 } : { height: 0, overflow: 'hidden' }}
+        style={
+          showWeb
+            ? [styles.web, { marginBottom: tabBar.bottom + insets.bottom + BAR_SPACE }]
+            : styles.hidden
+        }
       >
         <WebView
           ref={webview}
@@ -373,63 +483,86 @@ export default function SchoolImportScreen() {
         />
       </View>
 
-      {phase.kind === 'details' ? (
-        <BottomBar>
-          <Text testID="detail-progress" className="flex-1 self-center text-sm text-gray-600">
-            과제 내용 읽는 중 {phase.current}/{phase.total}
-          </Text>
-          <Button
-            testID="skip-details"
-            label="건너뛰기"
-            small
-            variant="secondary"
-            onPress={() => reader.current?.skip()}
-          />
-        </BottomBar>
-      ) : showWeb ? (
-        <BottomBar>
-          <Text className="flex-1 self-center text-sm text-gray-600">
-            {phase.kind === 'reading'
-              ? '일정 목록을 읽는 중…'
-              : (phase.hint ?? '로그인한 뒤 일정 읽기를 눌러 주세요.')}
-          </Text>
-          <Button
-            testID="read-now"
-            label="일정 읽기"
-            small
-            loading={phase.kind === 'reading'}
-            disabled={phase.kind === 'reading'}
-            onPress={readNow}
-          />
-        </BottomBar>
+      {showWeb ? (
+        <View style={[styles.floating, { bottom: tabBar.bottom + insets.bottom }]}>
+          <GlassBar radius={radius.group} contentStyle={styles.glassContent}>
+            <View className="flex-row items-center gap-2">
+              <Text
+                testID={phase.kind === 'details' ? 'detail-progress' : 'read-progress'}
+                className="flex-1 text-sub text-label"
+                numberOfLines={2}
+              >
+                {progressText}
+              </Text>
+              {phase.kind === 'details' ? (
+                <BarButton
+                  testID="skip-details"
+                  label="건너뛰기"
+                  onPress={() => reader.current?.skip()}
+                />
+              ) : (
+                <BarButton
+                  testID="read-now"
+                  label="일정 읽기"
+                  primary
+                  disabled={phase.kind === 'reading'}
+                  onPress={readNow}
+                />
+              )}
+            </View>
+            {progress !== null ? <ProgressLine ratio={progress} /> : null}
+          </GlassBar>
+        </View>
       ) : null}
 
       {phase.kind === 'failed' ? (
-        <Screen edges={[]}>
-          <Card testID="import-failed">
-            <Text className="text-base font-semibold text-gray-900">{FALLBACK_MESSAGE}</Text>
-            <Text className="mt-2 text-sm text-gray-500">
-              학교 화면이 바뀌었거나 일정이 없을 수 있어요. 일정 목록을 캡처해 두거나 과제를 직접
-              추가할 수 있어요.
-            </Text>
-          </Card>
+        <GroupedScroll>
+          <Section
+            testID="import-failed"
+            footer="학교 화면이 바뀌었거나 일정이 없을 수 있어요. 일정 목록을 캡처해 두거나 과제를 직접 추가할 수 있어요."
+          >
+            <ListRow title={FALLBACK_MESSAGE} titleLines={3} />
+          </Section>
           {/* TODO(x1): 스크린샷으로 과제를 넣는 경로가 생기면 여기서 연결한다. */}
-          <Text testID="import-fail-reason" className="px-1 text-xs text-gray-400">
-            이유: {phase.reason}
-            {phase.debug ? `\n${phase.debug}` : ''}
-          </Text>
-          <Button testID="back-to-school" label="학교 화면으로 돌아가기" onPress={backToSchool} />
-          <Button
-            label="과제 직접 추가"
-            variant="secondary"
-            onPress={() => router.push('/timetable/assignment')}
-          />
-        </Screen>
+          <Section
+            footer={
+              <Text testID="import-fail-reason" className="text-footnote text-secondary">
+                이유: {phase.reason}
+                {phase.debug ? `\n${phase.debug}` : ''}
+              </Text>
+            }
+          >
+            <ListRow
+              testID="back-to-school"
+              title="학교 화면으로 돌아가기"
+              tone="accent"
+              onPress={backToSchool}
+            />
+            <ListRow
+              title="과제 직접 추가"
+              tone="accent"
+              onPress={() => router.push('/timetable/assignment')}
+            />
+          </Section>
+        </GroupedScroll>
       ) : null}
 
       {phase.kind === 'preview' ? (
-        <>
-          <ScrollView contentContainerClassName="gap-3 px-4 pb-6 pt-3">
+        <View className="flex-1" style={{ paddingTop: insets.top }}>
+          <SheetHeader
+            title="가져올 과제"
+            onCancel={backToSchool}
+            onConfirm={submit}
+            confirmLabel={`${phase.selected.size}개 넣기`}
+            confirmDisabled={phase.selected.size === 0 || save.isPending}
+          />
+          <GroupedScroll>
+            <Text
+              className="mb-4 mt-1 text-footnote text-secondary"
+              style={{ paddingHorizontal: space.headerInset }}
+            >
+              고른 것만 넣어요. 줄을 누르면 과제 내용을 볼 수 있어요.
+            </Text>
             <PreviewSection
               title="과제"
               phase={phase}
@@ -444,27 +577,16 @@ export default function SchoolImportScreen() {
               kind="academic"
               onToggle={toggle}
               onExpand={expand}
+              footer={
+                phase.skipped > 0
+                  ? `읽지 못한 일정 ${phase.skipped}개는 뺐어요. 필요하면 직접 추가해 주세요.`
+                  : undefined
+              }
             />
-            {phase.skipped > 0 ? (
-              <Text className="px-1 text-sm text-gray-500">
-                읽지 못한 일정 {phase.skipped}개는 뺐어요. 필요하면 직접 추가해 주세요.
-              </Text>
-            ) : null}
-          </ScrollView>
-          <BottomBar>
-            <Button label="다시 읽기" variant="secondary" onPress={backToSchool} />
-            <Button
-              testID="import-submit"
-              className="flex-1"
-              label={`${phase.selected.size}개 넣기`}
-              disabled={phase.selected.size === 0}
-              loading={save.isPending}
-              onPress={submit}
-            />
-          </BottomBar>
-        </>
+          </GroupedScroll>
+        </View>
       ) : null}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -475,6 +597,7 @@ function PreviewSection({
   onToggle,
   onExpand,
   empty,
+  footer,
 }: {
   title: string;
   phase: Extract<Phase, { kind: 'preview' }>;
@@ -482,28 +605,75 @@ function PreviewSection({
   onToggle: (index: number) => void;
   onExpand: (index: number) => void;
   empty?: string;
+  footer?: string;
 }) {
   const rows = phase.items
     .map((item, index) => ({ item, index }))
     .filter((row) => row.item.kind === kind);
-  if (rows.length === 0 && !empty) return null;
+  if (rows.length === 0 && !empty) {
+    return footer ? (
+      <Text
+        className="mb-6 text-footnote text-secondary"
+        style={{ paddingHorizontal: space.headerInset }}
+      >
+        {footer}
+      </Text>
+    ) : null;
+  }
   return (
-    <Card>
-      <CardTitle title={`${title} ${rows.length}개`} />
+    <Section header={`${title} ${rows.length}`} footer={footer}>
       {rows.length === 0 ? (
-        <Empty title={empty ?? ''} />
+        <ListRow title={empty ?? ''} tone="muted" />
       ) : (
-        rows.map(({ item, index }) => (
+        rows.map(({ item, index }, i) => (
           <ItemRow
             key={`${index}-${item.title}`}
             item={item}
             checked={phase.selected.has(index)}
             expanded={phase.expanded.has(index)}
+            last={i === rows.length - 1}
             onToggle={() => onToggle(index)}
             onExpand={() => onExpand(index)}
           />
         ))
       )}
-    </Card>
+    </Section>
   );
 }
+
+const styles = StyleSheet.create({
+  address: {
+    marginHorizontal: space.groupInset,
+    height: 36,
+    borderRadius: radius.field,
+    backgroundColor: palette.field,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+  },
+  web: {
+    flex: 1,
+    marginHorizontal: 8,
+    borderRadius: radius.group,
+    overflow: 'hidden',
+    backgroundColor: palette.surface,
+  },
+  hidden: { height: 0, overflow: 'hidden' },
+  floating: { position: 'absolute', left: tabBar.side, right: tabBar.side },
+  glassContent: { paddingHorizontal: 18, paddingVertical: 10, gap: 8 },
+  check: {
+    width: space.touch + 8,
+    minHeight: space.rowMin,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  separator: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    height: hairline,
+    backgroundColor: palette.separator,
+  },
+});
