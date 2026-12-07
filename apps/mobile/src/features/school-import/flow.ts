@@ -5,7 +5,7 @@
  *   웹뷰에 그대로 남아 사용자가 로그인할 수 있게 한다. 실패 화면으로 웹뷰를 가리지 않는다.
  * - 사용자가 "일정 읽기"를 눌렀을 때만 실패 화면을 보여준다. 이유 코드를 같이 남겨 원인을 찾기 쉽게 한다.
  */
-import type { ImportItem, PageMessage } from './types';
+import type { ImportItem, ListMessage } from './types';
 
 export type FailReason =
   'no-script' | 'not-ready' | 'timeout' | 'empty' | 'list-not-found' | 'exception' | 'unknown';
@@ -18,14 +18,14 @@ export type ReadOutcome =
 export const AUTO_MISS_HINT =
   '일정 목록을 아직 못 찾았어요. 로그인한 뒤 "일정 읽기"를 눌러 주세요.';
 
-function reasonOf(message: PageMessage): FailReason {
+function reasonOf(message: ListMessage): FailReason {
   if (message.type === 'not-ready') return 'not-ready';
   if (message.type === 'result') return 'empty';
   const known: FailReason[] = ['list-not-found', 'exception'];
   return (known as string[]).includes(message.reason) ? (message.reason as FailReason) : 'unknown';
 }
 
-export function outcomeOf(message: PageMessage, auto: boolean): ReadOutcome {
+export function outcomeOf(message: ListMessage, auto: boolean): ReadOutcome {
   if (message.type === 'result' && message.items.length > 0) {
     return { kind: 'preview', items: message.items, skipped: message.skipped };
   }

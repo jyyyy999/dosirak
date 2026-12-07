@@ -3,13 +3,19 @@
  * 다음 달 이동은 실제 페이지처럼 클릭 → 잠시 뒤 목록 교체로 흉내 낸다.
  */
 import { syuEclass } from '@/features/school-import/adapters/syuEclass';
-import { buildInjectedScript, functionSource } from '@/features/school-import/pageScript';
+import {
+  buildDetailScript,
+  buildInjectedScript,
+  buildOpenItemScript,
+  functionSource,
+} from '@/features/school-import/pageScript';
 import type { PageMessage } from '@/features/school-import/types';
+import { DETAIL_URL, PROJECT_VIEW, REPORT_RESULT } from '@/testing/syuEclassDetailFixture';
 import { DECEMBER, JANUARY, loadPage, mainPage } from '@/testing/syuEclassFixture';
 
 type Page = ReturnType<typeof loadPage>;
 
-const FAST = { intervalMs: 5, timeoutMs: 150 };
+const FAST = { intervalMs: 5, timeoutMs: 600 };
 
 function run(page: Page, script: string): Promise<PageMessage> {
   return new Promise((resolve) => {
@@ -68,6 +74,14 @@ describe('buildInjectedScript', () => {
       '조별 보고서',
       '기말고사 기간',
       '학기말 회고',
+    ]);
+    // 상세를 열 수 있게 몇 번째 달·몇 번째 링크인지 남긴다.
+    expect(message.items.map((i) => [i.page, i.linkIndex])).toEqual([
+      [0, 0],
+      [0, 1],
+      [0, 2],
+      [0, undefined],
+      [1, 0],
     ]);
   });
 
@@ -131,5 +145,117 @@ describe('buildInjectedScript', () => {
     if (message.type !== 'result') throw new Error(message.type);
     expect(message.debug).toBeDefined();
     expect(message.debug).not.toMatch(/발표|문제|보고서|기말/);
+  });
+});
+
+describe('과제 상세 스크립트', () => {
+  function listen(page: Page): Promise<PageMessage> {
+    return new Promise((resolve) => {
+      Object.assign(page, {
+        ReactNativeWebView: {
+          postMessage: (data: string) => resolve(JSON.parse(data) as PageMessage),
+        },
+      });
+      Object.defineProperty(page.document, 'cookie', {
+        get: () => {
+          throw new Error('쿠키를 읽으면 안 된다');
+        },
+      });
+    });
+  }
+
+  const items = syuEclass.extract(loadPage(mainPage(DECEMBER)).document).items;
+
+  it('목록이 뜨면 linkIndex번째 과제 링크를 누르고, 아무것도 보내지 않는다', async () => {
+    const page = loadPage(
+      mainPage('<div class="schedule_view_list_form" id="late"></div>'),
+      syuEclass.startUrl,
+    );
+    page.setTimeout(() => {
+      page.document.getElementById('list')!.innerHTML = DECEMBER;
+    }, 20);
+    const clicked = new Promise<string>((resolve) => {
+      page.document.addEventListener('click', (e) => {
+        const link = (e.target as Element).closest('a.site-link');
+        if (link) resolve(link.querySelector('.schedule_view_title')!.textContent ?? '');
+      });
+    });
+    const posted = jest.fn();
+    Object.assign(page, { ReactNativeWebView: { postMessage: posted } });
+    const script = buildOpenItemScript(syuEclass, {
+      index: 7,
+      item: items[1]!,
+      ...FAST,
+    })!;
+    expect(script).not.toMatch(/cookie|localStorage|sessionStorage|XMLHttpRequest|fetch\(/i);
+    expect(page.eval(script)).toBe(true);
+    expect(await clicked).toBe('가짜통계학(902-02)');
+    expect(posted).not.toHaveBeenCalled();
+  });
+
+  it('달력 보기면 목록 보기로 바꾼 뒤 누른다', async () => {
+    const page = loadPage(mainPage(DECEMBER, { calendar: true }), syuEclass.startUrl);
+    page.document.getElementById('to-list')!.addEventListener('click', () => {
+      page.setTimeout(() => {
+        page.document.getElementById('calendar')!.style.display = 'none';
+        page.document.getElementById('list')!.style.display = 'block';
+      }, 10);
+    });
+    const clicked = new Promise<boolean>((resolve) => {
+      page.document
+        .querySelectorAll('a.site-link')[0]!
+        .addEventListener('click', () => resolve(true));
+    });
+    page.eval(
+      buildOpenItemScript(syuEclass, {
+        index: 0,
+        item: items[0]!,
+        ...FAST,
+      })!,
+    );
+    expect(await clicked).toBe(true);
+  });
+
+  it('누를 링크가 없으면 상세 없음을 보낸다', async () => {
+    const page = loadPage(mainPage(DECEMBER), syuEclass.startUrl);
+    const message = listen(page);
+    page.eval(
+      buildOpenItemScript(syuEclass, {
+        index: 3,
+        item: { ...items[0]!, title: '없는 과제' },
+        ...FAST,
+      })!,
+    );
+    expect(await message).toEqual({ type: 'detail', index: 3, detail: null });
+  });
+
+  it('상세 화면을 읽어 항목 번호와 함께 보낸다(답안은 담지 않는다)', async () => {
+    const page = loadPage(REPORT_RESULT, DETAIL_URL.reportResult);
+    const message = listen(page);
+    const script = buildDetailScript(syuEclass, { index: 2, ...FAST })!;
+    expect(script).not.toMatch(/cookie|localStorage|sessionStorage|XMLHttpRequest|fetch\(/i);
+    expect(page.eval(script)).toBe(true);
+    const result = await message;
+    expect(result).toMatchObject({
+      type: 'detail',
+      index: 2,
+      detail: { kind: 'report', submittedAt: '2026-12-05T15:20:00+09:00' },
+    });
+    expect(JSON.stringify(result)).not.toMatch(/답안/);
+  });
+
+  it('내용 표가 늦게 떠도 기다렸다 읽고, 끝내 없으면 null', async () => {
+    const late = loadPage('<div id="c"></div>', DETAIL_URL.project);
+    late.setTimeout(() => {
+      late.document.getElementById('c')!.innerHTML = PROJECT_VIEW;
+    }, 30);
+    const lateMessage = listen(late);
+    late.eval(buildDetailScript(syuEclass, { index: 0, ...FAST })!);
+    expect(await lateMessage).toMatchObject({ detail: { kind: 'project' } });
+
+    const empty = loadPage('<p>과목방</p>', DETAIL_URL.exam);
+    const emptyMessage = listen(empty);
+    empty.eval(buildDetailScript(syuEclass, { index: 1, ...FAST })!);
+    expect(await emptyMessage).toEqual({ type: 'detail', index: 1, detail: null });
   });
 });

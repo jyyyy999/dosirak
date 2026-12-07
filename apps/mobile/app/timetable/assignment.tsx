@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 
-import { BottomBar, Button, Card, Chip, Field, Screen } from '@/components/ui';
+import { BottomBar, Button, Card, CardTitle, Chip, Field, Screen } from '@/components/ui';
 import { errorMessage } from '@/features/api';
 import {
   useAssignments,
@@ -10,7 +10,9 @@ import {
   useDeleteAssignment,
   useSaveAssignment,
 } from '@/features/queries';
-import { addDays, formatTime, seoulDateKey } from '@/lib/format';
+import { detailKindLabel, visibleFields } from '@/features/school-import/preview';
+import type { Assignment } from '@/features/types';
+import { addDays, formatDateTime, formatTime, seoulDateKey } from '@/lib/format';
 import { validateAssignment, type AssignmentForm } from '@/lib/forms';
 
 export default function AssignmentEditScreen() {
@@ -155,6 +157,54 @@ export default function AssignmentEditScreen() {
           마감 알림 시점은 수업·과제 알림 반찬 설정에서 바꿀 수 있어요.
         </Text>
       </Card>
+      {existing ? <SchoolDetails assignment={existing} /> : null}
     </Screen>
+  );
+}
+
+/** 학교 가져오기로 읽은 과제 내용(설명·항목·첨부 이름). 없으면 아무것도 그리지 않는다. */
+function SchoolDetails({ assignment }: { assignment: Assignment }) {
+  const fields = visibleFields(assignment.details_json?.fields);
+  const attachments = assignment.details_json?.attachments ?? [];
+  const kind = detailKindLabel(assignment.kind);
+  const rows = [
+    ...(kind ? [{ label: '종류', value: kind }] : []),
+    ...fields,
+    ...(assignment.submitted_at
+      ? [{ label: '제출한 시각', value: formatDateTime(assignment.submitted_at) }]
+      : []),
+  ];
+  if (rows.length === 0 && !assignment.description && attachments.length === 0) return null;
+  return (
+    <Card testID="assignment-school-details" className="gap-3">
+      <CardTitle title="학교 과제 내용" />
+      {rows.map((row, i) => (
+        <View key={`${row.label}-${i}`} className="flex-row gap-3">
+          <Text className="w-24 text-sm text-gray-500">{row.label}</Text>
+          <Text className="flex-1 text-sm text-gray-900" selectable>
+            {row.value}
+          </Text>
+        </View>
+      ))}
+      {assignment.description ? (
+        <View className="gap-1">
+          <Text className="text-sm text-gray-500">설명</Text>
+          <Text testID="assignment-description" className="text-base text-gray-900" selectable>
+            {assignment.description}
+          </Text>
+        </View>
+      ) : null}
+      {attachments.length > 0 ? (
+        <View className="gap-1">
+          <Text className="text-sm text-gray-500">첨부</Text>
+          {attachments.map((name) => (
+            <Text key={name} className="text-sm text-gray-900" selectable>
+              {name}
+            </Text>
+          ))}
+          <Text className="text-xs text-gray-400">파일은 학교 화면에서 받을 수 있어요.</Text>
+        </View>
+      ) : null}
+    </Card>
   );
 }

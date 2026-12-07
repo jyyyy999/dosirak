@@ -695,7 +695,8 @@ export interface paths {
          *
          *     과목명은 시간표 수업과 맞추고(match_course), 못 찾으면 과목 없이 저장하되 과제명 앞에
          *     [과목명]을 붙여 남긴다(save_assignments 블록과 같은 규칙). (과목, 제목, 마감)이 이미 있으면
-         *     건너뛰므로 같은 화면을 다시 가져와도 과제가 두 번 생기지 않는다.
+         *     건너뛰므로 같은 화면을 다시 가져와도 과제가 두 번 생기지 않는다. 건너뛴 과제는 비어 있는
+         *     상세(설명·항목·첨부 이름 등, X2)만 채우고, 이미 있는 값은 덮지 않는다.
          */
         post: operations["import_assignments_assignments_import_post"];
         delete?: never;
@@ -1148,6 +1149,26 @@ export interface components {
              */
             done: boolean;
         };
+        /**
+         * AssignmentDetailField
+         * @description 학교 과제 화면의 항목 한 줄(예: 배점 · 10).
+         */
+        AssignmentDetailField: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * AssignmentDetails
+         * @description Assignment.details_json 모양. 첨부는 파일 이름만 담는다(파일은 받지 않는다).
+         */
+        AssignmentDetails: {
+            /** Fields */
+            fields?: components["schemas"]["AssignmentDetailField"][];
+            /** Attachments */
+            attachments?: string[];
+        };
         /** AssignmentDraft */
         AssignmentDraft: {
             /** Course Id */
@@ -1188,6 +1209,15 @@ export interface components {
              * @default false
              */
             done: boolean;
+            /** Kind */
+            kind?: ("report" | "project" | "exam") | null;
+            /** Description */
+            description?: string | null;
+            details_json?: components["schemas"]["AssignmentDetails"] | null;
+            /** Submitted At */
+            submitted_at?: string | null;
+            /** Source */
+            source?: "syu-eclass" | null;
         };
         /** AssignmentImportRequest */
         AssignmentImportRequest: {
@@ -1203,6 +1233,12 @@ export interface components {
              * @description 이미 있는 (과목, 제목, 마감)이라 건너뛴 개수
              */
             skipped: number;
+            /**
+             * Updated
+             * @description 건너뛴 것 중 비어 있던 상세를 채운 개수
+             * @default 0
+             */
+            updated: number;
         };
         /** AssignmentOut */
         AssignmentOut: {
@@ -1219,6 +1255,15 @@ export interface components {
             due_at: string;
             /** Done */
             done: boolean;
+            /** Kind */
+            kind?: ("report" | "project" | "exam") | null;
+            /** Description */
+            description?: string | null;
+            details_json?: components["schemas"]["AssignmentDetails"] | null;
+            /** Submitted At */
+            submitted_at?: string | null;
+            /** Source */
+            source?: string | null;
         };
         /** AssignmentUpdate */
         AssignmentUpdate: {

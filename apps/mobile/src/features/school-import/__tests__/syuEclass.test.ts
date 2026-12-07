@@ -28,6 +28,7 @@ describe('extractSyuEclass', () => {
         allDay: false,
         status: '미제출',
         kind: 'assignment',
+        linkIndex: 0,
       },
       {
         title: '연습 문제 3',
@@ -37,6 +38,7 @@ describe('extractSyuEclass', () => {
         allDay: false,
         status: '제출',
         kind: 'assignment',
+        linkIndex: 1,
       },
       {
         // 괄호가 들어간 과목명은 마지막 괄호만 분반으로 본다. 오전 12시는 0시.
@@ -46,6 +48,7 @@ describe('extractSyuEclass', () => {
         dueAt: '2026-12-10T00:30:00+09:00',
         allDay: false,
         kind: 'assignment',
+        linkIndex: 2,
       },
       {
         title: '기말고사 기간',
@@ -81,6 +84,7 @@ describe('extractSyuEclass', () => {
         dueAt: '2026-12-20T00:00:00+09:00',
         allDay: true,
         kind: 'assignment',
+        linkIndex: 0,
       },
     ]);
   });

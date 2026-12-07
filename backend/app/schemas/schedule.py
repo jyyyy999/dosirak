@@ -1,8 +1,16 @@
 """시간표(수업·과제)와 알림 계획 API 스키마."""
 
 from datetime import time
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.schemas.data import NotificationPlanItem
 
@@ -63,12 +71,46 @@ class AssignmentUpdate(BaseModel):
     done: bool | None = None
 
 
+MAX_DESCRIPTION_CHARS = 4000
+MAX_DETAIL_FIELDS = 12
+MAX_ATTACHMENTS = 10
+MAX_DETAIL_VALUE_CHARS = 200
+
+AssignmentKind = Literal["report", "project", "exam"]
+
+
+class AssignmentDetailField(BaseModel):
+    """학교 과제 화면의 항목 한 줄(예: 배점 · 10)."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    label: str = Field(min_length=1, max_length=MAX_DETAIL_VALUE_CHARS)
+    value: str = Field(max_length=MAX_DETAIL_VALUE_CHARS)
+
+
+AttachmentName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_DETAIL_VALUE_CHARS)
+]
+
+
+class AssignmentDetails(BaseModel):
+    """Assignment.details_json 모양. 첨부는 파일 이름만 담는다(파일은 받지 않는다)."""
+
+    fields: list[AssignmentDetailField] = Field(default_factory=list, max_length=MAX_DETAIL_FIELDS)
+    attachments: list[AttachmentName] = Field(default_factory=list, max_length=MAX_ATTACHMENTS)
+
+
 class AssignmentOut(_ORM):
     id: int
     course_id: int | None
     title: str
     due_at: AwareDatetime
     done: bool
+    kind: AssignmentKind | None = None
+    description: str | None = None
+    details_json: AssignmentDetails | None = None
+    submitted_at: AwareDatetime | None = None
+    source: str | None = None
 
 
 MAX_IMPORT_ITEMS = 200
@@ -84,6 +126,12 @@ class AssignmentImportItem(BaseModel):
     section: str | None = Field(default=None, max_length=30, description="분반(예: 822-01)")
     due_at: AwareDatetime
     done: bool = Field(default=False, description="학교 화면에서 이미 '제출'이면 true")
+    # 과제 상세 화면에서 읽은 내용(X2). 모두 선택. 사용자가 낸 답안은 담지 않는다.
+    kind: AssignmentKind | None = None
+    description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_CHARS)
+    details_json: AssignmentDetails | None = None
+    submitted_at: AwareDatetime | None = None
+    source: Literal["syu-eclass"] | None = None
 
 
 class AssignmentImportRequest(BaseModel):
@@ -93,6 +141,7 @@ class AssignmentImportRequest(BaseModel):
 class AssignmentImportResult(BaseModel):
     created: list[AssignmentOut]
     skipped: int = Field(description="이미 있는 (과목, 제목, 마감)이라 건너뛴 개수")
+    updated: int = Field(default=0, description="건너뛴 것 중 비어 있던 상세를 채운 개수")
 
 
 class NotificationPlanOut(BaseModel):
