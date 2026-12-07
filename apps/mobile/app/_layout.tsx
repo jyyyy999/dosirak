@@ -248,8 +248,14 @@ export default function RootLayout() {
               options={{ title: '거래 추가', presentation: 'modal' }}
             />
             <Stack.Screen name="ledger/manual" options={{ title: '직접 입력' }} />
-            <Stack.Screen name="ledger/paste" options={{ title: '결제 문자 붙여넣기' }} />
-            <Stack.Screen name="ledger/pending" options={{ title: '확인하고 저장하기' }} />
+            <Stack.Screen
+              name="ledger/paste"
+              options={{ headerShown: false, presentation: 'modal' }}
+            />
+            <Stack.Screen
+              name="ledger/pending"
+              options={{ headerShown: false, presentation: 'modal' }}
+            />
             <Stack.Screen name="ledger/report/index" options={{ title: '리포트' }} />
             <Stack.Screen name="ledger/report/[period]" options={{ title: '리포트' }} />
             <Stack.Screen

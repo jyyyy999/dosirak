@@ -57,15 +57,15 @@ export function SwipeToDelete({
           accessibilityRole="button"
           accessibilityLabel="삭제"
           onPress={remove}
-          className="h-full items-center justify-center bg-red-500"
+          className="h-full items-center justify-center bg-danger"
         >
-          <Text className="font-semibold text-white">삭제</Text>
+          <Text className="text-body font-semibold text-surface">삭제</Text>
         </Pressable>
       </View>
       <Animated.View
         testID={testID}
         style={{ transform: [{ translateX }] }}
-        className="bg-white"
+        className="bg-surface"
         accessible
         accessibilityActions={[{ name: 'delete', label: '삭제' }]}
         onAccessibilityAction={(e) => {

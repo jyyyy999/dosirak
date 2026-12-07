@@ -1,31 +1,28 @@
+import IconCheck from '@tabler/icons-react-native/IconCheck';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import {
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native';
 
 import { CategoryPicker } from '@/components/CategoryPicker';
-import {
-  Badge,
-  Banner,
-  BottomBar,
-  Button,
-  Card,
-  Empty,
-  Field,
-  IconCircle,
-  Screen,
-} from '@/components/ui';
+import { ColorDot, GroupedScroll, ListRow, Section, SheetHeader } from '@/components/ios';
 import { errorMessage } from '@/features/api';
 import { removePendingBatch, usePendingBatch, usePendingBatches } from '@/features/pendingStore';
 import { currentMonth, useConfirmTransactions, useTransactions } from '@/features/queries';
 import type { TransactionCandidate } from '@/features/types';
 import { formatDateTime, formatWon, parseWonInput, seoulParts } from '@/lib/format';
-import { categoryEmoji, reviewCandidates, type ReviewedCandidate } from '@/lib/ledger';
+import { categoryColor, reviewCandidates, type ReviewedCandidate } from '@/lib/ledger';
+import { projectionLine } from '@/lib/ledgerPeriod';
+import { hairline, palette, radius, space } from '@/theme';
 
-const STATUS_BADGE = {
-  ok: { label: '정상', tone: 'green' },
-  duplicate: { label: '중복 의심', tone: 'orange' },
-  needs_review: { label: '확인 필요', tone: 'red' },
-} as const;
+const NUMBER = { fontVariant: ['tabular-nums' as const] };
 
 // 서버가 추정 후보에 붙이는 확인 이유. 사용자가 추정값을 고치면 이 이유는 더 이상 맞지 않는다.
 const ESTIMATE_REASONS = new Set([
@@ -67,15 +64,40 @@ function parseSeoulInput(text: string): string | null {
   return valid ? utc.toISOString() : null;
 }
 
+/** 펼친 후보 안의 입력 한 줄(이름 + 오른쪽 입력칸). */
+function FieldLine({
+  label,
+  error,
+  ...input
+}: TextInputProps & { label: string; error?: string | null }) {
+  return (
+    <View style={styles.fieldLine}>
+      <View className="flex-row items-center gap-3">
+        <Text className="text-sub text-secondary">{label}</Text>
+        <TextInput
+          accessibilityLabel={label}
+          className="flex-1 py-2 text-right text-body text-label"
+          placeholderTextColor={palette.secondary}
+          style={NUMBER}
+          {...input}
+        />
+      </View>
+      {error ? <Text className="pb-1 text-footnote text-danger">{error}</Text> : null}
+    </View>
+  );
+}
+
 function CandidateRow({
   item,
   selected,
+  last,
   onToggle,
   onChange,
   onPickCategory,
 }: {
   item: ReviewedCandidate;
   selected: boolean;
+  last: boolean;
   onToggle: () => void;
   onChange: (patch: Partial<TransactionCandidate>) => void;
   onPickCategory: () => void;
@@ -87,54 +109,86 @@ function CandidateRow({
   const [dateDraft, setDateDraft] = useState<string | null>(null);
   const dateText = dateDraft ?? formatSeoulInput(c.occurred_at);
   const dateError = dateDraft !== null && parseSeoulInput(dateDraft) === null;
-  const badge = STATUS_BADGE[item.status];
+  const duplicate = item.status === 'duplicate';
+  const tags = [
+    item.status === 'needs_review' ? '확인 필요' : null,
+    c.occurred_at_estimated ? '시각 추정' : null,
+    c.amount_estimated ? '금액 추정' : null,
+  ].filter((t): t is string => !!t);
   return (
-    <View testID={`candidate-${item.key}`} className="border-b border-gray-100 py-3">
-      <View className="flex-row items-center">
+    <View testID={`candidate-${item.key}`} style={{ minHeight: space.rowMin }}>
+      <View className="flex-row items-center" style={{ paddingLeft: space.rowInset }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${c.merchant || '가맹점 없음'} ${open ? '접기' : '고치기'}`}
+          accessibilityState={{ expanded: open }}
+          className="flex-1 flex-row items-center gap-2 py-3"
+          onPress={() => setOpen((v) => !v)}
+        >
+          <View className="flex-1">
+            <Text
+              className={`text-body ${duplicate ? 'text-secondary line-through' : 'text-label'}`}
+              numberOfLines={1}
+            >
+              {c.merchant || '(가맹점 없음)'}
+            </Text>
+            <Text className="mt-0.5 text-sub text-secondary" numberOfLines={1}>
+              {duplicate
+                ? '이미 넣은 기록'
+                : `${c.category ?? '미분류'} · ${formatDateTime(c.occurred_at)}`}
+            </Text>
+            {tags.length > 0 ? (
+              <View className="mt-0.5 flex-row gap-2">
+                {tags.map((tag) => (
+                  <Text
+                    key={tag}
+                    className={`text-footnote ${tag === '확인 필요' ? 'text-danger' : 'text-secondary'}`}
+                  >
+                    {tag}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+          </View>
+          <Text
+            className={`text-body ${duplicate ? 'text-secondary line-through' : 'text-label'}`}
+            style={NUMBER}
+          >
+            {formatWon(c.amount)}
+          </Text>
+        </Pressable>
         <Pressable
           accessibilityRole="checkbox"
           accessibilityState={{ checked: selected }}
           accessibilityLabel={`${c.merchant} 저장`}
           onPress={onToggle}
-          hitSlop={8}
-          className={`mr-3 h-6 w-6 items-center justify-center rounded-full ${selected ? 'bg-blue-500' : 'border-2 border-gray-300'}`}
+          style={styles.check}
         >
-          {selected ? <Text className="text-xs font-bold text-white">✓</Text> : null}
+          {selected ? <IconCheck size={20} color={palette.accent} strokeWidth={2.6} /> : null}
         </Pressable>
-        <Pressable onPress={onPickCategory} accessibilityLabel="카테고리 바꾸기" className="mr-3">
-          <IconCircle emoji={categoryEmoji(c.category)} />
-        </Pressable>
-        <Pressable className="flex-1" onPress={() => setOpen((v) => !v)}>
-          <Text className="text-base font-medium text-gray-900" numberOfLines={1}>
-            {c.merchant || '(가맹점 없음)'}
-          </Text>
-          <Text className="mt-0.5 text-sm text-gray-500">
-            {formatDateTime(c.occurred_at)} · {c.category ?? '미분류'}
-          </Text>
-        </Pressable>
-        <View className="items-end gap-1">
-          <Text className="text-base font-semibold text-gray-900">{formatWon(c.amount)}</Text>
-          <Badge label={badge.label} tone={badge.tone} />
-        </View>
       </View>
-      {c.occurred_at_estimated || c.amount_estimated ? (
-        <View className="ml-9 mt-1 flex-row gap-1.5">
-          {c.occurred_at_estimated ? <Badge label="시각 추정" tone="orange" /> : null}
-          {c.amount_estimated ? <Badge label="금액 추정" tone="orange" /> : null}
-        </View>
+      {item.reason ? (
+        <Text
+          className="-mt-1 pb-2 text-footnote text-secondary"
+          style={{ paddingHorizontal: space.rowInset }}
+        >
+          {item.reason}
+        </Text>
       ) : null}
-      {item.reason ? <Text className="ml-9 mt-1 text-xs text-gray-500">{item.reason}</Text> : null}
       {open ? (
-        <View className="ml-9 mt-3 gap-3">
-          <Field
+        <View
+          style={{ paddingLeft: space.rowInset, paddingRight: space.rowInset, paddingBottom: 8 }}
+        >
+          <FieldLine
             label="가맹점"
             value={c.merchant}
             onChangeText={(merchant) => onChange({ merchant })}
           />
-          <Field
-            label="일시(한국 시간, 예: 2026-11-15 18:50)"
+          <FieldLine
+            label="일시"
             testID={`${item.key}-date`}
             keyboardType="numbers-and-punctuation"
+            placeholder="2026-11-15 18:50"
             value={dateText}
             error={dateError ? '2026-11-15 18:50 형식으로 입력해 주세요' : null}
             onChangeText={(text) => {
@@ -145,7 +199,7 @@ function CandidateRow({
               }
             }}
           />
-          <Field
+          <FieldLine
             label="금액(취소는 -)"
             testID={`${item.key}-amount`}
             keyboardType="numbers-and-punctuation"
@@ -154,8 +208,22 @@ function CandidateRow({
               onChange({ amount: parseWonInput(v) ?? 0, amount_estimated: false })
             }
           />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="카테고리 바꾸기"
+            onPress={onPickCategory}
+            className="flex-row items-center gap-3 py-2.5"
+          >
+            <Text className="text-sub text-secondary">분류</Text>
+            <View className="flex-1 flex-row items-center justify-end gap-2">
+              <ColorDot color={categoryColor(c.category)} />
+              <Text className="text-body text-label">{c.category ?? '미분류'}</Text>
+              <Text className="text-body text-tertiary">›</Text>
+            </View>
+          </Pressable>
         </View>
       ) : null}
+      {last ? null : <View style={styles.separator} />}
     </View>
   );
 }
@@ -184,11 +252,20 @@ export default function PendingScreen() {
 
   if (!batch) {
     return (
-      <Screen edges={['bottom']}>
-        <Card>
-          <Empty title="확인할 거래가 없어요" />
-        </Card>
-      </Screen>
+      <View className="flex-1 bg-grouped">
+        <SheetHeader
+          title="찾은 지출"
+          onCancel={() => router.back()}
+          onConfirm={() => router.back()}
+          confirmLabel="넣기"
+          confirmDisabled
+        />
+        <GroupedScroll>
+          <Section>
+            <ListRow title="확인할 지출이 없어요" tone="muted" />
+          </Section>
+        </GroupedScroll>
+      </View>
     );
   }
 
@@ -244,71 +321,71 @@ export default function PendingScreen() {
     ]);
   };
 
-  const dupCount = reviewed.filter((r) => r.status === 'duplicate').length;
-  const reviewCount = reviewed.filter((r) => r.status === 'needs_review').length;
+  const chosen = selectedIndexes.map((i) => candidates[i]!).filter(Boolean);
+  const projection = projectionLine(existing.data ?? [], chosen);
 
   return (
-    <Screen
-      edges={['bottom']}
-      footer={
-        <BottomBar>
-          <Button label="버리기" variant="secondary" className="flex-1" onPress={discard} />
-          <Button
-            testID="pending-save"
-            label={`${selectedIndexes.length}건 저장`}
-            className="flex-[2]"
-            disabled={selectedIndexes.length === 0}
-            loading={confirm.isPending}
-            onPress={save}
-          />
-        </BottomBar>
-      }
-    >
-      <Text className="px-1 pt-2 text-lg font-bold text-gray-900">
-        {reviewed.length}건을 읽었어요
-      </Text>
-      {batch.savedCount > 0 ? (
-        <Banner tone="blue" title={`${batch.savedCount}건은 이미 자동으로 저장했어요`} />
-      ) : null}
-      {dupCount > 0 || reviewCount > 0 ? (
-        <Text className="px-1 text-sm text-gray-500">
-          {[
-            dupCount ? `중복 의심 ${dupCount}건` : '',
-            reviewCount ? `확인 필요 ${reviewCount}건` : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')}{' '}
-          — 눌러서 고칠 수 있어요
-        </Text>
-      ) : null}
-
-      {reviewed.length > 0 ? (
-        <Card>
-          {reviewed.map((item, i) => (
-            <CandidateRow
-              key={item.key}
-              item={item}
-              selected={!isExcluded(i)}
-              onToggle={() => setExcluded((x) => ({ ...x, [i]: !isExcluded(i) }))}
-              onChange={(p) => patch(i, p)}
-              onPickCategory={() => setPicking(i)}
-            />
-          ))}
-        </Card>
-      ) : null}
-
-      {batch.failures.length > 0 ? (
-        <Card testID="parse-failures">
-          <Text className="mb-2 text-base font-bold text-gray-900">
-            읽지 못한 문자 {batch.failures.length}건
-          </Text>
-          {batch.failures.map((f) => (
-            <Text key={f.message_index} className="py-1 text-sm text-gray-500">
-              {f.message_index}번째 문자: {f.reason}
+    <View className="flex-1 bg-grouped">
+      <SheetHeader
+        title={batch.sourceText ? '결제 문자' : '찾은 지출'}
+        onCancel={discard}
+        onConfirm={save}
+        confirmLabel={`${selectedIndexes.length}건 넣기`}
+        confirmDisabled={selectedIndexes.length === 0 || confirm.isPending}
+        confirmTestID="pending-save"
+      />
+      <GroupedScroll>
+        {batch.sourceText ? (
+          <View style={styles.source}>
+            <Text testID="pending-source" className="text-sub text-label" selectable>
+              {batch.sourceText}
             </Text>
-          ))}
-        </Card>
-      ) : null}
+          </View>
+        ) : null}
+
+        {reviewed.length > 0 ? (
+          <Section
+            testID="pending-found"
+            header={`찾은 지출 ${reviewed.length}`}
+            footer={
+              [
+                projection,
+                batch.savedCount > 0 ? `${batch.savedCount}건은 이미 자동으로 넣었어요` : null,
+              ]
+                .filter(Boolean)
+                .join('\n') || undefined
+            }
+          >
+            {reviewed.map((item, i) => (
+              <CandidateRow
+                key={item.key}
+                item={item}
+                selected={!isExcluded(i)}
+                last={i === reviewed.length - 1}
+                onToggle={() => setExcluded((x) => ({ ...x, [i]: !isExcluded(i) }))}
+                onChange={(p) => patch(i, p)}
+                onPickCategory={() => setPicking(i)}
+              />
+            ))}
+          </Section>
+        ) : batch.savedCount > 0 ? (
+          <Section footer={`${batch.savedCount}건은 이미 자동으로 넣었어요`}>
+            <ListRow title="더 확인할 지출이 없어요" tone="muted" />
+          </Section>
+        ) : null}
+
+        {batch.failures.length > 0 ? (
+          <Section
+            testID="parse-failures"
+            header={`읽지 못한 문자 ${batch.failures.length}`}
+            footer="금액이나 가게를 찾지 못한 문자는 직접 넣어 주세요."
+          >
+            {batch.failures.map((f) => (
+              <ListRow key={f.message_index} title={`${f.message_index}번째 문자: ${f.reason}`} />
+            ))}
+          </Section>
+        ) : null}
+      </GroupedScroll>
 
       <CategoryPicker
         visible={picking !== null}
@@ -321,6 +398,31 @@ export default function PendingScreen() {
         }}
         onClose={() => setPicking(null)}
       />
-    </Screen>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  source: {
+    marginHorizontal: space.groupInset,
+    marginBottom: space.section,
+    padding: 16,
+    borderRadius: radius.box,
+    backgroundColor: palette.field,
+  },
+  check: {
+    width: space.touch + 8,
+    minHeight: space.rowMin,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fieldLine: { borderTopWidth: hairline, borderColor: palette.separator },
+  separator: {
+    position: 'absolute',
+    left: space.rowInset,
+    right: 0,
+    bottom: 0,
+    height: hairline,
+    backgroundColor: palette.separator,
+  },
+});

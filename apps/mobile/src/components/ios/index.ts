@@ -13,6 +13,7 @@ export { LargeTitle } from './LargeTitle';
 export { ListRow, type RowTone } from './ListRow';
 export { ProgressLine } from './ProgressLine';
 export { SearchField } from './SearchField';
+export { SegmentedControl } from './SegmentedControl';
 export { Section } from './Section';
 export { SheetHeader } from './SheetHeader';
 export { Toggle } from './Toggle';

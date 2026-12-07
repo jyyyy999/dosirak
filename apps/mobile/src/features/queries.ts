@@ -131,6 +131,13 @@ export const useTransactions = (month: string = currentMonth()) =>
     queryFn: () => api.listTransactions(monthRange(month)),
   });
 
+/** 기간 [from, to) 거래. 지출 화면의 지난달·올해·지난 기간 대비에 쓴다. */
+export const useTransactionsRange = (range: { from: string; to: string }) =>
+  useQuery({
+    queryKey: [...keys.allTransactions, 'range', range.from, range.to] as const,
+    queryFn: () => api.listTransactions(range),
+  });
+
 /** 거래가 바뀌면 목록·리포트를 다시 불러온다. */
 export function useInvalidateLedger() {
   const qc = useQueryClient();

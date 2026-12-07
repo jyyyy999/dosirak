@@ -1,12 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Banner, BottomBar, Button, Card, ErrorView, Field, Screen } from '@/components/ui';
+import { GroupedScroll, ListRow, Section, SheetHeader } from '@/components/ios';
+import { ErrorView } from '@/components/ui';
 import { errorMessage } from '@/features/api';
 import { useLedgerOutcome, useLedgerRun } from '@/features/ledgerRun';
 import { useAgentByTemplate } from '@/features/queries';
 import { normalizeSharedText } from '@/share/ShareIntent';
+import { palette, radius, space } from '@/theme';
 
 const PLACEHOLDER = `[Web발신]
 OO카드 승인
@@ -50,46 +52,64 @@ export default function PasteSmsScreen() {
   };
 
   return (
-    <Screen
-      edges={['bottom']}
-      footer={
-        <BottomBar>
-          <Button
-            testID="paste-submit"
-            label={count > 0 ? `${count}건 읽기` : '읽기'}
-            className="flex-1"
-            disabled={!text.trim() || !agent}
-            loading={run.isPending}
-            onPress={submit}
+    <View className="flex-1 bg-grouped">
+      <SheetHeader
+        title="결제 문자"
+        onCancel={() => router.back()}
+        onConfirm={submit}
+        confirmLabel={count > 0 ? `${count}건 읽기` : '읽기'}
+        confirmDisabled={!text.trim() || !agent || run.isPending}
+        confirmTestID="paste-submit"
+      />
+      <GroupedScroll>
+        {agents.isError ? (
+          <Section>
+            <View className="px-4 py-3">
+              <ErrorView error={agents.error} onRetry={() => void agents.refetch()} />
+            </View>
+          </Section>
+        ) : !isPending && !agent ? (
+          <Section footer="설정 > 고급 > 도시락에서 가계부 레시피로 반찬을 만들어 주세요">
+            <ListRow
+              title="가계부 반찬이 없어요"
+              tone="accent"
+              onPress={() => router.push('/lunchboxes')}
+            />
+          </Section>
+        ) : null}
+        <View style={styles.box}>
+          <TextInput
+            testID="paste-input"
+            accessibilityLabel="결제 문자"
+            className="text-body text-label"
+            placeholder={PLACEHOLDER}
+            placeholderTextColor={palette.secondary}
+            value={text}
+            onChangeText={setText}
+            multiline
+            autoFocus={!text}
+            style={{ minHeight: 220, textAlignVertical: 'top' }}
           />
-        </BottomBar>
-      }
-    >
-      {agents.isError ? (
-        <ErrorView error={agents.error} onRetry={() => void agents.refetch()} />
-      ) : !isPending && !agent ? (
-        <Banner
-          tone="orange"
-          title="가계부 반찬이 없어요"
-          description="도시락 탭에서 가계부 레시피로 반찬을 만들어 주세요"
-          onPress={() => router.push('/lunchboxes')}
-        />
-      ) : null}
-      <Card>
-        <Field
-          testID="paste-input"
-          label="결제 문자"
-          placeholder={PLACEHOLDER}
-          value={text}
-          onChangeText={setText}
-          multiline
-          style={{ minHeight: 220, textAlignVertical: 'top' }}
-        />
-      </Card>
-      <Text className="px-1 text-xs text-gray-400">
-        광고·인증 문자는 자동으로 빼요. 읽은 결과는 확인 화면에서 고친 뒤 저장해요. 오프라인이면
-        저장해 두었다가 연결되면 보내요.
-      </Text>
-    </Screen>
+        </View>
+        <Text
+          className="text-footnote text-secondary"
+          style={{ paddingHorizontal: space.headerInset }}
+        >
+          {run.isPending
+            ? '읽는 중…'
+            : '광고·인증 문자는 자동으로 빼요. 읽은 결과는 다음 화면에서 고친 뒤 넣어요. 오프라인이면 저장해 두었다가 연결되면 보내요.'}
+        </Text>
+      </GroupedScroll>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  box: {
+    marginHorizontal: space.groupInset,
+    marginBottom: 8,
+    padding: 16,
+    borderRadius: radius.box,
+    backgroundColor: palette.field,
+  },
+});

@@ -57,11 +57,11 @@ export type LedgerRunOutcome =
   | { kind: 'queued' }
   | { kind: 'failed'; message: string };
 
-export function outcomeFromRun(run: RunOut): LedgerRunOutcome {
+export function outcomeFromRun(run: RunOut, sourceText?: string): LedgerRunOutcome {
   if (run.status === 'failed' || run.status === 'skipped_llm') {
     return { kind: 'failed', message: run.error ?? '실행하지 못했어요.' };
   }
-  const batch = batchFromRun(run);
+  const batch = sourceText ? { ...batchFromRun(run), sourceText } : batchFromRun(run);
   if (batch.candidates.length > 0 || batch.failures.length > 0) {
     addPendingBatch(batch);
     return { kind: 'review', batch };
@@ -91,7 +91,7 @@ export function useLedgerRun(agentId: number | undefined) {
       if (result.status === 'queued') {
         return { kind: 'queued' };
       }
-      return outcomeFromRun(result.result);
+      return outcomeFromRun(result.result, input.text);
     },
     onSuccess: invalidate,
   });

@@ -13,6 +13,8 @@ export type PendingBatch = {
   savedCount: number;
   failures: ParseFailure[];
   createdAt: string;
+  /** 결제 문자로 넣었을 때 원문(확인 시트 위 회색 상자). 이 폰 메모리에만 둔다. */
+  sourceText?: string;
 };
 
 let batches: PendingBatch[] = [];
