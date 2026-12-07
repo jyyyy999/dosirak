@@ -5,8 +5,9 @@
  * 앱은 결과의 records(저장 전 후보)와 saved_record_ids만 읽는다.
  */
 import type { AgentConfig, RunOut } from '@/features/types';
+import { seoulParts } from '@/lib/format';
 
-import type { RecordCandidate } from './types';
+import type { CollectionSpec, RecordCandidate } from './types';
 
 /** save_records의 기본 min_confidence와 같다. 이보다 낮으면 "추정"으로 보여준다. */
 export const ESTIMATE_CONFIDENCE = 0.7;
@@ -56,4 +57,53 @@ export function runFailureMessage(run: RunOut): string | null {
     return 'AI를 지금 쓸 수 없어서 내용을 읽지 못했어요. 직접 입력으로 저장해 주세요.';
   }
   return null;
+}
+
+// --- 입력 확인 시트(순수 로직) ---------------------------------------------------------
+
+/**
+ * 시트 제목: 냉장고 종류로 "새 지출"/"새 할 일"/"새 일정"을 고른다. 모르면 "새 {이름} 기록".
+ * 원 단위 금액 필드가 있으면 지출, 이름에 할 일·일정이 들어가면 그것으로 본다.
+ */
+export function previewTitle(spec: CollectionSpec): string {
+  const name = `${spec.name} ${spec.key}`.toLowerCase();
+  if (spec.fields.some((f) => f.unit === '원') || /지출|가계|expense|spend/.test(name)) {
+    return '새 지출';
+  }
+  if (/할\s?일|todo|task/.test(name)) return '새 할 일';
+  if (/일정|약속|schedule|calendar|event/.test(name)) return '새 일정';
+  return spec.name.endsWith('기록') ? `새 ${spec.name}` : `새 ${spec.name} 기록`;
+}
+
+/** 오전·오후를 말한 낱말. 하나라도 있으면 추정하지 않은 것으로 본다. */
+const MERIDIEM_WORDS = /오전|오후|아침|점심|저녁|밤|새벽|낮|정오|자정|am|pm/i;
+/** "4시", "4시 반", "4:30" 같은 1~12시 표현 */
+const TWELVE_HOUR = /(?:^|[^\d])(1[0-2]|0?[1-9])\s*(?:시|:[0-5]\d)/;
+
+/**
+ * 원문에 1~12시만 있고 오전·오후 말이 없으면, 고른 쪽의 반대를 알려주는 꼬리말.
+ * 시각이 없거나 오전·오후를 말했으면 null.
+ */
+export function meridiemHint(
+  sourceText: string | null | undefined,
+  occurredAt: string | null | undefined,
+): string | null {
+  if (!sourceText || !occurredAt) return null;
+  if (MERIDIEM_WORDS.test(sourceText) || !TWELVE_HOUR.test(sourceText)) return null;
+  return seoulParts(occurredAt).hour >= 12
+    ? '오전이었다면 시간을 눌러 바꾸세요.'
+    : '오후였다면 시간을 눌러 바꾸세요.';
+}
+
+/** 같은 날 같은 분에서 오전↔오후만 바꾼다(12시간 앞뒤로). */
+export function flipMeridiem(iso: string): string {
+  const shift = seoulParts(iso).hour >= 12 ? -12 : 12;
+  return new Date(new Date(iso).getTime() + shift * 60 * 60 * 1000).toISOString();
+}
+
+/** "오후 4:00" (Asia/Seoul) */
+export function meridiemTime(iso: string): string {
+  const { hour, minute } = seoulParts(iso);
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${hour < 12 ? '오전' : '오후'} ${h12}:${String(minute).padStart(2, '0')}`;
 }
