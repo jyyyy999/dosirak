@@ -1,8 +1,8 @@
 import { API_URL } from './config';
 import { ApiError } from './error';
-import { deviceAuthKey, queryClient } from './queryClient';
+import { deviceAuthKey, deviceLostKey, queryClient } from './queryClient';
 import type { components } from './schema';
-import { clearStoredToken, getStoredToken, storeToken } from './token';
+import { forgetDevice, getStoredToken, hasConnectedBefore, storeToken } from './token';
 
 export { ApiError } from './error';
 
@@ -10,6 +10,29 @@ export { ApiError } from './error';
 export type Schemas = components['schemas'];
 
 let registering: Promise<string> | null = null;
+
+export type DeviceLostReason = 'missing' | 'rejected';
+
+/**
+ * 이 폰이 서버의 기존 사용자와 연결이 끊겼다. 예전에는 이때 조용히 새 사용자를 만들었는데,
+ * 그러면 만든 기록이 모두 사라진 것처럼 보이고 서버의 이전 사용자는 계속 알림을 보낸다.
+ * 이제는 새로 만들지 않고 복구 화면을 보여준다.
+ */
+export class DeviceLostError extends Error {
+  constructor(public readonly reason: DeviceLostReason) {
+    super(
+      reason === 'missing'
+        ? '이 폰의 연결 정보를 찾지 못했어요.'
+        : '서버가 이 폰을 알아보지 못했어요.',
+    );
+    this.name = 'DeviceLostError';
+  }
+}
+
+export function markDeviceLost(reason: DeviceLostReason): DeviceLostError {
+  queryClient.setQueryData(deviceLostKey, reason);
+  return new DeviceLostError(reason);
+}
 
 async function readDetail(response: Response): Promise<unknown> {
   try {
@@ -58,6 +81,10 @@ export async function ensureDeviceToken(inviteCode?: string): Promise<string> {
   if (stored) {
     return stored;
   }
+  // 예전에 연결된 폰인데 토큰이 없다: 새 사용자를 만들지 않는다(사용자가 "새로 시작"을 고를 때만).
+  if (inviteCode === undefined && (await hasConnectedBefore())) {
+    throw markDeviceLost('missing');
+  }
   registering ??= registerDevice(inviteCode).finally(() => {
     registering = null;
   });
@@ -79,14 +106,41 @@ async function send(path: string, init: ApiRequestInit, token: string): Promise<
 }
 
 /**
+ * "새로 시작": 이 폰의 연결 기록을 지우고 새 사용자로 시작한다. 서버의 이전 기록은 그대로 남는다.
+ */
+export async function startFresh(inviteCode?: string): Promise<string> {
+  await forgetDevice();
+  const token = await ensureDeviceToken(inviteCode ?? '');
+  queryClient.setQueryData(deviceLostKey, null);
+  return token;
+}
+
+/**
+ * 기기 코드(서버 관리 명령으로 다시 발급한 토큰)로 이전 사용자에 다시 연결한다.
+ * 서버가 알아보는지 먼저 확인하고, 맞을 때만 저장한다.
+ */
+export async function restoreDevice(code: string): Promise<string> {
+  const token = code.trim();
+  const response = await send('/auth/me', { method: 'GET' }, token);
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      response.status === 401 ? '기기 코드를 확인해 주세요.' : await readDetail(response),
+    );
+  }
+  await storeToken(token);
+  queryClient.setQueryData(deviceLostKey, null);
+  return token;
+}
+
+/**
  * 인증된 API 요청. 2xx면 JSON(204면 undefined)을, 아니면 ApiError를 던진다.
- * 401이면 토큰을 버리고 새로 발급받아 한 번 재시도한다(개발 중 DB 초기화 대응).
+ * 401이면 새 사용자를 만들지 않고 복구 화면으로 보낸다(DeviceLostError).
  */
 export async function apiFetch<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
-  let response = await send(path, init, await ensureDeviceToken());
+  const response = await send(path, init, await ensureDeviceToken());
   if (response.status === 401) {
-    await clearStoredToken();
-    response = await send(path, init, await ensureDeviceToken());
+    throw markDeviceLost('rejected');
   }
   if (!response.ok) {
     throw new ApiError(response.status, await readDetail(response));

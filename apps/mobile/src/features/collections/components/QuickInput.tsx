@@ -11,9 +11,8 @@ import type { RecordingOptions } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
-import { ApiError, ensureDeviceToken } from '@/api/client';
+import { ApiError, ensureDeviceToken, markDeviceLost } from '@/api/client';
 import { API_URL } from '@/api/config';
-import { clearStoredToken } from '@/api/token';
 import { Banner, Card } from '@/components/ui';
 import { errorMessage } from '@/features/api';
 import { keys as agentKeys, useAgent } from '@/features/queries';
@@ -143,7 +142,7 @@ function postWithProgress(
   });
 }
 
-/** 녹음으로 에이전트를 실행한다. 업로드 진행률을 알려주고, 401이면 토큰을 새로 받아 한 번 더. */
+/** 녹음으로 에이전트를 실행한다. 업로드 진행률을 알려주고, 401이면 복구 화면으로 보낸다. */
 async function uploadVoiceRun(
   agentId: number,
   input: Record<string, unknown>,
@@ -160,14 +159,7 @@ async function uploadVoiceRun(
     onUploaded,
   );
   if (result.status === 401) {
-    await clearStoredToken();
-    result = await postWithProgress(
-      path,
-      body,
-      await ensureDeviceToken(),
-      onUploadProgress,
-      onUploaded,
-    );
+    throw markDeviceLost('rejected');
   }
   if (result.status < 200 || result.status >= 300) {
     const detail =

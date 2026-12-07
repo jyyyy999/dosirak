@@ -205,6 +205,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Me
+         * @description 토큰이 어느 사용자인지 확인한다(기기 코드로 다시 연결할 때 앱이 먼저 확인).
+         */
+        get: operations["read_me_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/push-token": {
         parameters: {
             query?: never;
@@ -216,6 +236,10 @@ export interface paths {
         /**
          * Update Push Token
          * @description Expo 푸시 토큰을 저장한다(앱이 알림 권한을 받은 뒤 호출).
+         *
+         *     푸시 토큰은 폰 하나에 하나다. 같은 토큰을 가진 다른 사용자(같은 폰에서 예전에
+         *     만들어진 사용자)에게서는 지운다. 그러지 않으면 화면에 보이지 않는
+         *     이전 사용자의 알림이 이 폰으로 계속 온다.
          */
         put: operations["update_push_token_auth_push_token_put"];
         post?: never;
@@ -1752,6 +1776,14 @@ export interface components {
             user_id: number;
             /** Token */
             token: string;
+        };
+        /**
+         * DeviceMe
+         * @description 현재 토큰의 사용자.
+         */
+        DeviceMe: {
+            /** User Id */
+            user_id: number;
         };
         /** DirectConfig */
         DirectConfig: {
@@ -3296,6 +3328,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_me_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceMe"];
                 };
             };
         };

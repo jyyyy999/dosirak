@@ -3,6 +3,8 @@ import { QueryClient } from '@tanstack/react-query';
 import { ApiError } from './error';
 
 export const deviceAuthKey = ['auth', 'device'] as const;
+/** 기기 연결이 끊긴 이유('missing' | 'rejected'). null/없음이면 정상. */
+export const deviceLostKey = ['auth', 'lost'] as const;
 
 export const queryClient = new QueryClient({
   defaultOptions: {
