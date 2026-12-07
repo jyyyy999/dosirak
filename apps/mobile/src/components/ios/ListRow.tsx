@@ -75,7 +75,7 @@ export function ListRow({
             testID={testID ? `${testID}-chevron` : undefined}
             size={18}
             color={palette.tertiary}
-            stroke={2.4}
+            strokeWidth={2.4}
           />
         ) : null}
       </View>

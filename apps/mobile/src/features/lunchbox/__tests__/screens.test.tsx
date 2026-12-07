@@ -44,7 +44,8 @@ it('기록에 연결된 반찬을 표시한다', async () => {
     'GET /agents': [{ id: 2, name: '약 먹을 시간' }],
   });
   await renderScreen(<Fridge />);
-  expect(await screen.findByText('식단 — 약 먹을 시간에서 사용')).toBeOnTheScreen();
+  expect(await screen.findByText('약 먹을 시간에서 사용')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: /식단/ })).toBeOnTheScreen();
 });
 it('재료 목록이 비면 빈 상태를 표시한다', async () => {
   mockApi({

@@ -1,32 +1,58 @@
 import { useRouter } from 'expo-router';
-import { Text } from 'react-native';
-import { Header, Screen, Card } from '@/components/ui';
+import { View } from 'react-native';
+
+import { GroupedScroll, LargeTitle, ListRow, Section } from '@/components/ios';
 import { useCollections } from '@/features/collections/queries';
+import { message } from '@/features/lunchbox/common';
 import { useAgents } from '@/features/queries';
-import { Action, message } from '@/features/lunchbox/common';
+
+/** 기록 탭: 냉장고(반찬이 쌓는 기록) + 가계부·시간표. */
 export default function Fridge() {
-  const records = useCollections(),
-    agents = useAgents(),
-    router = useRouter();
+  const records = useCollections();
+  const agents = useAgents();
+  const router = useRouter();
+  const error = records.error ?? agents.error;
   return (
-    <Screen>
-      <Header title="냉장고" />
-      <Card>
-        <Text>내 기록</Text>
-        {(records.error || agents.error) && <Text>{message(records.error || agents.error)}</Text>}
-        {records.data?.map((c) => {
-          const owner = agents.data?.find((a) => a.id === c.agent_id);
-          return (
-            <Action
-              key={c.id}
-              label={c.name + (owner ? ' — ' + owner.name + '에서 사용' : '')}
-              onPress={() => router.push(`/collections/${c.id}`)}
-            />
-          );
-        })}
-      </Card>
-      <Action label="가계부" onPress={() => router.push('/ledger')} />
-      <Action label="시간표" onPress={() => router.push('/timetable')} />
-    </Screen>
+    <View className="flex-1 bg-grouped">
+      <GroupedScroll
+        refreshing={records.isRefetching}
+        onRefresh={() => {
+          void records.refetch();
+          void agents.refetch();
+        }}
+      >
+        <LargeTitle title="기록" />
+        <Section
+          header="냉장고"
+          footer={
+            error
+              ? message(error)
+              : records.data?.length === 0
+                ? '반찬이 기록을 만들면 여기에 쌓여요'
+                : undefined
+          }
+        >
+          {records.data?.map((c) => {
+            const owner = agents.data?.find((a) => a.id === c.agent_id);
+            return (
+              <ListRow
+                key={c.id}
+                title={c.name}
+                subtitle={owner ? `${owner.name}에서 사용` : null}
+                onPress={() => router.push(`/collections/${c.id}`)}
+              />
+            );
+          })}
+        </Section>
+        <Section>
+          <ListRow testID="open-ledger" title="가계부" onPress={() => router.push('/ledger')} />
+          <ListRow
+            testID="open-timetable"
+            title="시간표"
+            onPress={() => router.push('/timetable')}
+          />
+        </Section>
+      </GroupedScroll>
+    </View>
   );
 }

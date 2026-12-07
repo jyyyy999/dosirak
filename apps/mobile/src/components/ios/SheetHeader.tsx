@@ -34,9 +34,13 @@ function CircleButton({
       })}
     >
       {confirm ? (
-        <IconCheck size={20} color={filled ? palette.surface : palette.tertiary} stroke={2.6} />
+        <IconCheck
+          size={20}
+          color={filled ? palette.surface : palette.tertiary}
+          strokeWidth={2.6}
+        />
       ) : (
-        <IconX size={20} color={palette.secondary} stroke={2.4} />
+        <IconX size={20} color={palette.secondary} strokeWidth={2.4} />
       )}
     </Pressable>
   );

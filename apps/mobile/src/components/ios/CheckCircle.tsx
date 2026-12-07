@@ -38,7 +38,7 @@ export function CheckCircle({
         opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
       })}
     >
-      {checked ? <IconCheck size={15} color={palette.surface} stroke={3} /> : null}
+      {checked ? <IconCheck size={15} color={palette.surface} strokeWidth={3} /> : null}
     </Pressable>
   );
 }

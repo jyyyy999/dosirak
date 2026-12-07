@@ -36,6 +36,16 @@ export default function SettingsScreen() {
     <Screen refreshing={usage.isRefetching} onRefresh={() => void usage.refetch()}>
       <Header title="설정" />
 
+      <Card>
+        <Row
+          testID="open-lunchboxes"
+          title="도시락"
+          subtitle="반찬을 도시락에 담고 정리해요"
+          onPress={() => router.push('/lunchboxes')}
+          right={<Text className="text-xl text-gray-300">›</Text>}
+        />
+      </Card>
+
       <Card testID="usage-card">
         {usage.isPending ? (
           <Loading />

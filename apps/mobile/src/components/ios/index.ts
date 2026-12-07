@@ -5,6 +5,7 @@
 export { CheckCircle } from './CheckCircle';
 export { FloatingTabBar, FADE_EXTRA, type TabItem } from './FloatingTabBar';
 export { GlassBar } from './GlassBar';
+export { GroupedScroll } from './GroupedScroll';
 export { InputPill } from './InputPill';
 export { LargeTitle } from './LargeTitle';
 export { ListRow, type RowTone } from './ListRow';

@@ -113,6 +113,16 @@
 있었던 일: 특정 템플릿에서만 쓰는 블록과 API를 만들려 했다.\
 그래서: 기능은 범용 재료(블록)와 컬렉션 옵션으로 만들고, 반찬은 레시피 조합으로 구성한다.
 
+### 아이콘 선 굵기 prop
+
+있었던 일: `@tabler/icons-react-native`에 `stroke={2}`를 넘겼더니 굵기가 아니라 선 색으로 들어가 `"2" is not a valid color` 경고가 났다(테스트는 통과).\
+그래서: 굵기는 `strokeWidth`로 넘기고, 테스트 출력의 react-native-svg 경고도 실패처럼 본다.
+
+### 커스텀 탭 바 props
+
+있었던 일: expo-router 58의 `tabBar` props에는 `navigation`이 없고 `emitter`·`navigateToTab`만 있어 예전 예제 코드가 타입 오류가 났다.\
+그래서: 기본 탭 바와 같이 `emitter.emit({ type: 'tabPress', target, canPreventDefault: true })` 뒤 막히지 않았으면 `navigateToTab(route.key)`를 부른다.
+
 ## 환경
 
 ### Cloud Docker 빌드의 프록시 신뢰 저장소
@@ -193,3 +203,18 @@
 
 있었던 일: 앱이 401을 받으면 토큰을 지우고 새 익명 사용자를 만들어 재시도했다(개발 중 DB 초기화 대응). 실사용에서 어떤 이유로든 토큰을 한 번 잃으면 빈 사용자로 바뀌어 만든 것이 모두 사라진 것처럼 보였고, 서버의 이전 사용자는 같은 푸시 토큰으로 계속 알림을 보냈다.\
 그래서: 한 번 연결된 폰은 자동으로 새 사용자를 만들지 않고 "연결이 끊겼어요" 화면(다시 시도 / 기기 코드로 다시 연결 / 새로 시작)을 보여준다. 푸시 토큰은 폰 하나에 사용자 하나만 갖게 한다. 복구용 서버 명령 `python -m app.admin.devices`를 둔다.
+
+### `ios/` 무시 규칙이 소스 폴더까지 가림
+
+있었던 일: 네이티브 빌드용 `.gitignore`의 `ios/`가 `apps/mobile/src/components/ios/`까지 무시해 새 부품 파일이 커밋에서 조용히 빠질 뻔했다.\
+그래서: 새 폴더를 만들면 `git status`에 보이는지 확인하고, 이름이 겹치면 `.gitignore`에 `!경로/` 예외를 둔다.
+
+### 로컬의 오래된 라우트 타입
+
+있었던 일: 로컬 `.expo/types/router.d.ts`(커밋 안 함)가 예전 라우트만 알고 있어 `tsc`가 `/school-import` 같은 기존 라우트에 타입 오류를 냈다. CI에는 이 파일이 없어 통과한다.\
+그래서: 로컬 `tsc` 오류가 라우트 문자열뿐이면 `.expo/types`를 잠시 옮겨 CI와 같은 조건으로 다시 확인하고 되돌린다(또는 `expo start`로 다시 만든다).
+
+### 패키지 추가 때 lockfile 잡음
+
+있었던 일: 로컬에서 `npx expo install`을 하면 npm 버전 차이로 lockfile의 선택 패키지 34곳에서 `"dev": true`가 지워졌다.\
+그래서: 새 패키지를 넣을 때는 lockfile diff에서 그 패키지 항목만 남기고 나머지 변경은 되돌린 뒤 커밋한다.

@@ -7,7 +7,7 @@ import { palette, tabBar, tabBarSpace, useInsets } from '@/theme';
 
 import { GlassBar } from './GlassBar';
 
-export type TabIcon = ComponentType<{ size?: number; color?: string; stroke?: number }>;
+export type TabIcon = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 export type TabItem = { name: string; title: string; Icon: TabIcon };
 
 const RADIUS = tabBar.height / 2;
@@ -64,7 +64,7 @@ export function FloatingTabBar({
                 onPress={() => onSelect(tab.name)}
                 style={[styles.tab, focused ? styles.tabFocused : null]}
               >
-                <tab.Icon size={24} color={color} stroke={focused ? 2 : 1.7} />
+                <tab.Icon size={24} color={color} strokeWidth={focused ? 2 : 1.7} />
                 <Text
                   className={`text-footnote font-semibold ${focused ? 'text-accent' : 'text-label'}`}
                 >
@@ -82,7 +82,7 @@ export function FloatingTabBar({
             onPress={onAdd}
             style={({ pressed }) => [styles.addButton, pressed ? { opacity: 0.6 } : null]}
           >
-            <IconPlus size={28} color={palette.accent} stroke={2.2} />
+            <IconPlus size={28} color={palette.accent} strokeWidth={2.2} />
           </Pressable>
         </GlassBar>
       </View>

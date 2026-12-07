@@ -166,9 +166,7 @@ describe('FloatingTabBar', () => {
   it('선택된 탭을 알리고, 탭·＋를 누르면 부른다', async () => {
     const onSelect = jest.fn();
     const onAdd = jest.fn();
-    await render(
-      <FloatingTabBar tabs={tabs} active="fridge" onSelect={onSelect} onAdd={onAdd} />,
-    );
+    await render(<FloatingTabBar tabs={tabs} active="fridge" onSelect={onSelect} onAdd={onAdd} />);
     expect(screen.getAllByRole('tab')).toHaveLength(3);
     expect(screen.getByRole('tab', { name: '기록' })).toHaveProp('accessibilityState', {
       selected: true,

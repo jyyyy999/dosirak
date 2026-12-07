@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { errorMessage } from '@/features/api';
+import { useTabBarInset } from '@/theme';
 
 export function Screen({
   children,
@@ -32,11 +33,14 @@ export function Screen({
   edges?: ('top' | 'bottom')[];
   footer?: ReactNode;
 }) {
+  // 탭 안 화면이면 떠 있는 탭 바에 가리지 않게 그만큼 아래 여백을 더 둔다(탭 밖은 0).
+  const tabInset = useTabBarInset();
   return (
     <SafeAreaView className="flex-1 bg-gray-100" edges={edges}>
       {scroll ? (
         <ScrollView
           contentContainerClassName="gap-3 px-4 pb-10 pt-2"
+          contentContainerStyle={tabInset ? { paddingBottom: tabInset + 40 } : undefined}
           keyboardShouldPersistTaps="handled"
           refreshControl={
             onRefresh ? (

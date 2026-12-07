@@ -40,7 +40,7 @@ export function InputPill({
           onPress={onMic}
           style={({ pressed }) => [styles.mic, pressed ? { opacity: 0.6 } : null]}
         >
-          <IconMicrophone size={20} color={palette.surface} stroke={2} />
+          <IconMicrophone size={20} color={palette.surface} strokeWidth={2} />
         </Pressable>
       </View>
     </GlassBar>
