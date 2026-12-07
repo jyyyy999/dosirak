@@ -18,6 +18,8 @@ from app.models import Agent, Assignment, Course, NotificationKind, Notification
 from app.schemas.data import NotificationAction, NotificationPlanItem
 from app.schemas.schedule import (
     AssignmentCreate,
+    AssignmentDetails,
+    AssignmentImportItem,
     AssignmentImportRequest,
     AssignmentImportResult,
     AssignmentOut,
@@ -175,17 +177,20 @@ async def import_assignments(
 
     과목명은 시간표 수업과 맞추고(match_course), 못 찾으면 과목 없이 저장하되 과제명 앞에
     [과목명]을 붙여 남긴다(save_assignments 블록과 같은 규칙). (과목, 제목, 마감)이 이미 있으면
-    건너뛰므로 같은 화면을 다시 가져와도 과제가 두 번 생기지 않는다.
+    건너뛰므로 같은 화면을 다시 가져와도 과제가 두 번 생기지 않는다. 건너뛴 과제는 비어 있는
+    상세(설명·항목·첨부 이름 등, X2)만 채우고, 이미 있는 값은 덮지 않는다.
     """
     courses = [
         CourseRef(c.id, c.name)
         for c in db.scalars(select(Course).where(Course.user_id == user.id).order_by(Course.id))
     ]
     existing = {
-        (a.course_id, a.title, a.due_at)
+        (a.course_id, a.title, a.due_at): a
         for a in db.scalars(select(Assignment).where(Assignment.user_id == user.id))
     }
     created: list[Assignment] = []
+    created_ids: set[int] = set()  # 같은 요청 안에서 새로 만든 행(id()로 구분)
+    filled_ids: set[int] = set()  # 상세를 채운 기존 행
     skipped = 0
     for item in body.items:
         course_id = match_course(item.course_name, courses)
@@ -194,21 +199,53 @@ async def import_assignments(
             prefixed = f"[{item.course_name.strip()}] {title}"
             title = prefixed if len(prefixed) <= MAX_ASSIGNMENT_TITLE else title
         key = (course_id, title, item.due_at)
-        if key in existing:
+        found = existing.get(key)
+        if found is not None:
             skipped += 1
+            if _fill_empty_details(found, item) and id(found) not in created_ids:
+                filled_ids.add(id(found))
             continue
-        existing.add(key)
         row = Assignment(
             user_id=user.id, course_id=course_id, title=title, due_at=item.due_at, done=item.done
         )
+        _fill_empty_details(row, item)
+        existing[key] = row
+        created_ids.add(id(row))
         db.add(row)
         created.append(row)
     db.commit()
-    if created:
+    updated = len(filled_ids)
+    if created or updated:
         await _emit_data_changed(user.id, "assignments")
     return AssignmentImportResult(
-        created=[AssignmentOut.model_validate(row) for row in created], skipped=skipped
+        created=[AssignmentOut.model_validate(row) for row in created],
+        skipped=skipped,
+        updated=updated,
     )
+
+
+def _fill_empty_details(row: Assignment, item: AssignmentImportItem) -> bool:
+    """가져온 상세 중 row에 비어 있는 것만 채운다. 하나라도 채웠으면 True."""
+    changed = False
+    simple = {
+        "kind": item.kind,
+        "description": item.description or None,
+        "submitted_at": item.submitted_at,
+        "source": item.source,
+    }
+    for name, value in simple.items():
+        if value is not None and getattr(row, name) is None:
+            setattr(row, name, value)
+            changed = True
+    if item.fields or item.attachments:
+        current = AssignmentDetails.model_validate(row.details_json or {})
+        fields = current.fields or list(item.fields or [])
+        attachments = current.attachments or list(item.attachments or [])
+        merged = AssignmentDetails(fields=fields, attachments=attachments)
+        if merged != current:
+            row.details_json = merged.model_dump()
+            changed = True
+    return changed
 
 
 @assignments_router.get("/{assignment_id}", response_model=AssignmentOut)

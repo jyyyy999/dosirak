@@ -113,3 +113,40 @@ def test_briefing_migration_reclassifies_existing_rows(tmp_path: Path) -> None:
     with engine.connect() as connection:
         assert connection.execute(select(plans.c.kind)).scalars().all() == ["other", "other"]
     engine.dispose()
+
+
+def test_assignment_details_migration_up_down(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'details.db'}"
+    config = _config(url)
+    command.upgrade(config, "0010")
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        connection.execute(User.__table__.insert().values(id=1, device_token="details-user"))
+        connection.exec_driver_sql(
+            "INSERT INTO assignments (user_id, title, due_at, done, created_at) "
+            "VALUES (1, '가짜 과제', '2026-12-10 14:59:00.000000', 0, '2026-12-01 00:00:00.000000')"
+        )
+
+    new_columns = {"kind", "description", "details_json", "submitted_at", "source"}
+    command.upgrade(config, "0011")
+    columns = {c["name"] for c in inspect(engine).get_columns("assignments")}
+    assert new_columns <= columns
+    with engine.connect() as connection:
+        row = connection.exec_driver_sql(
+            "SELECT title, kind, description, details_json, submitted_at, source FROM assignments"
+        ).one()
+    assert row == (
+        "가짜 과제",
+        None,
+        None,
+        None,
+        None,
+        None,
+    )  # 기존 과제는 그대로, 상세는 비어 있음
+
+    command.downgrade(config, "0010")
+    columns = {c["name"] for c in inspect(engine).get_columns("assignments")}
+    assert not (new_columns & columns)
+    with engine.connect() as connection:
+        assert connection.exec_driver_sql("SELECT title FROM assignments").scalar() == "가짜 과제"
+    engine.dispose()
