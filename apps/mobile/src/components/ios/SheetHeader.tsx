@@ -9,15 +9,18 @@ function CircleButton({
   onPress,
   disabled,
   confirm,
+  testID,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   confirm?: boolean;
+  testID?: string;
 }) {
   const filled = confirm && !disabled;
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled }}
@@ -53,12 +56,14 @@ export function SheetHeader({
   onConfirm,
   confirmLabel,
   confirmDisabled,
+  confirmTestID,
 }: {
   title: string;
   onCancel: () => void;
   onConfirm: () => void;
   confirmLabel: string;
   confirmDisabled?: boolean;
+  confirmTestID?: string;
 }) {
   return (
     <View className="flex-row items-center justify-between px-4 pb-2 pt-4">
@@ -70,7 +75,13 @@ export function SheetHeader({
       >
         {title}
       </Text>
-      <CircleButton label={confirmLabel} onPress={onConfirm} disabled={confirmDisabled} confirm />
+      <CircleButton
+        testID={confirmTestID}
+        label={confirmLabel}
+        onPress={onConfirm}
+        disabled={confirmDisabled}
+        confirm
+      />
     </View>
   );
 }

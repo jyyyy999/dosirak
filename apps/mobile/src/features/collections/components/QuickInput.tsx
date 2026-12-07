@@ -6,6 +6,7 @@
  * 녹음(expo-audio, m4a 모노 16kHz·32kbps, 최대 3시간) → 파일 읽기 → 업로드(진행률) → 서버가
  * 받아쓰기·요약·저장(steps). 긴 녹음은 단계와 경과 시간을 보여준다.
  */
+import IconMicrophone from '@tabler/icons-react-native/IconMicrophone';
 import { useQueryClient } from '@tanstack/react-query';
 import type { RecordingOptions } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
@@ -17,6 +18,7 @@ import { Banner, Card } from '@/components/ui';
 import { errorMessage } from '@/features/api';
 import { keys as agentKeys, useAgent } from '@/features/queries';
 import type { AgentConfig, RunOut } from '@/features/types';
+import { palette } from '@/theme';
 
 import { readQuickRun, runFailureMessage } from '../pending';
 import { collectionKeys, useQuickRun } from '../queries';
@@ -361,8 +363,13 @@ function VoiceRecorder({
         disabled ? 'border-gray-100 bg-gray-50' : 'border-blue-100 bg-blue-50 active:opacity-80'
       }`}
     >
+      <IconMicrophone
+        size={18}
+        color={disabled ? palette.tertiary : palette.accent}
+        strokeWidth={2}
+      />
       <Text className={`text-sm font-semibold ${disabled ? 'text-gray-400' : 'text-blue-600'}`}>
-        🎙 녹음해서 입력하기
+        녹음해서 입력하기
       </Text>
     </Pressable>
   );
@@ -375,21 +382,28 @@ export function QuickInput({
   collection,
   placeholder,
   autoFocus,
+  initialText,
 }: {
   agentId: number;
   collection: Collection;
   placeholder?: string;
   autoFocus?: boolean;
+  /** 예시 문장을 눌러 들어오면 입력창에 미리 채운다. */
+  initialText?: string;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText ?? '');
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [pending, setPending] = useState<{ runId: number; items: RecordCandidate[] } | null>(null);
+  const [pending, setPending] = useState<{
+    runId: number;
+    items: RecordCandidate[];
+    sourceText?: string;
+  } | null>(null);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const run = useQuickRun(agentId, collection.id);
   const agent = useAgent(agentId);
   const voice = acceptsVoice(agent.data?.config);
 
-  const showResult = (result: RunOut, source: 'text' | 'voice') => {
+  const showResult = (result: RunOut, source: 'text' | 'voice', sourceText?: string) => {
     const failure = runFailureMessage(result);
     if (failure) {
       setNotice({ tone: 'red', title: '기록하지 못했어요', description: failure });
@@ -397,7 +411,7 @@ export function QuickInput({
     }
     if (source === 'text') setText('');
     const { saved, pending: candidates } = readQuickRun(result, collection.spec.key);
-    if (candidates.length) setPending({ runId: result.id, items: candidates });
+    if (candidates.length) setPending({ runId: result.id, items: candidates, sourceText });
     if (saved) {
       setNotice({ tone: 'blue', title: `${saved}건 저장했어요` });
     } else if (!candidates.length) {
@@ -414,7 +428,7 @@ export function QuickInput({
     if (!value || run.isPending || voiceBusy) return;
     setNotice(null);
     run.mutate(value, {
-      onSuccess: (result) => showResult(result, 'text'),
+      onSuccess: (result) => showResult(result, 'text', value),
       onError: (e) =>
         setNotice({ tone: 'red', title: '보내지 못했어요', description: errorMessage(e) }),
     });
@@ -475,8 +489,10 @@ export function QuickInput({
         <PendingPreview
           key={pending.runId}
           collectionId={collection.id}
+          collectionName={collection.name}
           spec={collection.spec}
           candidates={pending.items}
+          sourceText={pending.sourceText}
           onDone={(saved) => {
             setPending(null);
             if (saved) setNotice({ tone: 'blue', title: `${saved}건 저장했어요` });

@@ -1,6 +1,8 @@
 /** 가계부 화면용 순수 로직: 날짜별 묶기, 후보 중복 표시. */
 import type { Transaction, TransactionCandidate } from '@/features/types';
 
+import { TILE_ORDER, type TileColor } from '@/theme/tokens';
+
 import { formatDateHeader, seoulDateKey } from './format';
 
 export const DEFAULT_CATEGORIES = [
@@ -117,4 +119,11 @@ export function reviewCandidates(
     }
     return { key, candidate, status: 'ok', reason: null };
   });
+}
+
+/** 분류 색 점: 기본 분류 순서대로 돌아가며, 미분류·모르는 분류는 회색. */
+export function categoryColor(category: string | null | undefined): TileColor {
+  const i = (DEFAULT_CATEGORIES as readonly string[]).indexOf(category ?? '');
+  if (i < 0 || category === '기타') return 'gray';
+  return TILE_ORDER[i % (TILE_ORDER.length - 1)] ?? 'gray';
 }

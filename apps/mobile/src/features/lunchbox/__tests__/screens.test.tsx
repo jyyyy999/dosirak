@@ -127,19 +127,12 @@ it('선택한 레시피와 도시락으로 반찬을 만들고 문장 화면을 
   });
 });
 
-it('처음 세 단계 안내를 마치면 다음 방문에는 빈 도시락의 만들기 버튼을 보여준다', async () => {
+it('처음 안내 없이 빈 도시락의 만들기 버튼을 바로 보여준다(안내는 오늘 첫 실행 화면으로)', async () => {
   await storage.removeItem('lunchbox-guide-v1');
   mockApi({ ...auth, 'GET /lunchboxes': [{ id: 4, name: '학교', icon: 'basket', agents: [] }] });
-  const first = await renderScreen(<Lunchboxes />);
-  expect(await screen.findByText('도시락은 관련된 일을 담는 묶음이에요.')).toBeOnTheScreen();
-  await fireEvent.press(screen.getByText('다음'));
-  expect(screen.getByText('반찬은 도시락이 챙겨줄 할 일 하나예요.')).toBeOnTheScreen();
-  await fireEvent.press(screen.getByText('다음'));
-  await fireEvent.press(screen.getByText('시작하기'));
-  await first.unmount();
   await renderScreen(<Lunchboxes />);
   expect(await screen.findByText('말로 만들기')).toBeOnTheScreen();
-  expect(screen.queryByText('다음')).toBeNull();
+  expect(screen.queryByText('도시락은 관련된 일을 담는 묶음이에요.')).toBeNull();
 });
 
 it('조립 화면은 위에 말로 바꾸기, 아래에 고정 저장을 두고 재료 시트에서 시점 칩을 고친다', async () => {

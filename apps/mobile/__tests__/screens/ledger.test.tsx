@@ -53,7 +53,7 @@ describe('가계부', () => {
     });
     await renderScreen(<LedgerScreen />);
     await fireEvent.press(await screen.findByTestId('category-1'));
-    await fireEvent.press(screen.getByText('🍚 식비'));
+    await fireEvent.press(screen.getByText('식비'));
     await waitFor(() =>
       expect(calls).toContainEqual({
         method: 'PATCH',
@@ -89,10 +89,10 @@ describe('확인하고 저장하기', () => {
       'POST /transactions/confirm': { saved: [tx(9, '동네마트', 23800, 5)], skipped_duplicates: 0 },
     });
     await renderScreen(<PendingScreen />);
-    expect(await screen.findByText('중복 의심')).toBeOnTheScreen();
+    expect(await screen.findByText('이미 넣은 기록')).toBeOnTheScreen();
     expect(screen.getByText('확인 필요')).toBeOnTheScreen();
     expect(screen.getByText('2번째 문자: 금액을 찾지 못했어요')).toBeOnTheScreen();
-    expect(screen.getByTestId('pending-save')).toHaveTextContent('1건 저장');
+    expect(screen.getByTestId('pending-save')).toHaveProp('accessibilityLabel', '1건 넣기');
 
     await fireEvent.press(screen.getByTestId('pending-save'));
     await waitFor(() => expect(calls.some((c) => c.path === '/transactions/confirm')).toBe(true));
@@ -100,5 +100,33 @@ describe('확인하고 저장하기', () => {
       candidates: { merchant: string }[];
     };
     expect(body.candidates.map((c) => c.merchant)).toEqual(['동네마트']);
+  });
+});
+
+describe('결제 문자 확인 시트', () => {
+  it('원문 상자와 찾은 지출, 넣으면 이번 달 합계를 보여준다', async () => {
+    const existing = tx(1, '커피집', 4500, 1);
+    addPendingBatch({
+      runId: 77,
+      agentId: 1,
+      savedCount: 0,
+      createdAt: iso(0),
+      failures: [],
+      sourceText: '[Web발신]\nOO카드 승인\n3,000원 일시불\n학생식당',
+      candidates: [
+        {
+          occurred_at: iso(0),
+          amount: 3000,
+          merchant: '학생식당',
+          category: '카페',
+          source: 'sms',
+        },
+      ] as never,
+    });
+    mockApi({ 'GET /transactions': [existing] });
+    await renderScreen(<PendingScreen />);
+    expect(await screen.findByTestId('pending-source')).toHaveTextContent(/OO카드 승인/);
+    expect(screen.getByText('찾은 지출 1')).toBeOnTheScreen();
+    expect(await screen.findByText(/넣으면 이번 달 지출 7,500원 · 카페 7,500원/)).toBeOnTheScreen();
   });
 });

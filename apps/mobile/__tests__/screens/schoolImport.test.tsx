@@ -67,7 +67,7 @@ describe('학교에서 과제 가져오기', () => {
     // 로그인 화면에서는 읽지 않는다.
     await loaded(LOGIN);
     expect(mockWeb.injected).toHaveLength(0);
-    expect(screen.getByTestId('school-url')).toHaveTextContent(/login_form\.acl/);
+    expect(screen.getByTestId('school-url')).toHaveTextContent('lms.suwings.syu.ac.kr');
 
     await loaded(MAIN);
     expect(mockWeb.injected).toHaveLength(0);
@@ -108,7 +108,7 @@ describe('학교에서 과제 가져오기', () => {
     expect(screen.getByLabelText('가상 발표자료 넣기')).toBeChecked();
 
     await fireEvent.press(screen.getByLabelText('연습 문제 넣기'));
-    await fireEvent.press(screen.getByText('1개 넣기'));
+    await fireEvent.press(screen.getByLabelText('1개 넣기'));
 
     await waitFor(() => expect(alert).toHaveBeenCalled());
     expect(calls).toContainEqual({
@@ -131,7 +131,7 @@ describe('학교에서 과제 가져오기', () => {
       '과제를 가져왔어요',
       '1개를 넣었어요. 이미 있는 1개는 건너뛰었어요',
     );
-    expect(mockNavigate).toHaveBeenCalledWith('/timetable');
+    expect(mockNavigate).toHaveBeenCalledWith('/assignments');
   });
 
   it.each([
@@ -190,7 +190,7 @@ describe('학교에서 과제 가져오기', () => {
     await fireEvent.press(screen.getByTestId('read-now'));
     await message({ type: 'error', reason: 'exception' }, 'https://evil.example.com/');
     expect(screen.queryByTestId('import-failed')).toBeNull();
-    expect(screen.getByText('일정 목록을 읽는 중…')).toBeOnTheScreen();
+    expect(screen.getByText('일정 읽는 중')).toBeOnTheScreen();
   });
 });
 
@@ -288,7 +288,7 @@ describe('과제 상세 읽기', () => {
     // 상세가 있는 줄을 눌러도 체크는 그대로다.
     expect(screen.getByLabelText('가상 보고서 넣기')).toBeChecked();
 
-    await fireEvent.press(screen.getByText('3개 넣기'));
+    await fireEvent.press(screen.getByLabelText('3개 넣기'));
     await waitFor(() => expect(calls.some((c) => c.path === '/assignments/import')).toBe(true));
     const body = calls.find((c) => c.path === '/assignments/import')!.body as {
       items: Record<string, unknown>[];
@@ -317,7 +317,7 @@ describe('과제 상세 읽기', () => {
       DETAIL,
     );
     await fireEvent.press(screen.getByTestId('skip-details'));
-    expect(screen.getByText('과제 3개')).toBeOnTheScreen();
+    expect(screen.getByText('과제 3')).toBeOnTheScreen();
     // 상세 읽기를 취소하면 처음 목록의 미제출 상태를 쓴다.
     expect(screen.getByLabelText('가상 보고서 넣기')).toBeChecked();
     expect(screen.queryByLabelText('가상 보고서 내용 보기')).toBeNull();

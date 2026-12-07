@@ -211,6 +211,33 @@ describe('빠른 입력', () => {
     expect(screen.getByText('1건 저장했어요')).toBeOnTheScreen();
   });
 
+  it('시트에 원문을 보여주고, 오전·오후를 추정했으면 시간 알약으로 바꾼다', async () => {
+    // 2026-12-08 16:00 KST
+    const at = '2026-12-08T07:00:00.000Z';
+    const { calls } = mockApi({
+      ...baseRoutes,
+      'POST /agents/3/run': run({
+        saved_record_ids: [],
+        records: [{ ...candidate, occurred_at: at, confidence: 0.9, pending_reason: null }],
+      }),
+      'POST /collections/7/records': () => [201, record(10, at, candidate.data)],
+    });
+    await renderScreen(<CollectionScreen />);
+    await sendQuick('내일 4시 런지');
+
+    expect(await screen.findByText('“내일 4시 런지”에서 읽었어요.')).toBeOnTheScreen();
+    expect(screen.getByText('새 운동 기록')).toBeOnTheScreen();
+    expect(screen.getByText('오전이었다면 시간을 눌러 바꾸세요.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('시간 오후 4:00, 눌러서 오전·오후 바꾸기'));
+    expect(screen.getByText('오전 4:00')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByTestId('confirm-candidates'));
+    await waitFor(() => expect(screen.queryByTestId('pending-preview')).toBeNull());
+    expect(
+      calls.find((c) => c.method === 'POST' && c.path === '/collections/7/records')?.body,
+    ).toEqual({ occurred_at: '2026-12-07T19:00:00.000Z', data: candidate.data });
+  });
+
   it('서버 검증 오류는 후보의 필드 아래에 보여주고 미리보기를 남긴다', async () => {
     mockApi({
       ...baseRoutes,

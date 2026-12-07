@@ -1,6 +1,5 @@
 import { useRouter } from 'expo-router';
-import Storage from '@react-native-async-storage/async-storage';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Alert, Text, TextInput, View } from 'react-native';
 import { apiFetch, type Schemas } from '@/api/client';
 import { Card, Screen, Header, Button } from '@/components/ui';
@@ -8,6 +7,7 @@ import { Action, message, useBoxes } from '@/features/lunchbox/common';
 import { move, type Box } from '@/features/lunchbox/catalog';
 import { CategoryIcon, IconPicker } from '@/features/lunchbox/FriendlyControls';
 
+/** 도시락 정리(설정 > 고급). 처음 쓰는 안내는 오늘 탭 첫 실행 화면으로 옮겼다. */
 export default function Lunchboxes() {
   const boxes = useBoxes(),
     router = useRouter();
@@ -15,20 +15,6 @@ export default function Lunchboxes() {
   const [moving, setMoving] = useState<number | null>(null);
   const [ordering, setOrdering] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [guide, setGuide] = useState<number | null>(null);
-  useEffect(() => {
-    let live = true;
-    Storage.getItem('lunchbox-guide-v1')
-      .then((seen) => {
-        if (live && !seen) setGuide(0);
-      })
-      .catch(() => {
-        if (live) setGuide(0);
-      });
-    return () => {
-      live = false;
-    };
-  }, []);
   async function change(path: string, method: string, json?: unknown) {
     setBusy(true);
     try {
@@ -61,31 +47,6 @@ export default function Lunchboxes() {
   return (
     <Screen>
       <Header title="도시락" />
-      {guide !== null && (
-        <Card className="gap-4">
-          <Text className="text-base font-semibold text-blue-700">
-            도시락 시작하기 · {guide + 1}/3
-          </Text>
-          <Text className="text-xl font-bold">
-            {
-              [
-                '도시락은 관련된 일을 담는 묶음이에요.',
-                '반찬은 도시락이 챙겨줄 할 일 하나예요.',
-                '원하는 일을 말로 만들거나 레시피로 시작해요.',
-              ][guide]
-            }
-          </Text>
-          <Button
-            label={guide === 2 ? '시작하기' : '다음'}
-            onPress={() => {
-              if (guide === 2) {
-                setGuide(null);
-                void Storage.setItem('lunchbox-guide-v1', '1').catch(() => {});
-              } else setGuide(guide + 1);
-            }}
-          />
-        </Card>
-      )}
       {boxes.isPending && <Text>불러오는 중</Text>}
       {boxes.error && (
         <Card>

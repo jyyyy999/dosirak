@@ -96,3 +96,26 @@ export function localSentence(config: AgentConfig, metadata: Ingredient[]): Sent
     });
   return { parts };
 }
+
+/** 고급 화면의 세 묶음: 언제(시작) · 이럴 때만(조건) · 이렇게(할 일). */
+export type SlotGroup = 'when' | 'only' | 'do';
+export const SLOT_GROUP_TITLE: Record<SlotGroup, string> = {
+  when: '언제',
+  only: '이럴 때만',
+  do: '이렇게',
+};
+/** 조건만 거르는 재료. 나머지 재료의 빈칸은 "이렇게"로 둔다. */
+const CONDITION_BLOCKS = new Set(['condition', 'active_period']);
+
+/** 빈칸 경로로 묶음을 고른다. 시작(triggers)은 언제, 조건 재료는 이럴 때만. */
+export function slotGroup(config: AgentConfig, path: (string | number)[]): SlotGroup {
+  const [section, index] = path;
+  if (section === 'triggers') return 'when';
+  if ((section === 'steps' || section === 'outputs') && typeof index === 'number') {
+    const item = readPath(config, [section, index]) as
+      { block?: string; trigger?: unknown } | undefined;
+    if (path[2] === 'trigger') return 'when';
+    if (item?.block && CONDITION_BLOCKS.has(item.block)) return 'only';
+  }
+  return 'do';
+}

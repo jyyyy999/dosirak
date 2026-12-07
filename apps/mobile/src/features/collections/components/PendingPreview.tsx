@@ -1,16 +1,33 @@
 /**
- * 빠른 입력 결과의 확인 대기 후보. 필드별 값과 추정 표시를 보여주고, 고친 뒤 확정하면 저장한다.
+ * 빠른 입력 결과의 확인 대기 후보("이렇게 넣을까요?"). 아래에서 올라오는 시트로 보여준다.
+ * 위: × · 종류별 제목 · ✓(추가) → 원문 꼬리말 → 후보별 그룹(값 · 날짜/시간 알약) → 넣을 곳.
+ * 고친 뒤 ✓를 누르면 저장한다. 화면 아래 큰 버튼은 없다.
  */
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Modal, Text, View } from 'react-native';
 
-import { Badge, Button, Card, CardTitle } from '@/components/ui';
+import {
+  CheckCircle,
+  GroupedScroll,
+  ListRow,
+  Section,
+  SheetHeader,
+  ValuePill,
+} from '@/components/ios';
 import { errorMessage } from '@/features/api';
-import { formatDateTime } from '@/lib/format';
+import { formatDateKey, seoulDateKey } from '@/lib/format';
+import { space } from '@/theme';
 
 import { recordFieldErrors } from '../api';
 import { buildRecordData, makeDraft, type Draft, type FieldErrors } from '../form';
-import { isEstimatedField, isLowConfidence } from '../pending';
+import {
+  flipMeridiem,
+  isEstimatedField,
+  isLowConfidence,
+  meridiemHint,
+  meridiemTime,
+  previewTitle,
+} from '../pending';
 import { useConfirmCandidates } from '../queries';
 import { describeData } from '../schema';
 import type { CollectionSpec, RecordCandidate } from '../types';
@@ -39,52 +56,89 @@ function toItems(spec: CollectionSpec, candidates: RecordCandidate[]): Item[] {
   }));
 }
 
-function CandidateCard({
+function Value({ text, testID, empty }: { text: string; testID?: string; empty?: boolean }) {
+  return (
+    <Text
+      testID={testID}
+      className={`flex-shrink text-right text-body ${empty ? 'text-tertiary' : 'text-secondary'}`}
+      style={{ fontVariant: ['tabular-nums'] }}
+    >
+      {text}
+    </Text>
+  );
+}
+
+function Estimated() {
+  return <Text className="mr-2 text-footnote text-secondary">추정</Text>;
+}
+
+function CandidateSection({
   spec,
   item,
+  multiple,
+  hint,
   onToggle,
   onEdit,
+  onFlipTime,
   onChange,
 }: {
   spec: CollectionSpec;
   item: Item;
+  multiple: boolean;
+  hint: string | null;
   onToggle: () => void;
   onEdit: () => void;
+  onFlipTime: () => void;
   onChange: (key: string, value: Draft[string]) => void;
 }) {
   const c = item.candidate;
   // 고친 값이 아니라 처음 추출된 값으로 보여준다(편집 중에는 입력칸이 대신 보인다).
   const rows = describeData(spec, c.data ?? {});
   const prefix = `candidate-${item.id}-`;
+  const time = c.occurred_at ? meridiemTime(c.occurred_at) : null;
+  const hasErrors = Object.keys(item.errors).length > 0;
+  const notes = [
+    hint ? { text: hint, danger: false } : null,
+    c.pending_reason ? { text: c.pending_reason, danger: false } : null,
+    item.message ? { text: item.message, danger: true } : null,
+    hasErrors && !item.editing
+      ? { text: '고치기를 눌러 빨간 칸을 확인해 주세요', danger: true }
+      : null,
+  ].filter((n): n is { text: string; danger: boolean } => n !== null);
   return (
-    <View testID={`candidate-${item.id}`} className="border-b border-gray-100 py-3">
-      <View className="flex-row items-center">
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: item.selected }}
-          accessibilityLabel={`후보 ${item.id + 1} 저장`}
+    <Section
+      testID={`candidate-${item.id}`}
+      header={multiple ? `${item.id + 1}번째` : undefined}
+      footer={
+        notes.length > 0
+          ? notes.map((n) => (
+              <Text
+                key={n.text}
+                className={`text-footnote ${n.danger ? 'text-danger' : 'text-secondary'}`}
+              >
+                {n.text}
+              </Text>
+            ))
+          : undefined
+      }
+    >
+      {multiple ? (
+        <ListRow
+          title={item.selected ? '넣기' : '넣지 않기'}
+          tone={item.selected ? 'default' : 'muted'}
+          left={
+            <CheckCircle
+              checked={item.selected}
+              label={`후보 ${item.id + 1} 저장`}
+              onPress={onToggle}
+            />
+          }
           onPress={onToggle}
-          hitSlop={8}
-          className={`mr-3 h-6 w-6 items-center justify-center rounded-full ${item.selected ? 'bg-blue-500' : 'border-2 border-gray-300'}`}
-        >
-          {item.selected ? <Text className="text-xs font-bold text-white">✓</Text> : null}
-        </Pressable>
-        <Text className="flex-1 text-sm text-gray-500">
-          {c.occurred_at ? formatDateTime(c.occurred_at) : '지금 시각으로 저장'}
-        </Text>
-        {isLowConfidence(c) ? <Badge label="추정" tone="orange" /> : null}
-        <Pressable onPress={onEdit} hitSlop={8} className="ml-3">
-          <Text className="text-sm font-medium text-blue-500">
-            {item.editing ? '접기' : '고치기'}
-          </Text>
-        </Pressable>
-      </View>
-      {c.pending_reason ? (
-        <Text className="ml-9 mt-1 text-xs text-orange-600">{c.pending_reason}</Text>
+          chevron={false}
+        />
       ) : null}
-      {item.message ? <Text className="ml-9 mt-1 text-xs text-red-500">{item.message}</Text> : null}
       {item.editing ? (
-        <View className="ml-9 mt-3">
+        <View style={{ paddingHorizontal: space.rowInset, paddingVertical: 12 }}>
           <RecordFields
             spec={spec}
             draft={item.draft}
@@ -95,39 +149,74 @@ function CandidateCard({
           />
         </View>
       ) : (
-        <View className="ml-9 mt-2 gap-1.5 rounded-2xl bg-gray-50 p-3">
-          {rows.map((row) => (
-            <View key={row.key} className="flex-row items-center justify-between gap-3">
-              <Text className="text-sm text-gray-500">{row.label}</Text>
-              <View className="flex-1 flex-row items-center justify-end gap-1.5">
-                {isEstimatedField(c, row.key) ? <Badge label="추정" tone="orange" /> : null}
-                <Text
+        rows.map((row) => (
+          <ListRow
+            key={row.key}
+            title={row.label}
+            right={
+              <View className="flex-1 flex-row items-center justify-end">
+                {isEstimatedField(c, row.key) ? <Estimated /> : null}
+                <Value
                   testID={`${prefix}value-${row.key}`}
-                  className={`text-right text-sm font-medium ${row.value === null ? 'text-gray-300' : 'text-gray-800'}`}
-                >
-                  {row.value ?? '비어 있음'}
-                </Text>
+                  text={row.value ?? '비어 있음'}
+                  empty={row.value === null}
+                />
               </View>
-            </View>
-          ))}
-          {Object.keys(item.errors).length > 0 ? (
-            <Text className="text-xs text-red-500">고치기를 눌러 빨간 칸을 확인해 주세요</Text>
-          ) : null}
-        </View>
+            }
+          />
+        ))
       )}
-    </View>
+      {c.occurred_at ? (
+        <ListRow
+          title="날짜"
+          right={
+            <ValuePill
+              text={formatDateKey(seoulDateKey(c.occurred_at))}
+              accessibilityLabel={`날짜 ${formatDateKey(seoulDateKey(c.occurred_at))}`}
+              onPress={onEdit}
+            />
+          }
+        />
+      ) : (
+        <ListRow title="날짜" right={<Value text="지금 시각으로 저장" />} />
+      )}
+      {time ? (
+        <ListRow
+          title="시간"
+          right={
+            <ValuePill
+              text={time}
+              accessibilityLabel={`시간 ${time}, 눌러서 오전·오후 바꾸기`}
+              onPress={onFlipTime}
+            />
+          }
+        />
+      ) : null}
+      <ListRow
+        title={item.editing ? '접기' : '고치기'}
+        tone="accent"
+        onPress={onEdit}
+        chevron={false}
+      />
+    </Section>
   );
 }
 
 export function PendingPreview({
   collectionId,
+  collectionName,
   spec,
   candidates,
+  sourceText,
   onDone,
 }: {
   collectionId: number;
+  /** 넣을 곳(냉장고) 이름 */
+  collectionName?: string;
   spec: CollectionSpec;
   candidates: RecordCandidate[];
+  /** 사용자가 적은 한 줄(음성 입력이면 없음) */
+  sourceText?: string | null;
   /** 모두 저장했거나 사용자가 닫으면 저장한 수와 함께 부른다. */
   onDone: (saved: number) => void;
 }) {
@@ -180,39 +269,58 @@ export function PendingPreview({
     });
   };
 
+  const close = () => onDone(savedCount);
+  const multiple = items.length > 1;
+
   return (
-    <Card testID="pending-preview">
-      <CardTitle
-        title={`확인하고 저장할 기록 ${items.length}건`}
-        action={
-          <Pressable onPress={() => onDone(savedCount)} hitSlop={8}>
-            <Text className="text-sm font-medium text-gray-500">닫기</Text>
-          </Pressable>
-        }
-      />
-      {items.map((item) => (
-        <CandidateCard
-          key={item.id}
-          spec={spec}
-          item={item}
-          onToggle={() => update(item.id, (i) => ({ selected: !i.selected }))}
-          onEdit={() => update(item.id, (i) => ({ editing: !i.editing }))}
-          onChange={(key, value) =>
-            update(item.id, (i) => {
-              const { [key]: _removed, ...errors } = i.errors;
-              return { draft: { ...i.draft, [key]: value }, errors };
-            })
-          }
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
+      <View testID="pending-preview" className="flex-1 bg-grouped">
+        <SheetHeader
+          title={previewTitle(spec)}
+          onCancel={close}
+          onConfirm={save}
+          confirmLabel={multiple ? `${selected.length}건 추가` : '추가'}
+          confirmDisabled={selected.length === 0 || confirm.isPending}
+          confirmTestID="confirm-candidates"
         />
-      ))}
-      <Button
-        testID="confirm-candidates"
-        label={selected.length ? `${selected.length}건 저장하기` : '저장할 기록을 골라 주세요'}
-        className="mt-4"
-        disabled={selected.length === 0}
-        loading={confirm.isPending}
-        onPress={save}
-      />
-    </Card>
+        <GroupedScroll>
+          {sourceText ? (
+            <Text
+              className="pb-3 pt-1 text-footnote text-secondary"
+              style={{ paddingHorizontal: space.headerInset }}
+            >
+              {`“${sourceText}”에서 읽었어요.`}
+            </Text>
+          ) : null}
+          {items.map((item) => (
+            <CandidateSection
+              key={item.id}
+              spec={spec}
+              item={item}
+              multiple={multiple}
+              hint={meridiemHint(sourceText, item.candidate.occurred_at)}
+              onToggle={() => update(item.id, (i) => ({ selected: !i.selected }))}
+              onEdit={() => update(item.id, (i) => ({ editing: !i.editing }))}
+              onFlipTime={() =>
+                update(item.id, (i) => ({
+                  candidate: i.candidate.occurred_at
+                    ? { ...i.candidate, occurred_at: flipMeridiem(i.candidate.occurred_at) }
+                    : i.candidate,
+                }))
+              }
+              onChange={(key, value) =>
+                update(item.id, (i) => {
+                  const { [key]: _removed, ...errors } = i.errors;
+                  return { draft: { ...i.draft, [key]: value }, errors };
+                })
+              }
+            />
+          ))}
+          <Section header="넣을 곳">
+            <ListRow title="종류" right={<Value text={collectionName ?? spec.name} />} />
+          </Section>
+        </GroupedScroll>
+      </View>
+    </Modal>
   );
 }

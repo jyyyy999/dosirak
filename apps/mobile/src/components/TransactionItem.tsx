@@ -1,10 +1,10 @@
 import { Pressable, Text, View } from 'react-native';
 
+import { ColorDot } from '@/components/ios';
 import type { Transaction } from '@/features/types';
-import { formatTime, formatWon } from '@/lib/format';
-import { categoryEmoji } from '@/lib/ledger';
-
-import { IconCircle } from './ui';
+import { formatDateTime, formatWon } from '@/lib/format';
+import { categoryColor } from '@/lib/ledger';
+import { space } from '@/theme';
 
 const SOURCE_LABEL: Record<Transaction['source'], string> = {
   sms: '문자',
@@ -13,6 +13,10 @@ const SOURCE_LABEL: Record<Transaction['source'], string> = {
   manual: '직접 입력',
 };
 
+/**
+ * 지출 한 줄: 왼쪽 분류 색 점(누르면 분류 바꾸기) · 가게 + "분류 · 시각 · 출처" · 오른쪽 금액.
+ * 취소(음수)는 "+금액"으로 보여준다.
+ */
 export function TransactionItem({
   item,
   onPressCategory,
@@ -21,27 +25,32 @@ export function TransactionItem({
   onPressCategory: () => void;
 }) {
   return (
-    <View className="flex-row items-center px-5 py-3">
+    <View className="flex-row items-center" style={{ minHeight: space.rowMin }}>
       <Pressable
         testID={`category-${item.id}`}
+        accessibilityRole="button"
         accessibilityLabel={`카테고리 ${item.category ?? '미분류'} 바꾸기`}
         onPress={onPressCategory}
-        className="mr-3"
+        hitSlop={10}
+        className="items-center justify-center"
+        style={{ width: space.rowLeading - space.rowInset, marginLeft: space.rowInset }}
       >
-        <IconCircle emoji={categoryEmoji(item.category)} />
+        <ColorDot color={categoryColor(item.category)} />
       </Pressable>
-      <View className="flex-1">
-        <Text className="text-base font-medium text-gray-900" numberOfLines={1}>
+      <View className="flex-1 py-3">
+        <Text className="text-body text-label" numberOfLines={1}>
           {item.merchant}
         </Text>
-        <Text className="mt-0.5 text-sm text-gray-500">
-          {formatTime(item.occurred_at)} · {item.category ?? '미분류'} · {SOURCE_LABEL[item.source]}
+        <Text className="mt-0.5 text-sub text-secondary" numberOfLines={1}>
+          {item.category ?? '미분류'} · {formatDateTime(item.occurred_at)} ·{' '}
+          {SOURCE_LABEL[item.source]}
         </Text>
       </View>
       <Text
-        className={`text-base font-semibold ${item.amount < 0 ? 'text-blue-500' : 'text-gray-900'}`}
+        className={`text-body ${item.amount < 0 ? 'text-accent' : 'text-label'}`}
+        style={{ fontVariant: ['tabular-nums'], paddingRight: space.rowInset, paddingLeft: 8 }}
       >
-        {item.amount < 0 ? `+${formatWon(-item.amount)}` : `-${formatWon(item.amount)}`}
+        {item.amount < 0 ? `+${formatWon(-item.amount)}` : formatWon(item.amount)}
       </Text>
     </View>
   );
