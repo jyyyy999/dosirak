@@ -1,10 +1,11 @@
 import '../global.css';
 
+import IconPlugConnectedX from '@tabler/icons-react-native/IconPlugConnectedX';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState, type ReactNode } from 'react';
-import { Alert, Text, TextInput, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 
 import {
   ApiError,
@@ -15,8 +16,8 @@ import {
   type DeviceLostReason,
 } from '@/api/client';
 import { deviceAuthKey, deviceLostKey, queryClient } from '@/api/queryClient';
-import { colors } from '@/components/theme';
-import { Button, Card, Header, Loading, Screen } from '@/components/ui';
+import { GroupedScroll, InputRow, LargeTitle, ListRow, Section } from '@/components/ios';
+import { Loading } from '@/components/ui';
 import { useDeviceSync } from '@/features/device-sync';
 import {
   forgetRegisteredPushToken,
@@ -25,6 +26,7 @@ import {
 } from '@/notifications';
 import { OfflineSync } from '@/offline/OfflineSync';
 import { ShareIntentRoot } from '@/share/ShareIntent';
+import { palette, useInsets } from '@/theme';
 
 /** 다시 연결된 뒤: 모든 화면 데이터를 새 사용자 기준으로 다시 불러오고, 푸시 토큰도 다시 보낸다. */
 function onReconnected(token: string): void {
@@ -32,6 +34,20 @@ function onReconnected(token: string): void {
   queryClient.setQueryData(deviceLostKey, null);
   queryClient.setQueryData(deviceAuthKey, token);
   void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
+}
+
+/** 가운데 선 아이콘 + 제목(22 semibold) + 설명. 연결 끊김·시작하기 화면 위쪽. */
+function CenterHeader({ title, description }: { title: string; description: string }) {
+  const insets = useInsets();
+  return (
+    <View className="items-center px-8 pb-6" style={{ paddingTop: insets.top + 48 }}>
+      <IconPlugConnectedX size={44} color={palette.secondary} strokeWidth={1.7} />
+      <Text accessibilityRole="header" className="mt-4 text-figure font-semibold text-label">
+        {title}
+      </Text>
+      <Text className="mt-2 text-center text-sub text-secondary">{description}</Text>
+    </View>
+  );
 }
 
 /**
@@ -75,53 +91,56 @@ function DeviceLost({ reason }: { reason: DeviceLostReason }) {
     );
   const error = restore.error ?? fresh.error;
   return (
-    <Screen>
-      <Header title="이 기기 연결이 끊겼어요" />
-      <Card>
-        <View className="gap-3">
-          <Text className="text-gray-700">
-            {reason === 'missing'
-              ? '이 폰에 저장된 연결 정보를 읽지 못했어요.'
-              : '서버가 이 폰을 알아보지 못했어요.'}{' '}
-            만든 기록은 서버에 그대로 있어요.
-          </Text>
-          <Button testID="device-retry" label="다시 시도" onPress={retry} />
-        </View>
-      </Card>
-      <Card>
-        <View className="gap-3">
-          <TextInput
-            accessibilityLabel="기기 코드"
-            autoCapitalize="none"
-            autoCorrect={false}
-            className="rounded-xl border border-gray-200 px-4 py-3 text-gray-900"
-            maxLength={256}
-            onChangeText={setCode}
-            placeholder="기기 코드"
-            secureTextEntry
-            value={code}
-          />
-          {error ? (
-            <Text accessibilityLiveRegion="polite" className="text-red-600">
-              {error instanceof ApiError ? error.message : '연결을 확인하고 다시 시도해 주세요.'}
-            </Text>
-          ) : null}
-          <Button
-            testID="device-restore"
-            label={restore.isPending ? '연결 중…' : '기기 코드로 다시 연결'}
-            disabled={restore.isPending || !code.trim()}
-            onPress={() => restore.mutate()}
-          />
-        </View>
-      </Card>
-      <Button
-        testID="device-fresh"
-        label="새로 시작"
-        variant="secondary"
-        disabled={fresh.isPending}
-        onPress={confirmFresh}
+    <GroupedScroll>
+      <CenterHeader
+        title="연결이 끊겼어요"
+        description={`${
+          reason === 'missing'
+            ? '이 폰에 저장된 연결 정보를 읽지 못했어요.'
+            : '서버가 이 폰을 알아보지 못했어요.'
+        } 만든 기록은 서버에 그대로 있어요.`}
       />
-    </Screen>
+      <Section>
+        <ListRow testID="device-retry" title="다시 시도" tone="accent" onPress={retry} />
+      </Section>
+      <Section
+        header="기기 코드로 다시 연결"
+        footer={
+          error
+            ? error instanceof ApiError
+              ? error.message
+              : '연결을 확인하고 다시 시도해 주세요.'
+            : '서버에서 받은 기기 코드를 넣으면 이전 기록에 다시 연결해요.'
+        }
+      >
+        <InputRow
+          accessibilityLabel="기기 코드"
+          autoCapitalize="none"
+          autoCorrect={false}
+          maxLength={256}
+          onChangeText={setCode}
+          placeholder="기기 코드"
+          secureTextEntry
+          value={code}
+        />
+        <ListRow
+          testID="device-restore"
+          title={restore.isPending ? '연결 중…' : '연결'}
+          tone="accent"
+          disabled={restore.isPending || !code.trim()}
+          onPress={() => restore.mutate()}
+        />
+      </Section>
+      <Section footer="새로 시작해도 이전 기록은 서버에 남아요. 나중에 기기 코드로 다시 연결할 수 있어요.">
+        <ListRow
+          testID="device-fresh"
+          title="새로 시작"
+          tone="danger"
+          disabled={fresh.isPending}
+          onPress={confirmFresh}
+        />
+      </Section>
+    </GroupedScroll>
   );
 }
 
@@ -156,36 +175,38 @@ function DeviceAuth({ children }: { children: ReactNode }) {
   const inviteRequired = auth.data === null || (error instanceof ApiError && error.status === 403);
   const message = registration.error ?? (inviteRequired ? null : error);
   return (
-    <Screen>
-      <Header title="도시락 시작하기" />
-      <Card>
-        <View className="gap-3">
-          <TextInput
-            accessibilityLabel="초대 코드"
-            autoCapitalize="none"
-            autoCorrect={false}
-            className="rounded-xl border border-gray-200 px-4 py-3 text-gray-900"
-            maxLength={256}
-            onChangeText={setInviteCode}
-            placeholder="초대 코드"
-            secureTextEntry
-            value={inviteCode}
-          />
-          {message ? (
-            <Text accessibilityLiveRegion="polite" className="text-red-600">
-              {message instanceof ApiError
-                ? message.message
-                : '연결을 확인하고 다시 시도해 주세요.'}
-            </Text>
-          ) : null}
-          <Button
-            label={registration.isPending ? '연결 중…' : '시작하기'}
-            disabled={registration.isPending || (inviteRequired && !inviteCode.trim())}
-            onPress={() => registration.mutate()}
-          />
-        </View>
-      </Card>
-    </Screen>
+    <GroupedScroll>
+      <LargeTitle title="도시락 시작하기" />
+      <Section
+        footer={
+          message
+            ? message instanceof ApiError
+              ? message.message
+              : '연결을 확인하고 다시 시도해 주세요.'
+            : inviteRequired
+              ? '받은 초대 코드를 넣어 주세요.'
+              : undefined
+        }
+      >
+        <InputRow
+          accessibilityLabel="초대 코드"
+          autoCapitalize="none"
+          autoCorrect={false}
+          maxLength={256}
+          onChangeText={setInviteCode}
+          placeholder="초대 코드"
+          secureTextEntry
+          value={inviteCode}
+        />
+        <ListRow
+          title={registration.isPending ? '연결 중…' : '시작하기'}
+          tone="accent"
+          bold
+          disabled={registration.isPending || (inviteRequired && !inviteCode.trim())}
+          onPress={() => registration.mutate()}
+        />
+      </Section>
+    </GroupedScroll>
   );
 }
 
@@ -209,11 +230,11 @@ export default function RootLayout() {
           <Stack
             screenOptions={{
               headerShadowVisible: false,
-              headerStyle: { backgroundColor: colors.background },
-              headerTintColor: colors.text,
-              headerTitleStyle: { fontWeight: '700' },
-              headerBackButtonDisplayMode: 'minimal',
-              contentStyle: { backgroundColor: colors.background },
+              headerStyle: { backgroundColor: palette.grouped },
+              headerTintColor: palette.accent,
+              headerTitleStyle: { color: palette.label, fontWeight: '600' },
+              headerBackButtonDisplayMode: 'default',
+              contentStyle: { backgroundColor: palette.grouped },
             }}
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

@@ -42,6 +42,10 @@ export const palette = {
   sheetCancel: '#E9E9EB',
   /** 유리 바 그림자 */
   shadow: '#000000',
+  /** 검색 칸·주소 칸 바탕(iOS tertiarySystemFill) */
+  field: 'rgba(118,118,128,0.12)',
+  /** 시트 뒤 어두운 막 */
+  scrim: 'rgba(0,0,0,0.4)',
   /** 떠 있는 바 아래 페이드(배경색 → 투명) */
   fadeClear: 'rgba(242,242,247,0)',
 } as const;
@@ -61,7 +65,45 @@ export const radius = {
   pill: 7,
   bar: 31,
   input: 25,
+  /** 설정 앱 스타일 아이콘 사각형(30pt) */
+  tile: 8,
+  /** 검색 칸·주소 칸 */
+  field: 10,
+  /** 원문 회색 상자(결제 문자) */
+  box: 22,
 } as const;
+
+/**
+ * 설정 앱 스타일 아이콘 사각형(왼쪽 30pt) 바탕색과 지출 분류 색 점. iOS 시스템 색에서 가져온다.
+ * 강조(파랑)·마감(빨강)·스위치(초록) 의미와 겹치지 않게 빨강·초록은 넣지 않는다.
+ * 이 색은 사각형·점 바탕에만 쓰고 글자색으로 쓰지 않는다.
+ */
+export const tile = {
+  blue: '#007AFF',
+  orange: '#FF9500',
+  indigo: '#5856D6',
+  pink: '#FF2D55',
+  teal: '#30B0C7',
+  purple: '#AF52DE',
+  yellow: '#FFCC00',
+  brown: '#A2845E',
+  gray: '#8E8E93',
+} as const;
+
+export type TileColor = keyof typeof tile;
+
+/** 분류 색 점 순서(여럿일 때 돌아가며). */
+export const TILE_ORDER: readonly TileColor[] = [
+  'blue',
+  'orange',
+  'indigo',
+  'pink',
+  'teal',
+  'purple',
+  'yellow',
+  'brown',
+  'gray',
+];
 
 export const space = {
   /** 그룹 좌우 여백 */

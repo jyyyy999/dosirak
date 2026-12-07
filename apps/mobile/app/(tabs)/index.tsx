@@ -17,6 +17,7 @@ import { usePendingBatches } from '@/features/pendingStore';
 import { useAgentByTemplate, useTransactions } from '@/features/queries';
 import { useOpenQuickEntry } from '@/features/quickEntry';
 import {
+  FirstRun,
   MyRecords,
   NextClassRow,
   TodayTaskRow,
@@ -155,13 +156,7 @@ export default function TodayScreen() {
             </View>
           </Section>
         ) : isEmptyDay(today.data) ? (
-          <Section testID="today-empty" header="오늘 할 일">
-            <ListRow
-              title="도시락에 반찬을 담아보세요"
-              subtitle="반찬이 기록하고 알려주는 일이 여기에 하루로 모여요"
-            />
-            <ListRow title="도시락 열기" tone="accent" onPress={() => router.push('/lunchboxes')} />
-          </Section>
+          <FirstRun />
         ) : (
           <>
             {next ? (

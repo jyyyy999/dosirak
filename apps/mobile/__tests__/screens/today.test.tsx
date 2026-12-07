@@ -235,12 +235,26 @@ describe('오늘 탭', () => {
     expect(mockPush).toHaveBeenCalledWith('/collections/5/new');
   });
 
-  it('비었으면 반찬을 담으라고 안내한다', async () => {
-    mockApi({ 'GET /today': { date: '2026-12-07', summary: '', timeline: [], anytime: [] } });
+  it('비었으면 첫 실행 화면: 예시를 누르면 입력창에 채워 열고, 가져오기로 갈 수 있다', async () => {
+    mockApi({
+      'GET /today': { date: '2026-12-07', summary: '', timeline: [], anytime: [] },
+      'GET /collections': [
+        { id: 5, name: '할 일', archived: false, spec: { key: 'todo', name: '할 일', fields: [] } },
+      ],
+    });
     await renderScreen(<TodayScreen />);
-    expect(await screen.findByText('도시락에 반찬을 담아보세요')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByText('도시락 열기'));
-    expect(mockPush).toHaveBeenCalledWith('/lunchboxes');
+    expect(await screen.findByText('아직 오늘 기록이 없어요')).toBeOnTheScreen();
+    await waitFor(async () => {
+      mockPush.mockClear();
+      await fireEvent.press(screen.getByText('“내일 4시 조별 모임”'));
+      expect(mockPush).toHaveBeenCalledWith(
+        `/collections/5/new?text=${encodeURIComponent('내일 4시 조별 모임')}`,
+      );
+    });
+    await fireEvent.press(screen.getByText('결제 문자'));
+    expect(mockPush).toHaveBeenCalledWith('/ledger/paste');
+    await fireEvent.press(screen.getByText('학교'));
+    expect(mockPush).toHaveBeenCalledWith('/school-import');
   });
 
   it('불러오지 못하면 오류를 보여준다', async () => {

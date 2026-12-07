@@ -375,13 +375,16 @@ export function QuickInput({
   collection,
   placeholder,
   autoFocus,
+  initialText,
 }: {
   agentId: number;
   collection: Collection;
   placeholder?: string;
   autoFocus?: boolean;
+  /** 예시 문장을 눌러 들어오면 입력창에 미리 채운다. */
+  initialText?: string;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText ?? '');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pending, setPending] = useState<{ runId: number; items: RecordCandidate[] } | null>(null);
   const [voiceBusy, setVoiceBusy] = useState(false);

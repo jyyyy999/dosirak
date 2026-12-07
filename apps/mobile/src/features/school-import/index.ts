@@ -11,7 +11,20 @@ export {
   visibleFields,
 } from './preview';
 export { DetailReader, detailTargets, withDetails } from './detailFlow';
-export { getConnectedSchools, markSchoolConnected, markSchoolDisconnected } from './connected';
+export {
+  getConnectedSchools,
+  getLastImports,
+  markSchoolConnected,
+  markSchoolDisconnected,
+  markSchoolImported,
+} from './connected';
+export {
+  lastImportText,
+  schoolStatusKey,
+  useRefreshSchoolStatus,
+  useSchoolStatus,
+  type SchoolStatus,
+} from './status';
 export { outcomeOf, timeoutOutcome, type FailReason, type ReadOutcome } from './flow';
 export { getSchoolAdapter, SCHOOL_ADAPTERS } from './registry';
 export { SchoolDisconnect } from './SchoolDisconnect';

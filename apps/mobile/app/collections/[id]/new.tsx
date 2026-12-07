@@ -19,7 +19,7 @@ type Mode = 'quick' | 'manual';
  */
 export default function NewRecordScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ id: string; mode?: string }>();
+  const params = useLocalSearchParams<{ id: string; mode?: string; text?: string }>();
   const id = Number(params.id);
   const collection = useCollection(id);
   const agentId = collection.data?.agent_id ?? 0;
@@ -65,7 +65,12 @@ export default function NewRecordScreen() {
             />
           ) : null}
           {active === 'quick' ? (
-            <QuickInput agentId={agentId} collection={data} autoFocus />
+            <QuickInput
+              agentId={agentId}
+              collection={data}
+              autoFocus
+              initialText={typeof params.text === 'string' ? params.text : undefined}
+            />
           ) : (
             <RecordForm
               spec={data.spec}

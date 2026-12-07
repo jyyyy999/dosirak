@@ -6,3 +6,4 @@ export { TodayTaskRow } from './components/TodayTaskRow';
 export { NextClassRow } from './components/NextClassRow';
 export { MyRecords } from './components/MyRecords';
 export { BriefingSettingsCard } from './components/BriefingSettingsCard';
+export { FirstRun, FIRST_RUN_EXAMPLES } from './components/FirstRun';
