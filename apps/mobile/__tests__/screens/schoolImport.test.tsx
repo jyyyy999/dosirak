@@ -120,6 +120,7 @@ describe('학교에서 과제 가져오기', () => {
             section: '901-01',
             due_at: inDays(2),
             done: false,
+            source: 'syu-eclass',
           },
         ],
       },

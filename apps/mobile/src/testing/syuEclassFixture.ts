@@ -10,8 +10,11 @@ import { JSDOM } from 'jsdom';
  * 웹 페이지처럼 쓸 DOM. jest-expo 기본 환경은 jsdom 환경과 함께 못 써서 직접 만든다.
  * outside-only라 window.eval로 주입 스크립트를 실행할 수 있다.
  */
-export function loadPage(html: string): JSDOM['window'] {
-  return new JSDOM(`<!DOCTYPE html><body>${html}</body>`, { runScripts: 'outside-only' }).window;
+export function loadPage(html: string, url?: string): JSDOM['window'] {
+  return new JSDOM(`<!DOCTYPE html><body>${html}</body>`, {
+    runScripts: 'outside-only',
+    ...(url ? { url } : {}),
+  }).window;
 }
 
 export function assignmentPair(opts: {

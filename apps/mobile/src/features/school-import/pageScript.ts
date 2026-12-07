@@ -6,7 +6,14 @@
  * Jest는 같은 함수를 직접 부르고, 웹뷰는 그 소스를 실행하므로 두 곳이 같은 코드를 쓴다.
  * 스크립트는 화면에 보이는 일정 목록만 읽고, 쿠키·폼 값은 읽지 않는다.
  */
-import type { ExtractResult, PageControls, PageMessage, SchoolAdapter } from './types';
+import type {
+  DetailMessage,
+  ExtractResult,
+  ImportDetail,
+  PageControls,
+  PageMessage,
+  SchoolAdapter,
+} from './types';
 
 export type RunOptions = {
   /** 읽을 페이지(달) 수 */
@@ -79,6 +86,7 @@ export function runPageImport(
       var key = [it.kind, it.courseName || '', it.title, it.dueAt].join('|');
       if (seen[key]) continue;
       seen[key] = true;
+      it.page = pages;
       items.push(it);
     }
     pages += 1;
@@ -147,6 +155,92 @@ export function runPageImport(
   });
 }
 
+export type OpenOptions = {
+  /** 미리보기 항목 번호(결과 메시지에 그대로 돌려준다) */
+  index: number;
+  linkIndex: number;
+  title: string;
+  timeoutMs?: number;
+  intervalMs?: number;
+};
+
+/**
+ * 메인 화면에서 실행된다: 일정 목록이 다 뜨기를 기다렸다가 linkIndex번째 과제 링크를 누른다.
+ * 누르면 페이지가 바뀌므로 아무것도 보내지 않고, 못 누르면 detail: null을 보낸다.
+ */
+export function runOpenItem(
+  doc: Document,
+  page: PageControls,
+  post: (message: DetailMessage) => void,
+  options: OpenOptions,
+): void {
+  'show source';
+  var timeout = options.timeoutMs || 8000;
+  var interval = options.intervalMs || 200;
+  var started = Date.now();
+  var shown = false;
+  function fail(): void {
+    post({ type: 'detail', index: options.index, detail: null });
+  }
+  function ready(): boolean {
+    try {
+      if (!page.hasSchedule(doc)) return false;
+      if (!page.isListShown(doc)) {
+        if (!shown) shown = page.showList(doc);
+        return false;
+      }
+      return page.isLoaded(doc);
+    } catch {
+      return false;
+    }
+  }
+  function tick(): void {
+    if (ready()) {
+      var opened = false;
+      try {
+        opened = page.openItem(doc, options.linkIndex, options.title);
+      } catch {
+        opened = false;
+      }
+      if (!opened) fail();
+      return;
+    }
+    if (Date.now() - started >= timeout) return fail();
+    setTimeout(tick, interval);
+  }
+  tick();
+}
+
+export type DetailReadOptions = { index: number; timeoutMs?: number; intervalMs?: number };
+
+/** 상세 화면에서 실행된다: 내용 표가 뜰 때까지 기다렸다가 읽어 한 번 보낸다. */
+export function runDetailRead(
+  doc: Document,
+  extractDetail: (doc: ParentNode, path: string) => ImportDetail | null,
+  post: (message: DetailMessage) => void,
+  options: DetailReadOptions,
+): void {
+  'show source';
+  var timeout = options.timeoutMs || 5000;
+  var interval = options.intervalMs || 200;
+  var started = Date.now();
+  var path = (doc.location && doc.location.pathname) || '';
+  function tick(): void {
+    var detail: ImportDetail | null = null;
+    try {
+      detail = extractDetail(doc, path);
+    } catch {
+      detail = null;
+    }
+    if (detail || Date.now() - started >= timeout) {
+      post({ type: 'detail', index: options.index, detail: detail });
+      return;
+    }
+    setTimeout(tick, interval);
+  }
+  tick();
+}
+
 /** 함수 소스. Hermes 바이트코드처럼 소스가 없으면 null. */
 export function functionSource(fn: Function): string | null {
   const source = Function.prototype.toString.call(fn);
@@ -180,4 +274,45 @@ export function buildInjectedScript(
   }
 })();
 true;`;
+}
+
+function wrap(body: string): string {
+  return `(function () {
+  function post(message) {
+    window.ReactNativeWebView.postMessage(JSON.stringify(message));
+  }
+${body}
+})();
+true;`;
+}
+
+/** 메인 화면에서 과제 링크를 누르는 스크립트. 소스를 못 꺼내면 null(→ 상세 없이 넘어간다). */
+export function buildOpenItemScript(adapter: SchoolAdapter, options: OpenOptions): string | null {
+  const run = functionSource(runOpenItem);
+  const controls = functionSource(adapter.createPageControls);
+  if (!run || !controls) return null;
+  return wrap(`  try {
+    var run = (${run});
+    var controls = (${controls})();
+    run(document, controls, post, ${JSON.stringify(options)});
+  } catch (e) {
+    post({ type: 'detail', index: ${JSON.stringify(options.index)}, detail: null });
+  }`);
+}
+
+/** 상세 화면을 읽는 스크립트. 소스를 못 꺼내면 null. */
+export function buildDetailScript(
+  adapter: SchoolAdapter,
+  options: DetailReadOptions,
+): string | null {
+  const run = functionSource(runDetailRead);
+  const extract = functionSource(adapter.extractDetail);
+  if (!run || !extract) return null;
+  return wrap(`  try {
+    var run = (${run});
+    var extract = (${extract});
+    run(document, extract, post, ${JSON.stringify(options)});
+  } catch (e) {
+    post({ type: 'detail', index: ${JSON.stringify(options.index)}, detail: null });
+  }`);
 }

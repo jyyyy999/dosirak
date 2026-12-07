@@ -8,6 +8,26 @@
 export type ImportKind = 'assignment' | 'academic';
 export type ImportStatus = '제출' | '미제출';
 
+/** 과제 상세 화면의 종류. 서버 Assignment.kind와 같다. */
+export type DetailKind = 'report' | 'project' | 'exam';
+
+export type DetailField = { label: string; value: string };
+
+/**
+ * 과제 상세 화면에서 읽은 내용(X2). 사용자가 낸 답안("제출일시" 아래)은 담지 않는다.
+ * 첨부는 파일 이름만 담고 파일은 받지 않는다.
+ */
+export type ImportDetail = {
+  kind: DetailKind;
+  /** 최대 12개, 값은 200자까지. 아는 라벨은 한국어 표준 라벨(배점·제출방식 …)로 바꾼다. */
+  fields: DetailField[];
+  /** 과제 설명. 줄바꿈 유지, 최대 4000자 */
+  description: string;
+  attachments: string[];
+  /** Asia/Seoul ISO 8601. 제출했으면 있다. */
+  submittedAt?: string;
+};
+
 export type ImportItem = {
   title: string;
   courseName?: string;
@@ -17,6 +37,11 @@ export type ImportItem = {
   allDay: boolean;
   status?: ImportStatus;
   kind: ImportKind;
+  /** 읽은 목록 페이지(0 = 처음 화면의 달). 상세는 0인 과제만 읽는다. */
+  page?: number;
+  /** 그 페이지에서 몇 번째 과제 링크인가(0부터). 상세 화면을 열 때 쓴다. */
+  linkIndex?: number;
+  detail?: ImportDetail;
 };
 
 export type ExtractResult = {
@@ -43,6 +68,11 @@ export type PageControls = {
    * 못 읽었을 때 원인을 찾기 위한 요약. 개수·주소 경로만 담고 일정 내용·개인정보는 넣지 않는다.
    */
   describe(doc: Document): string;
+  /**
+   * 목록의 index번째 과제 링크를 누른다(과목방을 거쳐 상세 화면으로 간다). 주소를 직접 만들지 않는다.
+   * title이 있으면 그 링크의 제목과 맞는지 확인하고, 다르면 같은 제목의 링크를 찾는다. 못 찾으면 false.
+   */
+  openItem(doc: Document, index: number, title?: string): boolean;
 };
 
 /**
@@ -71,10 +101,21 @@ export type SchoolAdapter = {
   isReadyPage(url: string): boolean;
   extract(doc: ParentNode): ExtractResult;
   createPageControls(): PageControls;
+  /** 과제 상세 화면인가(여기서만 extractDetail을 주입한다) */
+  isDetailPage(url: string): boolean;
+  /** 상세 화면 읽기. 웹뷰에 주입된다(위와 같은 작성 규칙). 모르는 화면이면 null. */
+  extractDetail(doc: ParentNode, path: string): ImportDetail | null;
+  /** 상세를 읽은 뒤 목록으로 돌아갈 주소 */
+  backToList(): string;
 };
 
-/** 웹뷰 → 앱 메시지 */
-export type PageMessage =
+/** 웹뷰 → 앱: 일정 목록 읽기 결과 */
+export type ListMessage =
   | { type: 'result'; items: ImportItem[]; skipped: number; pages: number; debug?: string }
   | { type: 'not-ready' }
   | { type: 'error'; reason: string };
+
+/** 웹뷰 → 앱: 과제 상세 읽기 결과. index = 미리보기 항목 번호, 못 읽었으면 detail은 null */
+export type DetailMessage = { type: 'detail'; index: number; detail: ImportDetail | null };
+
+export type PageMessage = ListMessage | DetailMessage;

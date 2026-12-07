@@ -1,14 +1,18 @@
-export { buildInjectedScript } from './pageScript';
+export { buildDetailScript, buildInjectedScript, buildOpenItemScript } from './pageScript';
 export { parsePageMessage } from './message';
 export {
   defaultSelection,
+  detailKindLabel,
   FALLBACK_MESSAGE,
   formatDue,
+  keyFields,
   savedMessage,
   toImportRequest,
+  visibleFields,
 } from './preview';
+export { DetailReader, detailTargets, withDetails } from './detailFlow';
 export { getConnectedSchools, markSchoolConnected, markSchoolDisconnected } from './connected';
 export { outcomeOf, timeoutOutcome, type FailReason, type ReadOutcome } from './flow';
 export { getSchoolAdapter, SCHOOL_ADAPTERS } from './registry';
 export { SchoolDisconnect } from './SchoolDisconnect';
-export type { ImportItem, PageMessage, SchoolAdapter } from './types';
+export type { ImportDetail, ImportItem, PageMessage, SchoolAdapter } from './types';
