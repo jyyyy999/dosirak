@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Text } from 'react-native';
 import { apiFetch } from '@/api/client';
-import { Button, Card, CardTitle } from '@/components/ui';
+import { ListRow, Section } from '@/components/ios';
 import type { AgentConfig } from '../types';
 import type { Upcoming } from './sentence';
 export function UpcomingCard({ id, config }: { id: number; config: AgentConfig }) {
@@ -26,38 +25,31 @@ export function UpcomingCard({ id, config }: { id: number; config: AgentConfig }
   }, [id, config, retry]);
   const current = result?.config === config ? result : undefined;
   return (
-    <Card className="gap-2">
-      <CardTitle title="이렇게 동작해요" />
+    <Section
+      header="지금 기록으로 보면"
+      footer={current?.data?.assumed_record ? '기록이 생기면 이렇게 돼요' : undefined}
+    >
       {!current ? (
-        <Text>앞으로 일어날 일을 확인하고 있어요.</Text>
+        <ListRow title="앞으로 일어날 일을 확인하고 있어요." tone="muted" />
       ) : current.data ? (
-        <>
-          {current.data.assumed_record && (
-            <Text className="text-base font-bold text-blue-700">기록이 생기면 이렇게 돼요</Text>
-          )}
-          {current.data.events.length ? (
-            current.data.events.map((event, i) => (
-              <Text className="text-lg" key={i}>
-                {event.text}
-              </Text>
-            ))
-          ) : (
-            <Text>예정된 일이 없어요.</Text>
-          )}
-        </>
+        current.data.events.length ? (
+          current.data.events.map((event, i) => (
+            <ListRow key={i} title={event.text} titleLines={3} />
+          ))
+        ) : (
+          <ListRow title="예정된 일이 없어요." tone="muted" />
+        )
       ) : (
-        <>
-          <Text>앞으로 일어날 일을 불러오지 못했어요.</Text>
-          <Button
-            variant="secondary"
-            label="미리보기 다시 불러오기"
-            onPress={() => {
-              setResult(undefined);
-              again(retry + 1);
-            }}
-          />
-        </>
+        <ListRow
+          title="미리보기 다시 불러오기"
+          subtitle="앞으로 일어날 일을 불러오지 못했어요."
+          tone="accent"
+          onPress={() => {
+            setResult(undefined);
+            again(retry + 1);
+          }}
+        />
       )}
-    </Card>
+    </Section>
   );
 }

@@ -1,26 +1,15 @@
-import { displayCopy } from '@/features/lunchbox/catalog';
+import IconMessageCircle from '@tabler/icons-react-native/IconMessageCircle';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 
-import { SentenceCard } from '@/features/lunchbox/SentenceCard';
-import { TalkButton } from '@/features/lunchbox/FriendlyControls';
-import { colors } from '@/components/theme';
-import { CollectionFieldsCard } from '@/features/collections';
-import {
-  Badge,
-  Button,
-  Card,
-  CardTitle,
-  Empty,
-  ErrorView,
-  Loading,
-  Row,
-  Screen,
-  Segmented,
-} from '@/components/ui';
+import { GroupedScroll, ListRow, Section, SegmentedControl, Toggle } from '@/components/ios';
+import { ErrorView, Loading } from '@/components/ui';
 import { errorMessage } from '@/features/api';
+import { CollectionFieldsCard } from '@/features/collections';
 import { DeviceExportCard } from '@/features/device-sync';
+import { displayCopy } from '@/features/lunchbox/catalog';
+import { SentenceCard } from '@/features/lunchbox/SentenceCard';
 import {
   useAgent,
   useDeleteAgent,
@@ -31,9 +20,15 @@ import {
 } from '@/features/queries';
 import type { AgentVersion } from '@/features/types';
 import { formatDateTime } from '@/lib/format';
-import { RUN_STATUS_LABEL, RUN_TRIGGER_LABEL, runStatusTone, summarizeRun } from '@/lib/runView';
+import { RUN_STATUS_LABEL, RUN_TRIGGER_LABEL, summarizeRun } from '@/lib/runView';
+import { palette } from '@/theme';
 
 type Tab = 'config' | 'runs' | 'versions';
+const TABS: readonly { value: Tab; label: string }[] = [
+  { value: 'config', label: '설정' },
+  { value: 'runs', label: '실행 이력' },
+  { value: 'versions', label: '버전 기록' },
+];
 
 export default function AgentDetailScreen() {
   const router = useRouter();
@@ -81,27 +76,30 @@ export default function AgentDetailScreen() {
     ]);
   };
 
-  if (agent.isPending) {
+  if (agent.isPending || agent.isError) {
     return (
-      <Screen edges={[]}>
-        <Loading />
-      </Screen>
-    );
-  }
-  if (agent.isError) {
-    return (
-      <Screen edges={[]}>
-        <ErrorView error={agent.error} onRetry={() => void agent.refetch()} />
-      </Screen>
+      <GroupedScroll>
+        <Section>
+          <View className="px-4 py-3">
+            {agent.isPending ? (
+              <Loading />
+            ) : (
+              <ErrorView error={agent.error} onRetry={() => void agent.refetch()} />
+            )}
+          </View>
+        </Section>
+      </GroupedScroll>
     );
   }
 
   const data = agent.data;
   const currentVersion = data.current_version;
+  const previousCount = (versions.data ?? []).filter(
+    (v) => v.id !== data.current_version_id,
+  ).length;
 
   return (
-    <Screen
-      edges={[]}
+    <GroupedScroll
       refreshing={agent.isRefetching}
       onRefresh={() => {
         void agent.refetch();
@@ -111,39 +109,35 @@ export default function AgentDetailScreen() {
     >
       <Stack.Screen options={{ title: data.name }} />
 
-      <Card>
-        <View className="flex-row items-center justify-between">
-          <View className="flex-1">
-            <Text className="text-xl font-bold text-gray-900">{data.name}</Text>
-            <Text className="mt-1 text-sm text-gray-500">
-              {currentVersion ? `버전 ${currentVersion}` : '버전 없음'} ·{' '}
-              {data.enabled ? '켜짐' : '꺼짐'}
-            </Text>
-          </View>
-          <Switch
-            accessibilityLabel="반찬 켜기"
-            value={data.enabled}
-            onValueChange={(enabled) =>
-              update.mutate(
-                { id, body: { enabled } },
-                { onError: (e) => Alert.alert('바꾸지 못했어요', errorMessage(e)) },
-              )
-            }
-            trackColor={{ true: colors.primary, false: colors.border }}
-          />
-        </View>
-        <TalkButton onPress={() => router.push(`/agents/${id}/edit`)} />
-      </Card>
+      <Section>
+        <ListRow
+          title={data.name}
+          subtitle={`${currentVersion ? `버전 ${currentVersion}` : '버전 없음'} · ${data.enabled ? '켜짐' : '꺼짐'}`}
+          right={
+            <Toggle
+              accessibilityLabel="반찬 켜기"
+              value={data.enabled}
+              onValueChange={(enabled) =>
+                update.mutate(
+                  { id, body: { enabled } },
+                  { onError: (e) => Alert.alert('바꾸지 못했어요', errorMessage(e)) },
+                )
+              }
+            />
+          }
+        />
+        <ListRow
+          testID="open-edit"
+          title="말로 바꾸기"
+          tone="accent"
+          bold
+          left={<IconMessageCircle size={22} color={palette.accent} strokeWidth={2} />}
+          onPress={() => router.push(`/agents/${id}/edit`)}
+        />
+      </Section>
 
-      <Segmented<Tab>
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'config', label: '설정' },
-          { value: 'runs', label: '실행 이력' },
-          { value: 'versions', label: '버전 기록' },
-        ]}
-      />
+      <SegmentedControl<Tab> testID="agent-tab" value={tab} onChange={setTab} options={TABS} />
+      <View className="h-4" />
 
       {tab === 'config' ? (
         data.config ? (
@@ -154,85 +148,110 @@ export default function AgentDetailScreen() {
             onAdvanced={() => router.push(`/agents/${id}/assemble`)}
           />
         ) : (
-          <Card>
-            <Empty title="설정이 없어요" />
-          </Card>
+          <Section>
+            <ListRow title="설정이 없어요" tone="muted" />
+          </Section>
         )
       ) : null}
 
-      <CollectionFieldsCard
-        agentId={id}
-        config={data.config}
-        versionId={data.current_version_id}
-        visible={tab === 'config'}
-      />
+      {tab === 'config' && previousCount > 0 ? (
+        <Section>
+          <ListRow
+            testID="open-versions"
+            title={`이전 버전 ${previousCount}개`}
+            onPress={() => setTab('versions')}
+          />
+        </Section>
+      ) : null}
 
-      <DeviceExportCard agentId={id} config={data.config} visible={tab === 'config'} />
+      <View className="gap-4 px-4">
+        <CollectionFieldsCard
+          agentId={id}
+          config={data.config}
+          versionId={data.current_version_id}
+          visible={tab === 'config'}
+        />
+        <DeviceExportCard agentId={id} config={data.config} visible={tab === 'config'} />
+      </View>
 
       {tab === 'runs' ? (
-        <Card>
-          <CardTitle title="최근 실행" />
+        <Section header="최근 실행">
           {runs.isPending ? (
-            <Loading />
+            <View className="py-3">
+              <Loading />
+            </View>
           ) : runs.isError ? (
-            <ErrorView error={runs.error} onRetry={() => void runs.refetch()} />
+            <View className="px-4 py-3">
+              <ErrorView error={runs.error} onRetry={() => void runs.refetch()} />
+            </View>
           ) : runs.data.length === 0 ? (
-            <Empty title="아직 실행 기록이 없어요" />
+            <ListRow title="아직 실행 기록이 없어요" tone="muted" />
           ) : (
             runs.data.map((run) => (
-              <Row
+              <ListRow
                 key={run.id}
                 title={summarizeRun(run)}
                 subtitle={`${formatDateTime(run.started_at)} · ${RUN_TRIGGER_LABEL[run.trigger]}`}
                 right={
-                  <Badge label={RUN_STATUS_LABEL[run.status]} tone={runStatusTone(run.status)} />
+                  <Text
+                    className={`text-sub ${run.status === 'failed' ? 'text-danger' : 'text-secondary'}`}
+                  >
+                    {RUN_STATUS_LABEL[run.status]}
+                  </Text>
                 }
               />
             ))
           )}
-        </Card>
+        </Section>
       ) : null}
 
       {tab === 'versions' ? (
-        <Card>
-          <CardTitle title="버전 기록" />
+        <Section header="버전 기록" footer="되돌리면 그 버전의 설정을 복사해 새 버전으로 저장해요.">
           {versions.isPending ? (
-            <Loading />
+            <View className="py-3">
+              <Loading />
+            </View>
           ) : versions.isError ? (
-            <ErrorView error={versions.error} onRetry={() => void versions.refetch()} />
+            <View className="px-4 py-3">
+              <ErrorView error={versions.error} onRetry={() => void versions.refetch()} />
+            </View>
           ) : versions.data.length === 0 ? (
-            <Empty title="버전 기록이 없어요" />
+            <ListRow title="버전 기록이 없어요" tone="muted" />
           ) : (
             versions.data.map((v) => {
               const isCurrent = v.id === data.current_version_id;
               return (
-                <Row
+                <ListRow
                   key={v.id}
                   testID={`version-${v.version}`}
                   title={`버전 ${v.version}`}
                   subtitle={`${displayCopy(v.change_summary || '변경 내용 없음')}\n${formatDateTime(v.created_at)}`}
+                  subtitleLines={2}
                   right={
                     isCurrent ? (
-                      <Badge label="현재" tone="blue" />
+                      <Text className="text-sub text-secondary">현재</Text>
                     ) : (
-                      <Button
+                      <Pressable
                         testID={`rollback-${v.version}`}
-                        label="되돌리기"
-                        variant="secondary"
-                        small
-                        loading={rollback.isPending && rollback.variables === v.version}
+                        accessibilityRole="button"
+                        disabled={rollback.isPending}
                         onPress={() => confirmRollback(v)}
-                      />
+                        hitSlop={8}
+                      >
+                        <Text className="text-body text-accent">되돌리기</Text>
+                      </Pressable>
                     )
                   }
                 />
               );
             })
           )}
-        </Card>
+        </Section>
       ) : null}
 
-      <Button label="반찬 삭제" variant="danger" onPress={confirmDelete} className="mt-4" />
-    </Screen>
+      <Section>
+        <ListRow title="반찬 삭제" tone="danger" onPress={confirmDelete} />
+      </Section>
+    </GroupedScroll>
   );
 }

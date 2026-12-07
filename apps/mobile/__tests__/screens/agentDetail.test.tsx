@@ -56,8 +56,9 @@ describe('에이전트 상세', () => {
     });
     await renderScreen(<AgentDetailScreen />);
     expect(await screen.findByLabelText('월 예산 고치기')).toBeOnTheScreen();
-    expect(screen.getByText(/500,000원/)).toBeOnTheScreen();
-    expect(screen.getByText(/일요일 21시/)).toBeOnTheScreen();
+    // 빈칸 값은 묶음 줄 오른쪽에도, 맨 위 문장 꼬리말에도 보인다.
+    expect(screen.getAllByText(/500,000원/).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('sentence-summary')).toHaveTextContent(/일요일 21시/);
     expect(screen.getByText('재료로 자세히 보기')).toBeOnTheScreen();
   });
 

@@ -2,13 +2,22 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Alert, Modal, Text, View, ScrollView } from 'react-native';
 import { apiFetch, ApiError, type Schemas } from '@/api/client';
-import { Button, Card } from '@/components/ui';
+import { ListRow, Section } from '@/components/ios';
+import { palette, radius, space } from '@/theme';
 import { useCollections } from '../collections/queries';
 import { useBlocks } from '../queries';
 import type { AgentDetail, AgentConfig } from '../types';
 import { Sheet } from './FriendlyControls';
 import { SlotPicker } from './SlotPicker';
-import { localSentence, readPath, replaceAt, type Blank, type Sentence } from './sentence';
+import {
+  localSentence,
+  readPath,
+  replaceAt,
+  SLOT_GROUP_TITLE,
+  slotGroup,
+  type Blank,
+  type Sentence,
+} from './sentence';
 import { slotLabel, friendly, timingWord } from './slots';
 import { UpcomingCard } from './UpcomingCard';
 export function SentenceCard({
@@ -148,68 +157,93 @@ export function SentenceCard({
       setBusy(false);
     }
   }
+  const blanks = parts.filter((part): part is Blank => 'slot' in part);
+  // 문장 전체(시작·조건처럼 빈칸이 아닌 말도 있다)는 맨 위 꼬리말로 읽어 준다.
+  const plain = parts
+    .map((part) =>
+      'text' in part ? part.text : label(part, readPath(config, part.path) ?? part.value),
+    )
+    .join('')
+    .trim();
   return (
     <>
-      <Card className="gap-4">
-        <Text className="text-base text-gray-600">파란 부분을 눌러서 바꿀 수 있어요</Text>
-        <Text className="text-xl leading-10 text-gray-900">
-          {parts.length
-            ? parts.map((part, i) =>
-                'text' in part ? (
-                  <Text key={i}>{part.text}</Text>
-                ) : (
-                  <Text
-                    key={i}
-                    accessibilityRole="button"
-                    accessibilityLabel={part.slot.title + ' 고치기'}
-                    className="rounded-lg bg-blue-100 font-bold text-blue-800"
-                    onPress={() => openBlank(part)}
-                  >
-                    {' '}
-                    {label(part, readPath(config, part.path) ?? part.value)}{' '}
-                  </Text>
-                ),
-              )
-            : '아직 정한 일이 없어요.'}
+      {plain ? (
+        <Text
+          testID="sentence-summary"
+          className="pb-3 text-footnote text-secondary"
+          style={{ paddingHorizontal: space.headerInset }}
+        >
+          {plain}
         </Text>
-        {sentence.isError && (
-          <>
-            <Text>서버 문장을 불러오지 못해 저장된 재료 설정을 보여드려요.</Text>
-            <Button
-              variant="ghost"
-              label="문장 다시 불러오기"
-              onPress={() => void sentence.refetch()}
-            />
-          </>
-        )}
-      </Card>
+      ) : null}
+      {blanks.length === 0 ? (
+        <Section>
+          <ListRow title="아직 정한 일이 없어요." tone="muted" />
+        </Section>
+      ) : (
+        (['when', 'only', 'do'] as const).map((group) => {
+          const rows = blanks.filter((part) => slotGroup(config, part.path) === group);
+          return rows.length ? (
+            <Section key={group} header={SLOT_GROUP_TITLE[group]}>
+              {rows.map((part) => (
+                <ListRow
+                  key={part.path.join('.')}
+                  title={part.slot.title}
+                  accessibilityLabel={part.slot.title + ' 고치기'}
+                  right={
+                    <Text
+                      className="flex-shrink text-right text-body text-secondary"
+                      numberOfLines={2}
+                      style={{ fontVariant: ['tabular-nums'] }}
+                    >
+                      {label(part, readPath(config, part.path) ?? part.value)}
+                    </Text>
+                  }
+                  onPress={() => openBlank(part)}
+                />
+              ))}
+            </Section>
+          ) : null;
+        })
+      )}
+      {sentence.isError ? (
+        <Section footer="서버 문장을 불러오지 못해 저장된 재료 설정을 보여드려요.">
+          <ListRow
+            title="문장 다시 불러오기"
+            tone="accent"
+            onPress={() => void sentence.refetch()}
+          />
+        </Section>
+      ) : null}
       <UpcomingCard
         id={id}
         config={staged && edit ? replaceAt(config, edit.part.path, edit.value) : config}
       />
-      {fireFailed && <Text>시험 알림을 보내지 못했어요. 다시 보내 주세요.</Text>}
-      <Button
-        variant="secondary"
-        disabled={busy}
-        label="지금 한 번 보내보기"
-        onPress={() => void fire()}
-      />
-      {failure && (
-        <Card>
-          <Text>{failure}</Text>
-          <Button
-            variant="ghost"
-            label="고치기"
+      {failure ? (
+        <Section footer={failure}>
+          <ListRow
+            title="고치기"
+            tone="accent"
             onPress={() => (invalid ? openBlank(invalid) : onAdvanced())}
           />
-        </Card>
-      )}
-      <Button
-        label={dirty ? '변경 요약 확인' : '저장됨'}
-        disabled={!dirty || busy}
-        onPress={() => void inspect()}
-      />
-      <Button label="재료로 자세히 보기" variant="ghost" onPress={onAdvanced} />
+        </Section>
+      ) : null}
+      <Section footer={fireFailed ? '시험 알림을 보내지 못했어요. 다시 보내 주세요.' : undefined}>
+        <ListRow
+          title={dirty ? '변경 요약 확인' : '저장됨'}
+          tone={dirty ? 'accent' : 'muted'}
+          bold={dirty}
+          disabled={!dirty || busy}
+          onPress={() => void inspect()}
+        />
+        <ListRow
+          title="지금 한 번 보내보기"
+          tone="accent"
+          disabled={busy}
+          onPress={() => void fire()}
+        />
+        <ListRow title="재료로 자세히 보기" onPress={onAdvanced} />
+      </Section>
       {edit && (
         <Sheet
           title={edit.part.slot.title}
@@ -239,22 +273,40 @@ export function SentenceCard({
             if (!busy) setReview(null);
           }}
         >
-          <View className="flex-1 justify-end bg-black/40">
-            <Card className="gap-3">
-              <Text className="text-lg font-bold">저장하면 이렇게 바뀌어요</Text>
+          <View className="flex-1 justify-end" style={{ backgroundColor: palette.scrim }}>
+            <View
+              className="bg-grouped pb-8 pt-5"
+              style={{ borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet }}
+            >
+              <Text
+                accessibilityRole="header"
+                className="mb-3 text-center text-body font-semibold text-label"
+              >
+                저장하면 이렇게 바뀌어요
+              </Text>
               <ScrollView style={{ maxHeight: 280 }}>
-                {review.map((s, i) => (
-                  <Text key={i}>{s}</Text>
-                ))}
+                <Section>
+                  {review.map((s, i) => (
+                    <ListRow key={i} title={s} titleLines={3} />
+                  ))}
+                </Section>
               </ScrollView>
-              <Button label="확인하고 저장" disabled={busy} onPress={() => void save()} />
-              <Button
-                variant="ghost"
-                label="계속 고치기"
-                disabled={busy}
-                onPress={() => setReview(null)}
-              />
-            </Card>
+              <Section footer="저장하면 새 버전이 생기고, 이전 버전으로 되돌릴 수 있어요.">
+                <ListRow
+                  title="확인하고 저장"
+                  tone="accent"
+                  bold
+                  disabled={busy}
+                  onPress={() => void save()}
+                />
+                <ListRow
+                  title="계속 고치기"
+                  tone="accent"
+                  disabled={busy}
+                  onPress={() => setReview(null)}
+                />
+              </Section>
+            </View>
           </View>
         </Modal>
       )}
