@@ -1213,17 +1213,11 @@ export interface components {
             kind?: ("report" | "project" | "exam") | null;
             /** Description */
             description?: string | null;
-            /** Fields */
-            fields?: components["schemas"]["AssignmentDetailField"][] | null;
-            /** Attachments */
-            attachments?: string[] | null;
+            details_json?: components["schemas"]["AssignmentDetails"] | null;
             /** Submitted At */
             submitted_at?: string | null;
-            /**
-             * Source
-             * @description 예: syu-eclass
-             */
-            source?: string | null;
+            /** Source */
+            source?: "syu-eclass" | null;
         };
         /** AssignmentImportRequest */
         AssignmentImportRequest: {
@@ -1265,7 +1259,7 @@ export interface components {
             kind?: ("report" | "project" | "exam") | null;
             /** Description */
             description?: string | null;
-            details?: components["schemas"]["AssignmentDetails"] | null;
+            details_json?: components["schemas"]["AssignmentDetails"] | null;
             /** Submitted At */
             submitted_at?: string | null;
             /** Source */

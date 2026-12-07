@@ -76,7 +76,6 @@ describe('DetailReader', () => {
       onProgress: (current, total) => log.push(`progress ${current}/${total}`),
       onDone: done,
       timeoutMs: 20_000,
-      settleMs: 5_000,
     };
     const reader = new DetailReader(targets, host);
     return { reader, log, done };
@@ -109,7 +108,7 @@ describe('DetailReader', () => {
     reader.start();
     reader.loadEnd(MAIN);
     reader.loadEnd(ROOM);
-    jest.advanceTimersByTime(4_999);
+    jest.advanceTimersByTime(19_999);
     expect(done).not.toHaveBeenCalled();
     jest.advanceTimersByTime(1);
     expect(done).toHaveBeenCalledWith(new Map());
@@ -142,14 +141,14 @@ describe('DetailReader', () => {
     expect(log.filter((l) => l.startsWith('open'))).toHaveLength(1);
   });
 
-  it('건너뛰기는 읽은 데까지만 쓰고 끝낸다', () => {
+  it('건너뛰기는 목록 정보만 쓰고 끝낸다', () => {
     const { reader, done } = setup([0, 1, 2]);
     reader.start();
     reader.loadEnd(MAIN);
     reader.loadEnd(DETAIL);
     reader.message(0, detail('하나'));
     reader.skip();
-    expect([...done.mock.calls[0]![0].keys()]).toEqual([0]);
+    expect([...done.mock.calls[0]![0].keys()]).toEqual([]);
     reader.skip();
     expect(done).toHaveBeenCalledTimes(1);
   });

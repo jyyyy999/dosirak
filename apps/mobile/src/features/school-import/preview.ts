@@ -34,7 +34,10 @@ export function formatDue(item: ImportItem): string {
 }
 
 /** source: 가져온 곳(어댑터 id, 예: 'syu-eclass') */
-export function toImportRequest(items: ImportItem[], source?: string): AssignmentImportRequest {
+export function toImportRequest(
+  items: ImportItem[],
+  source?: AssignmentImportRequest['items'][number]['source'],
+): AssignmentImportRequest {
   return {
     items: items.map((item) => {
       const row: AssignmentImportRequest['items'][number] = {
@@ -49,8 +52,7 @@ export function toImportRequest(items: ImportItem[], source?: string): Assignmen
       if (detail) {
         row.kind = detail.kind;
         if (detail.description) row.description = detail.description;
-        if (detail.fields.length > 0) row.fields = detail.fields;
-        if (detail.attachments.length > 0) row.attachments = detail.attachments;
+        row.details_json = { fields: detail.fields, attachments: detail.attachments };
         if (detail.submittedAt) row.submitted_at = detail.submittedAt;
       }
       return row;

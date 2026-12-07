@@ -70,9 +70,8 @@ export type PageControls = {
   describe(doc: Document): string;
   /**
    * 목록의 index번째 과제 링크를 누른다(과목방을 거쳐 상세 화면으로 간다). 주소를 직접 만들지 않는다.
-   * title이 있으면 그 링크의 제목과 맞는지 확인하고, 다르면 같은 제목의 링크를 찾는다. 못 찾으면 false.
    */
-  openItem(doc: Document, index: number, title?: string): boolean;
+  openItem(doc: Document, index: number): boolean;
 };
 
 /**

@@ -206,7 +206,11 @@ async def import_assignments(
                 filled_ids.add(id(found))
             continue
         row = Assignment(
-            user_id=user.id, course_id=course_id, title=title, due_at=item.due_at, done=item.done
+            user_id=user.id,
+            course_id=course_id,
+            title=title,
+            due_at=item.due_at,
+            done=item.done or bool(item.submitted_at),
         )
         _fill_empty_details(row, item)
         existing[key] = row
@@ -238,13 +242,13 @@ def _fill_empty_details(row: Assignment, item: AssignmentImportItem) -> bool:
         "submitted_at": item.submitted_at,
     }
     for name, value in simple.items():
-        if value is not None and getattr(row, name) is None:
+        if value is not None and not getattr(row, name):
             setattr(row, name, value)
             changed = True
-    if item.fields or item.attachments:
+    if item.details_json:
         current = AssignmentDetails.model_validate(row.details_json or {})
-        fields = current.fields or list(item.fields or [])
-        attachments = current.attachments or list(item.attachments or [])
+        fields = current.fields or item.details_json.fields
+        attachments = current.attachments or item.details_json.attachments
         merged = AssignmentDetails(fields=fields, attachments=attachments)
         if merged != current:
             row.details_json = merged.model_dump()

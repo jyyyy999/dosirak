@@ -84,7 +84,7 @@ class AssignmentDetailField(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    label: str = Field(min_length=1, max_length=50)
+    label: str = Field(min_length=1, max_length=MAX_DETAIL_VALUE_CHARS)
     value: str = Field(max_length=MAX_DETAIL_VALUE_CHARS)
 
 
@@ -108,7 +108,7 @@ class AssignmentOut(_ORM):
     done: bool
     kind: AssignmentKind | None = None
     description: str | None = None
-    details: AssignmentDetails | None = Field(default=None, validation_alias="details_json")
+    details_json: AssignmentDetails | None = None
     submitted_at: AwareDatetime | None = None
     source: str | None = None
 
@@ -129,12 +129,9 @@ class AssignmentImportItem(BaseModel):
     # 과제 상세 화면에서 읽은 내용(X2). 모두 선택. 사용자가 낸 답안은 담지 않는다.
     kind: AssignmentKind | None = None
     description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_CHARS)
-    fields: list[AssignmentDetailField] | None = Field(default=None, max_length=MAX_DETAIL_FIELDS)
-    attachments: list[AttachmentName] | None = Field(default=None, max_length=MAX_ATTACHMENTS)
+    details_json: AssignmentDetails | None = None
     submitted_at: AwareDatetime | None = None
-    source: str | None = Field(
-        default=None, max_length=30, pattern=r"^[a-z0-9-]+$", description="예: syu-eclass"
-    )
+    source: Literal["syu-eclass"] | None = None
 
 
 class AssignmentImportRequest(BaseModel):

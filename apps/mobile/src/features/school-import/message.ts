@@ -41,7 +41,7 @@ function count(value: unknown): number | undefined {
 
 export const MAX_DETAIL_FIELDS = 12;
 export const MAX_DETAIL_VALUE = 200;
-export const MAX_DETAIL_LABEL = 50;
+export const MAX_DETAIL_LABEL = 200;
 export const MAX_DESCRIPTION = 4000;
 export const MAX_ATTACHMENTS = 10;
 

@@ -10,6 +10,7 @@ import type {
   DetailMessage,
   ExtractResult,
   ImportDetail,
+  ImportItem,
   PageControls,
   PageMessage,
   SchoolAdapter,
@@ -158,8 +159,7 @@ export function runPageImport(
 export type OpenOptions = {
   /** 미리보기 항목 번호(결과 메시지에 그대로 돌려준다) */
   index: number;
-  linkIndex: number;
-  title: string;
+  item: ImportItem;
   timeoutMs?: number;
   intervalMs?: number;
 };
@@ -173,6 +173,7 @@ export function runOpenItem(
   page: PageControls,
   post: (message: DetailMessage) => void,
   options: OpenOptions,
+  extract: SchoolAdapter['extract'],
 ): void {
   'show source';
   var timeout = options.timeoutMs || 8000;
@@ -198,7 +199,22 @@ export function runOpenItem(
     if (ready()) {
       var opened = false;
       try {
-        opened = page.openItem(doc, options.linkIndex, options.title);
+        var target = options.item;
+        var rows = extract(doc).items;
+        for (var i = 0; i < rows.length; i++) {
+          var row = rows[i]!;
+          if (
+            row.linkIndex !== undefined &&
+            row.linkIndex === target.linkIndex &&
+            row.title === target.title &&
+            row.courseName === target.courseName &&
+            row.section === target.section &&
+            row.dueAt === target.dueAt
+          ) {
+            opened = page.openItem(doc, row.linkIndex);
+            break;
+          }
+        }
       } catch {
         opened = false;
       }
@@ -290,11 +306,13 @@ true;`;
 export function buildOpenItemScript(adapter: SchoolAdapter, options: OpenOptions): string | null {
   const run = functionSource(runOpenItem);
   const controls = functionSource(adapter.createPageControls);
-  if (!run || !controls) return null;
-  return wrap(`  try {
+  const extract = functionSource(adapter.extract);
+  if (!run || !controls || !extract) return null;
+  return wrap(`  if (location.origin + location.pathname !== ${JSON.stringify(adapter.startUrl)}) return;
+  try {
     var run = (${run});
     var controls = (${controls})();
-    run(document, controls, post, ${JSON.stringify(options)});
+    run(document, controls, post, ${JSON.stringify(options)}, (${extract}));
   } catch (e) {
     post({ type: 'detail', index: ${JSON.stringify(options.index)}, detail: null });
   }`);
@@ -308,7 +326,8 @@ export function buildDetailScript(
   const run = functionSource(runDetailRead);
   const extract = functionSource(adapter.extractDetail);
   if (!run || !extract) return null;
-  return wrap(`  try {
+  return wrap(`  if (location.origin !== ${JSON.stringify(new URL(adapter.startUrl).origin)}) return;
+  try {
     var run = (${run});
     var extract = (${extract});
     run(document, extract, post, ${JSON.stringify(options)});

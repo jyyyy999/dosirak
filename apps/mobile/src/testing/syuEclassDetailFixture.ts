@@ -41,7 +41,7 @@ const REPORT_BODY = `
 
 const REPORT_ROWS =
   row('제목', '가상 기업 분석 보고서') +
-  `<tr><th>게시일</th><td>2026.11.30 오전 10:00</td><th>마감일</th><td>2026.12.10 오후 11:59</td></tr>` +
+  `<tr><th>게시일</th><td>2026.11.30 오전 10:00</td></tr><tr><th>마감일</th><td>2026.12.10 오후 11:59</td></tr>` +
   row('배점', '20') +
   row('점수공개', '공개') +
   row('지각제출', '허용 안 함') +
@@ -93,7 +93,7 @@ export const EXAM_VIEW = detailPage(
 /** 영어 화면의 낸 과제(report_result_form.acl) */
 export const REPORT_RESULT_EN = detailPage(
   row('Title', '[Assignments]가상 성찰일지') +
-    `<tr><th>Posted</th><td>Nov 30, 2026 AM 10:00</td><th>Due Date</th><td>Dec 10, 2026 PM 11:59</td></tr>` +
+    `<tr><th>Posted</th><td>Nov 30, 2026 AM 10:00</td></tr><tr><th>Due Date</th><td>Dec 10, 2026 PM 11:59</td></tr>` +
     row('Points', '10') +
     row('Score Open', 'Open') +
     row('Late Submission', 'Not Allowed') +

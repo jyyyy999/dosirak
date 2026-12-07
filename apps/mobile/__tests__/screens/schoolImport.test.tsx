@@ -56,7 +56,7 @@ beforeEach(() => {
 });
 
 describe('학교에서 과제 가져오기', () => {
-  it('메인에 도착하면 읽고, 고른 과제만 넣는다', async () => {
+  it('메인에서 눌러 읽고, 고른 과제만 넣는다', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     const { calls } = mockApi({
       'POST /assignments/import': { created: [{ id: 1 }], skipped: 1 },
@@ -70,6 +70,8 @@ describe('학교에서 과제 가져오기', () => {
     expect(screen.getByTestId('school-url')).toHaveTextContent(/login_form\.acl/);
 
     await loaded(MAIN);
+    expect(mockWeb.injected).toHaveLength(0);
+    await fireEvent.press(screen.getByTestId('read-now'));
     expect(mockWeb.injected).toHaveLength(1);
     expect(mockWeb.injected[0]).toContain('schedule_view_list_form');
 
@@ -132,46 +134,27 @@ describe('학교에서 과제 가져오기', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/timetable');
   });
 
-  it('로그인 전이면 기다렸다가 다시 메인에 오면 읽는다', async () => {
-    mockApi({});
-    await renderScreen(<SchoolImportScreen />);
-    await loaded(MAIN);
-    await message({ type: 'not-ready' });
-    expect(screen.getByText('로그인하면 일정 목록을 자동으로 읽어요')).toBeOnTheScreen();
-    await loaded(MAIN);
-    expect(mockWeb.injected).toHaveLength(2);
-  });
-
   it.each([
     ['읽기 실패', { type: 'error', reason: 'list-not-found' }],
     ['0개', { type: 'result', items: [], skipped: 0, pages: 2 }],
-  ])(
-    '자동 읽기가 %s면 웹뷰에 남고, "일정 읽기"로 다시 실패하면 대체 안내를 보여 준다',
-    async (_, data) => {
-      mockApi({});
-      await renderScreen(<SchoolImportScreen />);
-      await loaded(MAIN);
-      await message(data);
-      // 자동 읽기 실패는 웹뷰를 가리지 않는다(로그인할 수 있어야 한다).
-      expect(screen.queryByTestId('import-failed')).toBeNull();
-      expect(screen.getByTestId('mock-webview')).toBeOnTheScreen();
-      expect(screen.getByText(/일정 목록을 아직 못 찾았어요/)).toBeOnTheScreen();
+  ])('직접 읽기에서 %s면 학교 화면으로 돌아갈 수 있다', async (_, data) => {
+    mockApi({});
+    await renderScreen(<SchoolImportScreen />);
+    await loaded(MAIN);
+    expect(mockWeb.injected).toHaveLength(0);
+    await fireEvent.press(screen.getByTestId('read-now'));
+    await message(data);
+    expect(screen.getByTestId('import-failed')).toHaveTextContent(
+      /화면을 못 읽었어요\. 일정 목록을 스크린샷으로 넣어주세요/,
+    );
+    expect(screen.getByTestId('import-fail-reason')).toHaveTextContent(
+      data.type === 'error' ? /list-not-found/ : /empty/,
+    );
 
-      await fireEvent.press(screen.getByTestId('read-now'));
-      expect(mockWeb.injected).toHaveLength(2);
-      await message(data);
-      expect(screen.getByTestId('import-failed')).toHaveTextContent(
-        /화면을 못 읽었어요\. 일정 목록을 스크린샷으로 넣어주세요/,
-      );
-      expect(screen.getByTestId('import-fail-reason')).toHaveTextContent(
-        data.type === 'error' ? /list-not-found/ : /empty/,
-      );
-
-      await fireEvent.press(screen.getByTestId('back-to-school'));
-      expect(screen.queryByTestId('import-failed')).toBeNull();
-      expect(screen.getByText('일정 읽기')).toBeOnTheScreen();
-    },
-  );
+    await fireEvent.press(screen.getByTestId('back-to-school'));
+    expect(screen.queryByTestId('import-failed')).toBeNull();
+    expect(screen.getByText('일정 읽기')).toBeOnTheScreen();
+  });
 
   it('일정 화면이 아닐 때 "일정 읽기"를 누르면 첫 화면을 다시 불러 도착하면 읽는다', async () => {
     mockApi({});
@@ -204,6 +187,7 @@ describe('학교에서 과제 가져오기', () => {
     await message({ type: 'error', reason: 'exception' });
     expect(screen.queryByTestId('import-failed')).toBeNull();
     await loaded(MAIN);
+    await fireEvent.press(screen.getByTestId('read-now'));
     await message({ type: 'error', reason: 'exception' }, 'https://evil.example.com/');
     expect(screen.queryByTestId('import-failed')).toBeNull();
     expect(screen.getByText('일정 목록을 읽는 중…')).toBeOnTheScreen();
@@ -265,6 +249,7 @@ describe('과제 상세 읽기', () => {
     });
     await renderScreen(<SchoolImportScreen />);
     await loaded(MAIN);
+    await fireEvent.press(screen.getByTestId('read-now'));
     await message({ type: 'result', pages: 2, skipped: 0, items: listItems() });
 
     // 이번 달 과제 2개만 상세를 읽는다. 먼저 목록 화면으로 돌아간다.
@@ -312,18 +297,18 @@ describe('과제 상세 읽기', () => {
       title: '가상 보고서',
       kind: 'report',
       description: reportDetail.description,
-      fields: reportDetail.fields,
-      attachments: ['가짜_양식.hwp'],
+      details_json: { fields: reportDetail.fields, attachments: ['가짜_양식.hwp'] },
       source: 'syu-eclass',
     });
     expect(body.items[1]).not.toHaveProperty('kind');
     expect(body.items[1]).not.toHaveProperty('description');
   });
 
-  it('"건너뛰기"를 누르면 읽은 데까지 미리보기로 간다', async () => {
+  it('"건너뛰기"를 누르면 목록 정보만으로 미리보기로 간다', async () => {
     mockApi({});
     await renderScreen(<SchoolImportScreen />);
     await loaded(MAIN);
+    await fireEvent.press(screen.getByTestId('read-now'));
     await message({ type: 'result', pages: 2, skipped: 0, items: listItems() });
     await loaded(MAIN);
     await loaded(DETAIL);
@@ -333,9 +318,9 @@ describe('과제 상세 읽기', () => {
     );
     await fireEvent.press(screen.getByTestId('skip-details'));
     expect(screen.getByText('과제 3개')).toBeOnTheScreen();
-    // 제출 시각이 있으면 제출로 보고 처음 체크를 끈다.
-    expect(screen.getByLabelText('가상 보고서 넣기')).not.toBeChecked();
-    expect(screen.getByLabelText('가상 보고서 내용 보기')).toBeOnTheScreen();
+    // 상세 읽기를 취소하면 처음 목록의 미제출 상태를 쓴다.
+    expect(screen.getByLabelText('가상 보고서 넣기')).toBeChecked();
+    expect(screen.queryByLabelText('가상 보고서 내용 보기')).toBeNull();
     const injectedBefore = mockWeb.injected.length;
     jest.advanceTimersByTime(60_000);
     expect(mockWeb.injected).toHaveLength(injectedBefore); // 더 열지 않는다

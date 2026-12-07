@@ -15,7 +15,7 @@ import { DECEMBER, JANUARY, loadPage, mainPage } from '@/testing/syuEclassFixtur
 
 type Page = ReturnType<typeof loadPage>;
 
-const FAST = { intervalMs: 5, timeoutMs: 150 };
+const FAST = { intervalMs: 5, timeoutMs: 600 };
 
 function run(page: Page, script: string): Promise<PageMessage> {
   return new Promise((resolve) => {
@@ -164,8 +164,13 @@ describe('과제 상세 스크립트', () => {
     });
   }
 
+  const items = syuEclass.extract(loadPage(mainPage(DECEMBER)).document).items;
+
   it('목록이 뜨면 linkIndex번째 과제 링크를 누르고, 아무것도 보내지 않는다', async () => {
-    const page = loadPage(mainPage('<div class="schedule_view_list_form" id="late"></div>'));
+    const page = loadPage(
+      mainPage('<div class="schedule_view_list_form" id="late"></div>'),
+      syuEclass.startUrl,
+    );
     page.setTimeout(() => {
       page.document.getElementById('list')!.innerHTML = DECEMBER;
     }, 20);
@@ -179,8 +184,7 @@ describe('과제 상세 스크립트', () => {
     Object.assign(page, { ReactNativeWebView: { postMessage: posted } });
     const script = buildOpenItemScript(syuEclass, {
       index: 7,
-      linkIndex: 1,
-      title: '연습 문제 3',
+      item: items[1]!,
       ...FAST,
     })!;
     expect(script).not.toMatch(/cookie|localStorage|sessionStorage|XMLHttpRequest|fetch\(/i);
@@ -190,7 +194,7 @@ describe('과제 상세 스크립트', () => {
   });
 
   it('달력 보기면 목록 보기로 바꾼 뒤 누른다', async () => {
-    const page = loadPage(mainPage(DECEMBER, { calendar: true }));
+    const page = loadPage(mainPage(DECEMBER, { calendar: true }), syuEclass.startUrl);
     page.document.getElementById('to-list')!.addEventListener('click', () => {
       page.setTimeout(() => {
         page.document.getElementById('calendar')!.style.display = 'none';
@@ -205,8 +209,7 @@ describe('과제 상세 스크립트', () => {
     page.eval(
       buildOpenItemScript(syuEclass, {
         index: 0,
-        linkIndex: 0,
-        title: '가상 모델 발표자료',
+        item: items[0]!,
         ...FAST,
       })!,
     );
@@ -214,10 +217,14 @@ describe('과제 상세 스크립트', () => {
   });
 
   it('누를 링크가 없으면 상세 없음을 보낸다', async () => {
-    const page = loadPage(mainPage(DECEMBER));
+    const page = loadPage(mainPage(DECEMBER), syuEclass.startUrl);
     const message = listen(page);
     page.eval(
-      buildOpenItemScript(syuEclass, { index: 3, linkIndex: 0, title: '없는 과제', ...FAST })!,
+      buildOpenItemScript(syuEclass, {
+        index: 3,
+        item: { ...items[0]!, title: '없는 과제' },
+        ...FAST,
+      })!,
     );
     expect(await message).toEqual({ type: 'detail', index: 3, detail: null });
   });

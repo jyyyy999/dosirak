@@ -216,8 +216,7 @@ describe('과제 상세', () => {
       source: 'syu-eclass',
       kind: 'report',
       description: '첫 줄\n\n둘째 줄',
-      fields: detail.fields,
-      attachments: ['가짜_양식.hwp'],
+      details_json: { fields: detail.fields, attachments: ['가짜_양식.hwp'] },
       submitted_at: '2026-12-05T15:20:00+09:00',
     });
     expect(request.items[1]).toEqual({

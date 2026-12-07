@@ -140,7 +140,9 @@ export function extractSyuEclass(doc: ParentNode): ExtractResult {
   var items: ExtractResult['items'] = [];
   var skipped = 0;
   // 과제 링크 순번. createSyuEclassControls의 openItem과 같은 순서(목록 틀 → 자식 순)로 센다.
-  var links = 0;
+  var links = doc.querySelectorAll(
+    '.schedule_view_list_form > .schedule_view_detail_box a.site-link',
+  );
   var forms = doc.querySelectorAll('.schedule_view_list_form');
   for (var f = 0; f < forms.length; f++) {
     var children = (forms[f] as Element).children;
@@ -151,8 +153,7 @@ export function extractSyuEclass(doc: ParentNode): ExtractResult {
         if (pending) skipped++;
         pending = el;
       } else if (has(el, DETAIL)) {
-        var linkIndex = links;
-        if (el.querySelector('a.site-link')) links++;
+        var linkIndex = Array.prototype.indexOf.call(links, el.querySelector('a.site-link'));
         var parsed = pending ? parsePair(pending, el, linkIndex) : null;
         if (parsed) items.push(parsed);
         else skipped++;
@@ -179,14 +180,14 @@ export function extractSyuEclassDetail(doc: ParentNode, path: string): ImportDet
   'show source';
   var MAX_FIELDS = 12;
   var MAX_VALUE = 200;
-  var MAX_LABEL = 50;
+  var MAX_LABEL = 200;
   var MAX_DESCRIPTION = 4000;
   var MAX_FILES = 10;
   // [표준 라벨, 공백·콜론을 뺀 소문자 라벨 모양]. 위에서부터 맞춰 본다("지각제출"을 "제출방식"보다 먼저).
   var LABELS: [string, RegExp][] = [
     [
       '제출일시',
-      /^(제출일시|제출일자|제출시간|제출일|submi(t|tted|ssion)(date|time|datetime|dateandtime|on)|dateofsubmission)$/,
+      /^(제출일시|제출일자|제출시간|제출일|submi(t|tted|ssion)(date|time|datetime|dateandtime|date\/time|on|at)|datesubmitted|timesubmitted|dateofsubmission)$/,
     ],
     ['지각제출', /^(지각제출|지각제출허용|지각제출여부|late(submission|submit)(allowed)?)$/],
     ['제출방식', /^(제출방식|제출방법|제출형태|submission(type|method)?|submit(type|method))$/],
@@ -225,14 +226,11 @@ export function extractSyuEclassDetail(doc: ParentNode, path: string): ImportDet
   else if (/^\/ilos\/st\/course\/project_view_form\.acl$/.test(path)) kind = 'project';
   else if (/^\/ilos\/st\/course\/test_view_form\.acl$/.test(path)) kind = 'exam';
   if (!kind) return null;
-  var table = doc.querySelector('table.bbsview');
+  var table = doc.querySelector<HTMLTableElement>('table.bbsview');
   if (!table) return null;
 
   function clean(el: Element | null): string {
     return el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '';
-  }
-  function has(el: Element, name: string): boolean {
-    return (' ' + (el.getAttribute('class') || '') + ' ').indexOf(' ' + name + ' ') >= 0;
   }
   function tag(el: Element): string {
     return (el.tagName || '').toUpperCase();
@@ -245,28 +243,6 @@ export function extractSyuEclassDetail(doc: ParentNode, path: string): ImportDet
     for (var i = 0; i < LABELS.length; i++) if (LABELS[i]![1].test(key)) return LABELS[i]![0];
     return '';
   }
-  /** table의 직계 행만(:scope > tbody > tr). 본문 안 표의 행은 섞지 않는다. */
-  function directRows(t: Element): Element[] {
-    var out: Element[] = [];
-    var kids = t.children;
-    for (var i = 0; i < kids.length; i++) {
-      var name = tag(kids[i]!);
-      if (name === 'TR') out.push(kids[i]!);
-      else if (name === 'TBODY' || name === 'THEAD' || name === 'TFOOT') {
-        var rows = kids[i]!.children;
-        for (var r = 0; r < rows.length; r++) if (tag(rows[r]!) === 'TR') out.push(rows[r]!);
-      }
-    }
-    return out;
-  }
-  function cellsOf(row: Element): Element[] {
-    var out: Element[] = [];
-    for (var i = 0; i < row.children.length; i++) {
-      var name = tag(row.children[i]!);
-      if (name === 'TH' || name === 'TD') out.push(row.children[i]!);
-    }
-    return out;
-  }
   /** 줄바꿈을 살린 글자. 스크립트·스타일은 뺀다. */
   function textOf(root: Element): string {
     // 문단처럼 위아래를 띄우는 요소와, 줄만 바꾸는 요소(표 행·목록 항목)
@@ -277,7 +253,7 @@ export function extractSyuEclassDetail(doc: ParentNode, path: string): ImportDet
       for (var i = 0; i < node.childNodes.length; i++) {
         var child = node.childNodes[i]!;
         if (child.nodeType === 3) {
-          parts.push((child.nodeValue || '').replace(/\s+/g, ' '));
+          parts.push((child.nodeValue || '').replace(/[^\S\n]+/g, ' '));
           continue;
         }
         if (child.nodeType !== 1) continue;
@@ -337,7 +313,7 @@ export function extractSyuEclassDetail(doc: ParentNode, path: string): ImportDet
     if (mo < 1 || mo > 12 || d < 1 || d > last) return undefined;
     var rest = s.slice(m.index + m[0].length);
     var t =
-      /^\s*(오전|오후|AM|PM|am|pm)?\s*(\d{1,2})\s*:\s*(\d{2})(?:\s*:\s*\d{2})?\s*(AM|PM|am|pm)?/.exec(
+      /^\s*(오전|오후|AM|PM|am|pm)?\s*(\d{1,2})\s*:\s*(\d{2})(?:\s*:\s*(\d{2}))?\s*(AM|PM|am|pm)?/.exec(
         rest,
       );
     var h = 0;
@@ -345,15 +321,28 @@ export function extractSyuEclassDetail(doc: ParentNode, path: string): ImportDet
     if (t) {
       h = Number(t[2]);
       min = Number(t[3]);
-      var half = (t[1] || t[4] || '').toUpperCase();
+      var half = (t[1] || t[5] || '').toUpperCase();
       if (half) {
         if (h < 1 || h > 12) return undefined;
         if (half === '오후' || half === 'PM') h = h === 12 ? 12 : h + 12;
         else h = h === 12 ? 0 : h;
       }
-      if (h > 23 || min > 59) return undefined;
+      if (h > 23 || min > 59 || Number(t[4] || 0) > 59) return undefined;
     }
-    return y + '-' + pad(mo) + '-' + pad(d) + 'T' + pad(h) + ':' + pad(min) + ':00+09:00';
+    return (
+      y +
+      '-' +
+      pad(mo) +
+      '-' +
+      pad(d) +
+      'T' +
+      pad(h) +
+      ':' +
+      pad(min) +
+      ':' +
+      ((t && t[4]) || '00') +
+      '+09:00'
+    );
   }
 
   var fields: ImportDetail['fields'] = [];
@@ -361,51 +350,34 @@ export function extractSyuEclassDetail(doc: ParentNode, path: string): ImportDet
   var description = '';
   var hasDescription = false;
   var submittedAt: string | undefined;
-  var rows = directRows(table);
-  var stop = false;
-  for (var r = 0; r < rows.length && !stop; r++) {
-    var cells = cellsOf(rows[r]!);
-    for (var c = 0; c < cells.length; c++) {
-      var cell = cells[c]!;
-      if (tag(cell) === 'TD' && has(cell, 'textviewer')) {
-        // 본문. "제출일시" 앞의 첫 본문만 과제 설명이다.
-        if (!hasDescription) {
-          description = textOf(cell);
-          hasDescription = true;
-        }
-        continue;
+  for (var r = 0; r < table.rows.length; r++) {
+    var cells = table.rows[r]!.cells;
+    var first = cells[0];
+    if (!first) continue;
+    if (cells.length === 1 && first.matches('td.textviewer') && !hasDescription) {
+      description = textOf(first);
+      hasDescription = true;
+      continue;
+    }
+    if (tag(first) !== 'TH') continue;
+    var raw = clean(first);
+    var label = canonical(raw);
+    var valueCell = cells[1];
+    if (label === '제출일시') {
+      if (cells.length === 2 && valueCell && tag(valueCell) === 'TD')
+        submittedAt = parseWhen(clean(valueCell));
+      break;
+    }
+    if (!raw || cells.length !== 2 || !valueCell || tag(valueCell) !== 'TD') continue;
+    if (raw.indexOf('첨부') >= 0 || /attach/i.test(raw)) {
+      var anchors = valueCell.querySelectorAll('a');
+      for (var a = 0; a < anchors.length && attachments.length < MAX_FILES; a++) {
+        var name = clean(anchors[a]!).slice(0, MAX_VALUE);
+        if (name && attachments.indexOf(name) < 0) attachments.push(name);
       }
-      var next = cells[c + 1];
-      if (tag(cell) !== 'TH' || !next || tag(next) !== 'TD') continue;
-      c++;
-      var raw = clean(cell);
-      if (!raw) continue;
-      var label = canonical(raw);
-      if (label === '제출일시') {
-        // 여기부터 아래는 사용자가 낸 답안이다. 제출 시각만 쓰고 더 읽지 않는다.
-        submittedAt = parseWhen(clean(next));
-        stop = true;
-        break;
-      }
-      if (raw.indexOf('첨부') >= 0 || /attach/i.test(raw)) {
-        var anchors = next.querySelectorAll('a');
-        for (var a = 0; a < anchors.length && attachments.length < MAX_FILES; a++) {
-          var name = clean(anchors[a]!).slice(0, MAX_VALUE);
-          if (name && attachments.indexOf(name) < 0) attachments.push(name);
-        }
-        continue;
-      }
-      if (has(next, 'textviewer')) {
-        if (!hasDescription) {
-          description = textOf(next);
-          hasDescription = true;
-        }
-        continue;
-      }
-      var value = clean(next).slice(0, MAX_VALUE);
-      if (value && fields.length < MAX_FIELDS) {
-        fields.push({ label: (label || raw).slice(0, MAX_LABEL), value: value });
-      }
+    } else if (fields.length < MAX_FIELDS) {
+      var value = clean(valueCell).slice(0, MAX_VALUE);
+      if (value) fields.push({ label: (label || raw).slice(0, MAX_LABEL), value: value });
     }
   }
   var detail: ImportDetail = {
@@ -460,39 +432,6 @@ export function createSyuEclassControls(): PageControls {
   }
   function lists(doc: Document): NodeListOf<Element> {
     return doc.querySelectorAll('.schedule_view_list_form');
-  }
-  function hasClass(el: Element, name: string): boolean {
-    return (' ' + (el.getAttribute('class') || '') + ' ').indexOf(' ' + name + ' ') >= 0;
-  }
-  function titleOf(box: Element | null): string {
-    if (!box) return '';
-    var spans = box.querySelectorAll('div > span');
-    for (var i = 0; i < spans.length; i++) {
-      if (hasClass(spans[i]!, 'schedule_view_title')) continue;
-      var t = (spans[i]!.textContent || '').replace(/\s+/g, ' ').trim();
-      if (t) return t;
-    }
-    return '';
-  }
-  /** 과제 링크와 그 제목. extractSyuEclass의 linkIndex와 같은 순서다. */
-  function siteLinks(doc: Document): { link: HTMLElement; title: string }[] {
-    var out: { link: HTMLElement; title: string }[] = [];
-    var forms = lists(doc);
-    for (var f = 0; f < forms.length; f++) {
-      var kids = forms[f]!.children;
-      var pending: Element | null = null;
-      for (var k = 0; k < kids.length; k++) {
-        var el = kids[k]!;
-        if (hasClass(el, 'schedule_view_list_box')) {
-          pending = el;
-        } else if (hasClass(el, 'schedule_view_detail_box')) {
-          var link = el.querySelector('a.site-link') as HTMLElement | null;
-          if (link) out.push({ link: link, title: titleOf(pending) });
-          pending = null;
-        }
-      }
-    }
-    return out;
   }
   return {
     hasSchedule: function (doc: Document): boolean {
@@ -552,13 +491,11 @@ export function createSyuEclassControls(): PageControls {
         'frame=' + doc.querySelectorAll('iframe, frame').length,
       ].join(' ');
     },
-    openItem: function (doc: Document, index: number, title?: string): boolean {
-      var found = siteLinks(doc);
-      var target: HTMLElement | null = null;
-      if (found[index] && (!title || found[index]!.title === title)) target = found[index]!.link;
-      for (var i = 0; !target && title && i < found.length; i++) {
-        if (found[i]!.title === title) target = found[i]!.link;
-      }
+    openItem: function (doc: Document, index: number): boolean {
+      var links = doc.querySelectorAll<HTMLElement>(
+        '.schedule_view_list_form > .schedule_view_detail_box a.site-link',
+      );
+      var target = links[index];
       if (!target) return false;
       // 링크의 onclick 스크립트가 과목방을 거쳐 상세 화면으로 보낸다.
       target.click();

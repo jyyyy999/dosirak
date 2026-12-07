@@ -29,7 +29,7 @@ describe('과제 화면의 학교 과제 내용', () => {
           id: 1,
           kind: 'report',
           description: '가상 기업을 골라 분석하세요.\n분량: A4 2쪽',
-          details: {
+          details_json: {
             fields: [
               { label: '제목', value: '가상 기업 분석 보고서' },
               { label: '배점', value: '20' },

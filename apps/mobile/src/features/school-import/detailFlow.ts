@@ -11,21 +11,19 @@ import type { ImportDetail, ImportItem } from './types';
 export const MAX_DETAILS = 15;
 /** 한 과제(목록 → 상세 → 읽기)에 주는 시간 */
 export const DETAIL_TIMEOUT_MS = 20_000;
-/** 상세 화면이 아닌 곳에 도착한 뒤 더 움직이지 않으면 상세 없음으로 보는 시간 */
-export const DETAIL_SETTLE_MS = 5_000;
 
 /**
  * 상세를 읽을 항목 번호. 처음 화면의 달(page 0)에 있는 과제만 읽는다:
  * 다음 달 목록의 과제는 다음 달로 넘겨야 누를 수 있어서 목록 정보만 저장한다.
  */
-export function detailTargets(items: ImportItem[], max: number = MAX_DETAILS): number[] {
+export function detailTargets(items: ImportItem[]): number[] {
   const targets: number[] = [];
   items.forEach((item, index) => {
     if (item.kind === 'assignment' && item.page === 0 && item.linkIndex !== undefined) {
       targets.push(index);
     }
   });
-  return targets.slice(0, max);
+  return targets.slice(0, MAX_DETAILS);
 }
 
 /** 읽은 상세를 항목에 붙인다. 제출 시각이 있으면 '제출'로 본다. */
@@ -53,7 +51,6 @@ export type DetailReaderHost = {
   onProgress(current: number, total: number): void;
   onDone(details: Map<number, ImportDetail>): void;
   timeoutMs?: number;
-  settleMs?: number;
 };
 
 type Step = 'to-list' | 'opened' | 'reading';
@@ -64,7 +61,6 @@ export class DetailReader {
   private finished = false;
   private readonly details = new Map<number, ImportDetail>();
   private itemTimer: ReturnType<typeof setTimeout> | null = null;
-  private settleTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly targets: number[],
@@ -91,7 +87,6 @@ export class DetailReader {
   /** 웹뷰가 페이지를 다 불러왔을 때 */
   loadEnd(url: string): void {
     if (this.finished) return;
-    this.clearSettle();
     const index = this.targets[this.pos]!;
     if (this.step === 'to-list' && this.host.isReadyPage(url)) {
       const script = this.host.openScript(index);
@@ -100,29 +95,29 @@ export class DetailReader {
       this.host.inject(script);
       return;
     }
-    if (this.step !== 'reading' && this.host.isDetailPage(url)) {
+    if (this.step === 'opened' && this.host.isDetailPage(url)) {
       const script = this.host.detailScript(index);
       if (!script) return this.next();
       this.step = 'reading';
       this.host.inject(script);
       return;
     }
-    if (this.step === 'opened') {
-      // 과목방처럼 거쳐 가는 화면이거나 상세가 없는 화면. 더 움직이지 않으면 상세 없이 넘어간다.
-      this.settleTimer = setTimeout(() => this.next(), this.host.settleMs ?? DETAIL_SETTLE_MS);
-    }
   }
 
   /** 웹뷰가 보낸 상세 결과. 지금 읽는 항목이 아니면 무시한다(늦게 온 메시지). */
   message(index: number, detail: ImportDetail | null): void {
     if (this.finished || index !== this.targets[this.pos]) return;
+    if (this.step === 'to-list' || (detail && this.step !== 'reading')) return;
     if (detail) this.details.set(index, detail);
     this.next();
   }
 
-  /** 사용자가 "건너뛰기"를 눌렀을 때: 읽은 데까지만 쓴다. */
+  /** 사용자가 "건너뛰기"를 눌렀을 때: 목록 정보로 미리보기를 연다. */
   skip(): void {
-    if (!this.finished) this.finish();
+    if (!this.finished) {
+      this.details.clear();
+      this.finish();
+    }
   }
 
   /** 화면을 떠날 때 */
@@ -154,13 +149,7 @@ export class DetailReader {
     this.host.onDone(new Map(this.details));
   }
 
-  private clearSettle(): void {
-    if (this.settleTimer) clearTimeout(this.settleTimer);
-    this.settleTimer = null;
-  }
-
   private clearTimers(): void {
-    this.clearSettle();
     if (this.itemTimer) clearTimeout(this.itemTimer);
     this.itemTimer = null;
   }

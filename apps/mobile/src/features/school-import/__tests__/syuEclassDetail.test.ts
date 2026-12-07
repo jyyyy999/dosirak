@@ -11,6 +11,8 @@ import {
   REPORT_RESULT_EN,
   REPORT_VIEW,
 } from '@/testing/syuEclassDetailFixture';
+import { buildDetailScript, buildOpenItemScript } from '../pageScript';
+import { detailTargets } from '../detailFlow';
 import { DECEMBER, loadPage, mainPage } from '@/testing/syuEclassFixture';
 
 const load = (html: string): Document => loadPage(html).document;
@@ -151,18 +153,51 @@ describe('상세 화면 훅', () => {
     expect(syuEclass.backToList()).toBe(syuEclass.startUrl);
   });
 
-  it('openItem: index번째 과제 링크를 누르고, 제목이 다르면 같은 제목의 링크를 찾는다', () => {
+  it('openItem: index번째 과제 링크를 누른다', () => {
     const doc = load(mainPage(DECEMBER));
     const clicked: number[] = [];
     doc
       .querySelectorAll('a.site-link')
       .forEach((a, i) => a.addEventListener('click', () => clicked.push(i)));
     const controls = createSyuEclassControls();
-    expect(controls.openItem(doc, 1, '연습 문제 3')).toBe(true);
-    expect(controls.openItem(doc, 0, '조별 보고서')).toBe(true); // 순서가 바뀌었어도 제목으로
+    expect(controls.openItem(doc, 1)).toBe(true);
     expect(controls.openItem(doc, 2)).toBe(true);
-    expect(controls.openItem(doc, 0, '없는 과제')).toBe(false);
     expect(controls.openItem(doc, 9)).toBe(false);
-    expect(clicked).toEqual([1, 2, 2]);
+    expect(clicked).toEqual([1, 2]);
   });
+});
+
+it('주입 스크립트가 같은 과목·제목·마감의 링크를 한 번 누르고 영어 제출 경계에서 멈춘다', () => {
+  const page = loadPage(mainPage(DECEMBER), syuEclass.startUrl);
+  const item = syuEclass.extract(page.document).items[1]!;
+  const click = jest.fn((event: Event) => event.preventDefault());
+  page.document.querySelectorAll('a.site-link')[1]!.addEventListener('click', click);
+  const postMessage = jest.fn();
+  Object.assign(page, { ReactNativeWebView: { postMessage } });
+  page.eval(
+    buildOpenItemScript(syuEclass, { index: 1, item: { ...item, courseName: '다른 과목' } })!,
+  );
+  expect(click).not.toHaveBeenCalled();
+  page.eval(buildOpenItemScript(syuEclass, { index: 1, item })!);
+  expect(click).toHaveBeenCalledTimes(1);
+  page.close();
+
+  const detailPage = loadPage(
+    REPORT_RESULT_EN.replace('Submission Date', 'Submitted At').replace('03:20', '03:20:45'),
+    new URL(PATH.reportResult, syuEclass.startUrl).href,
+  );
+  Object.assign(detailPage, { ReactNativeWebView: { postMessage } });
+  detailPage.eval(buildDetailScript(syuEclass, { index: 1 })!);
+  const data = postMessage.mock.lastCall![0];
+  expect(JSON.parse(data).detail.submittedAt).toBe('2026-12-05T15:20:45+09:00');
+  expect(data).not.toContain('답안');
+  detailPage.close();
+});
+
+it('이번 달 과제 중 최대 15개만 상세를 연다', () => {
+  const item = syuEclass.extract(load(mainPage(DECEMBER))).items[0]!;
+  const rows = Array.from({ length: 20 }, (_, i) => ({ ...item, page: 0, linkIndex: i }));
+  expect(detailTargets([{ ...item, page: 1 }, ...rows])).toEqual(
+    Array.from({ length: 15 }, (_, i) => i + 1),
+  );
 });

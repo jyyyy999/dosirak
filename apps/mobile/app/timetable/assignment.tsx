@@ -164,8 +164,8 @@ export default function AssignmentEditScreen() {
 
 /** 학교 가져오기로 읽은 과제 내용(설명·항목·첨부 이름). 없으면 아무것도 그리지 않는다. */
 function SchoolDetails({ assignment }: { assignment: Assignment }) {
-  const fields = visibleFields(assignment.details?.fields);
-  const attachments = assignment.details?.attachments ?? [];
+  const fields = visibleFields(assignment.details_json?.fields);
+  const attachments = assignment.details_json?.attachments ?? [];
   const kind = detailKindLabel(assignment.kind);
   const rows = [
     ...(kind ? [{ label: '종류', value: kind }] : []),

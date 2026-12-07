@@ -132,8 +132,10 @@ def test_import_validates_input(me: Device, emit: AsyncMock) -> None:
 DETAIL = {
     "kind": "report",
     "description": "가짜 보고서 안내\n\n분량: A4 2쪽",
-    "fields": [{"label": "배점", "value": "10"}, {"label": "제출방식", "value": "파일 제출"}],
-    "attachments": ["가짜_양식.hwp"],
+    "details_json": {
+        "fields": [{"label": "배점", "value": "10"}, {"label": "제출방식", "value": "파일 제출"}],
+        "attachments": ["가짜_양식.hwp"],
+    },
     "submitted_at": "2026-12-05T15:20:00+09:00",
     "source": "syu-eclass",
 }
@@ -145,7 +147,7 @@ def test_import_saves_details_and_returns_them(me: Device, emit: AsyncMock) -> N
     created = response.json()["created"][0]
     assert created["kind"] == "report"
     assert created["description"] == "가짜 보고서 안내\n\n분량: A4 2쪽"  # 줄바꿈 유지
-    assert created["details"] == {
+    assert created["details_json"] == {
         "fields": [{"label": "배점", "value": "10"}, {"label": "제출방식", "value": "파일 제출"}],
         "attachments": ["가짜_양식.hwp"],
     }
@@ -154,7 +156,7 @@ def test_import_saves_details_and_returns_them(me: Device, emit: AsyncMock) -> N
     assert created["source"] == "syu-eclass"
 
     listed = me.call("GET", "/assignments").json()[0]
-    assert listed["details"] == created["details"]
+    assert listed["details_json"] == created["details_json"]
     one = me.call("GET", f"/assignments/{created['id']}").json()
     assert one["description"] == created["description"]
     # DB를 거친 값도 같은 시각(UTC 저장)
@@ -164,11 +166,11 @@ def test_import_saves_details_and_returns_them(me: Device, emit: AsyncMock) -> N
 def test_import_without_details_keeps_them_empty(me: Device, emit: AsyncMock) -> None:
     created = me.call("POST", "/assignments/import", json={"items": [item()]}).json()["created"][0]
     assert {
-        k: created[k] for k in ("kind", "description", "details", "submitted_at", "source")
+        k: created[k] for k in ("kind", "description", "details_json", "submitted_at", "source")
     } == {
         "kind": None,
         "description": None,
-        "details": None,
+        "details_json": None,
         "submitted_at": None,
         "source": None,
     }
@@ -194,17 +196,22 @@ def test_duplicate_import_fills_only_empty_details(me: Device, emit: AsyncMock) 
     row = me.call("GET", f"/assignments/{first['id']}").json()
     assert row["description"] == "처음 읽은 설명"  # 이미 있는 값은 덮지 않는다
     assert row["kind"] == "report"
-    assert row["details"]["fields"][0] == {"label": "배점", "value": "10"}
-    assert row["details"]["attachments"] == ["가짜_양식.hwp"]
+    assert row["details_json"]["fields"][0] == {"label": "배점", "value": "10"}
+    assert row["details_json"]["attachments"] == ["가짜_양식.hwp"]
     assert row["submitted_at"] is not None
 
     # 다 채워진 뒤에는 다른 항목이 와도 바꾸지 않는다.
     emit.reset_mock()
-    other_fields = {**base, "fields": [{"label": "배점", "value": "99"}], "attachments": ["b.pdf"]}
+    other_fields = {
+        **base,
+        "details_json": {"fields": [{"label": "배점", "value": "99"}], "attachments": ["b.pdf"]},
+    }
     third = me.call("POST", "/assignments/import", json={"items": [other_fields]}).json()
     assert third == {"created": [], "skipped": 1, "updated": 0}
     emit.assert_not_awaited()
-    assert me.call("GET", f"/assignments/{first['id']}").json()["details"] == row["details"]
+    assert (
+        me.call("GET", f"/assignments/{first['id']}").json()["details_json"] == row["details_json"]
+    )
 
 
 def test_duplicate_without_details_only_fills_source(me: Device, emit: AsyncMock) -> None:
@@ -224,12 +231,12 @@ def test_import_detail_length_limits(me: Device, emit: AsyncMock) -> None:
 
     field = {"label": "배점", "value": "10"}
     assert status(description="가" * 4001) == 422
-    assert status(fields=[field] * 13) == 422
-    assert status(fields=[{"label": "배점", "value": "가" * 201}]) == 422
-    assert status(fields=[{"label": "", "value": "10"}]) == 422
-    assert status(attachments=["a.pdf"] * 11) == 422
-    assert status(attachments=["가" * 201]) == 422
-    assert status(attachments=["  "]) == 422
+    assert status(details_json={"fields": [field] * 13}) == 422
+    assert status(details_json={"fields": [{"label": "배점", "value": "가" * 201}]}) == 422
+    assert status(details_json={"fields": [{"label": "", "value": "10"}]}) == 422
+    assert status(details_json={"attachments": ["a.pdf"] * 11}) == 422
+    assert status(details_json={"attachments": ["가" * 201]}) == 422
+    assert status(details_json={"attachments": ["  "]}) == 422
     assert status(kind="quiz") == 422
     assert status(source="Bad Source!") == 422
     assert status(submitted_at="2026-12-05T15:20:00") == 422  # 시간대 없음
@@ -237,8 +244,10 @@ def test_import_detail_length_limits(me: Device, emit: AsyncMock) -> None:
 
     ok = status(
         description="가" * 4000,
-        fields=[{"label": "배점", "value": "가" * 200}] * 12,
-        attachments=["가" * 200] * 10,
+        details_json={
+            "fields": [{"label": "배점", "value": "가" * 200}] * 12,
+            "attachments": ["가" * 200] * 10,
+        },
     )
     assert ok == 200
 
@@ -249,7 +258,7 @@ def test_import_details_are_scoped_to_user(me: Device, other: Device, emit: Asyn
     result = me.call("POST", "/assignments/import", json={"items": [item(**DETAIL)]}).json()
     assert result["skipped"] == 0 and result["updated"] == 0
     theirs = other.call("GET", f"/assignments/{other_row['created'][0]['id']}").json()
-    assert theirs["description"] is None and theirs["details"] is None
+    assert theirs["description"] is None and theirs["details_json"] is None
     mine = result["created"][0]["id"]
     assert other.call("GET", f"/assignments/{mine}").status_code == 404
 

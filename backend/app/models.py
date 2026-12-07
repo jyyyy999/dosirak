@@ -238,7 +238,9 @@ class Assignment(Base):
     # details_json: {"fields": [{"label", "value"}], "attachments": [파일 이름]}
     kind: Mapped[str | None] = mapped_column(String(20), default=None)
     description: Mapped[str | None] = mapped_column(Text, default=None)
-    details_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
+    details_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True), default=None
+    )
     submitted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), default=None)
     source: Mapped[str | None] = mapped_column(String(30), default=None)  # 예: 'syu-eclass'
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
