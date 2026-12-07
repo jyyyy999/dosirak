@@ -89,3 +89,42 @@ def test_push_token_saved_for_current_user(client: TestClient, db: Session) -> N
     assert user is not None
     db.refresh(user)
     assert user.expo_push_token == "ExponentPushToken[abc]"
+
+
+def _auth(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_me_returns_user_and_rejects_unknown(client: TestClient) -> None:
+    body = client.post("/auth/device").json()
+    assert client.get("/auth/me", headers=_auth(body["token"])).json() == {
+        "user_id": body["user_id"]
+    }
+    assert client.get("/auth/me", headers=_auth("nope")).status_code == 401
+
+
+def test_push_token_moves_to_latest_user(client: TestClient, db: Session) -> None:
+    old = client.post("/auth/device").json()
+    new = client.post("/auth/device").json()
+    push = {"expo_push_token": "ExponentPushToken[same-phone]"}
+    assert client.put("/auth/push-token", json=push, headers=_auth(old["token"])).status_code == 204
+    assert client.put("/auth/push-token", json=push, headers=_auth(new["token"])).status_code == 204
+    db.expire_all()
+    assert db.get(User, old["user_id"]).expo_push_token is None  # type: ignore[union-attr]
+    assert db.get(User, new["user_id"]).expo_push_token == push["expo_push_token"]  # type: ignore[union-attr]
+
+
+def test_admin_reissue_reconnects_old_user(client: TestClient, db: Session) -> None:
+    from app.admin import devices
+
+    old = client.post("/auth/device").json()
+    client.post("/auth/device")
+    rows = devices.list_users(db)
+    assert [r["user_id"] for r in rows][-2:] == [old["user_id"], old["user_id"] + 1]
+    assert {"created_at", "push", "agents", "records"} <= set(rows[0])
+
+    code = devices.reissue(db, old["user_id"])
+    assert client.get("/auth/me", headers=_auth(old["token"])).status_code == 401
+    assert client.get("/auth/me", headers=_auth(code)).json() == {"user_id": old["user_id"]}
+    with pytest.raises(SystemExit):
+        devices.reissue(db, 999_999)

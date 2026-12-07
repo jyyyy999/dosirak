@@ -121,7 +121,11 @@ describe('오늘 탭', () => {
   it('날짜·요약, 시간순 타임라인, 출처, 오늘 중 그룹을 보여준다', async () => {
     mockApi({ 'GET /today': today });
     await renderScreen(<TodayScreen />);
-    expect(await screen.findByText('12월 7일 월요일')).toBeOnTheScreen();
+    // 실제 오늘이 12월 7일이면 데이터 전에도 같은 제목이 보이므로, 요약이 뜰 때까지 기다린다.
+    expect(await screen.findByTestId('today-summary')).toHaveTextContent(
+      '남은 일 2개 · 다음 11:00 과제 제출',
+    );
+    expect(screen.getByText('12월 7일 월요일')).toBeOnTheScreen();
     expect(screen.getByTestId('today-summary')).toHaveTextContent(
       '남은 일 2개 · 다음 11:00 과제 제출',
     );

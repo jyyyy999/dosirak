@@ -40,3 +40,8 @@ export async function registerPushToken(): Promise<string | null> {
     return null;
   }
 }
+
+/** 다른 사용자로 다시 연결된 뒤에는 같은 푸시 토큰이라도 다시 보내야 한다. */
+export function forgetRegisteredPushToken(): void {
+  registeredToken = null;
+}

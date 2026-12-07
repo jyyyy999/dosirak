@@ -5,12 +5,13 @@ from time import monotonic
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
+from sqlalchemy import update
 
 from app.config import get_settings
 from app.deps import CurrentUser, DbSession, hash_token, new_device_token
 from app.lunchboxes import default_box
 from app.models import User
-from app.schemas.auth import DeviceAuthResponse, PushTokenUpdate
+from app.schemas.auth import DeviceAuthResponse, DeviceMe, PushTokenUpdate
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -75,8 +76,24 @@ def register_device(
     return DeviceAuthResponse(user_id=user.id, token=token)
 
 
+@router.get("/me", response_model=DeviceMe)
+def read_me(user: CurrentUser) -> DeviceMe:
+    """토큰이 어느 사용자인지 확인한다(기기 코드로 다시 연결할 때 앱이 먼저 확인)."""
+    return DeviceMe(user_id=user.id)
+
+
 @router.put("/push-token", status_code=status.HTTP_204_NO_CONTENT)
 def update_push_token(body: PushTokenUpdate, user: CurrentUser, db: DbSession) -> None:
-    """Expo 푸시 토큰을 저장한다(앱이 알림 권한을 받은 뒤 호출)."""
+    """Expo 푸시 토큰을 저장한다(앱이 알림 권한을 받은 뒤 호출).
+
+    푸시 토큰은 폰 하나에 하나다. 같은 토큰을 가진 다른 사용자(같은 폰에서 예전에
+    만들어진 사용자)에게서는 지운다. 그러지 않으면 화면에 보이지 않는
+    이전 사용자의 알림이 이 폰으로 계속 온다.
+    """
+    db.execute(
+        update(User)
+        .where(User.expo_push_token == body.expo_push_token, User.id != user.id)
+        .values(expo_push_token=None)
+    )
     user.expo_push_token = body.expo_push_token
     db.commit()

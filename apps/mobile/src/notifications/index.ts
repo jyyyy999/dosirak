@@ -29,7 +29,7 @@ export { diffPlan } from './diff';
 export { handleActionPress } from './handleAction';
 export { useNotificationSync, useNotificationTapRouting } from './hooks';
 export { decidePermissionAction } from './permission';
-export { registerPushToken } from './pushToken';
+export { forgetRegisteredPushToken, registerPushToken } from './pushToken';
 export { hasNotificationPermission, requestNotificationPermission } from './requestPermission';
 export { configureNotificationHandler, ensureNotificationChannels } from './setup';
 export { sendNotificationAction } from './sendAction';

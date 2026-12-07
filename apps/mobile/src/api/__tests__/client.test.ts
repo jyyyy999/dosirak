@@ -1,5 +1,14 @@
-import { ApiError, apiFetch, ensureDeviceToken } from '../client';
-import { deviceAuthKey, queryClient } from '../queryClient';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import {
+  ApiError,
+  apiFetch,
+  DeviceLostError,
+  ensureDeviceToken,
+  restoreDevice,
+  startFresh,
+} from '../client';
+import { deviceLostKey, queryClient } from '../queryClient';
 
 const mockStore = new Map<string, string>();
 
@@ -25,7 +34,8 @@ function jsonResponse(status: number, body: unknown): Response {
 
 const fetchMock = jest.fn<Promise<Response>, [string, RequestInit?]>();
 
-beforeEach(() => {
+beforeEach(async () => {
+  await AsyncStorage.clear();
   queryClient.clear();
   mockStore.clear();
   fetchMock.mockReset();
@@ -77,6 +87,49 @@ describe('ensureDeviceToken', () => {
   });
 });
 
+describe('연결이 끊긴 폰', () => {
+  it('예전에 연결된 폰인데 토큰이 없으면 새로 만들지 않는다', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(201, { user_id: 1, token: 'tok-1' }));
+    await ensureDeviceToken();
+    mockStore.clear(); // 폰 저장소에서 토큰만 사라진 상황
+
+    const error = await ensureDeviceToken().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DeviceLostError);
+    expect((error as DeviceLostError).reason).toBe('missing');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('기기 코드는 서버가 알아볼 때만 저장한다', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(401, null))
+      .mockResolvedValueOnce(jsonResponse(200, { user_id: 7 }));
+
+    await expect(restoreDevice(' wrong ')).rejects.toMatchObject({
+      status: 401,
+      message: '기기 코드를 확인해 주세요.',
+    });
+    expect(mockStore.size).toBe(0);
+
+    queryClient.setQueryData(deviceLostKey, 'missing');
+    await expect(restoreDevice(' code-7 ')).resolves.toBe('code-7');
+    expect(fetchMock.mock.calls[1]?.[0]).toMatch(/\/auth\/me$/);
+    expect(authHeader(fetchMock.mock.calls[1])).toBe('Bearer code-7');
+    expect(mockStore.get('dosirak.deviceToken')).toBe('code-7');
+    expect(queryClient.getQueryData(deviceLostKey)).toBeNull();
+  });
+
+  it('새로 시작은 연결 기록을 지우고 새 사용자를 만든다', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(201, { user_id: 1, token: 'tok-1' }))
+      .mockResolvedValueOnce(jsonResponse(201, { user_id: 2, token: 'tok-2' }));
+    await ensureDeviceToken();
+    mockStore.clear();
+
+    await expect(startFresh()).resolves.toBe('tok-2');
+    expect(mockStore.get('dosirak.deviceToken')).toBe('tok-2');
+  });
+});
+
 describe('apiFetch', () => {
   it('Bearer 토큰과 JSON 본문을 보낸다', async () => {
     mockStore.set('dosirak.deviceToken', 'saved');
@@ -93,27 +146,16 @@ describe('apiFetch', () => {
     expect(call?.[1]?.body).toBe(JSON.stringify({ template_key: 'ledger' }));
   });
 
-  it('401이면 토큰을 새로 받아 한 번 재시도한다', async () => {
+  it('401이면 새 사용자를 만들지 않고 연결 끊김으로 알린다', async () => {
     mockStore.set('dosirak.deviceToken', 'stale');
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse(401, { detail: '유효하지 않은 토큰입니다.' }))
-      .mockResolvedValueOnce(jsonResponse(201, { user_id: 2, token: 'fresh' }))
-      .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
+    fetchMock.mockResolvedValueOnce(jsonResponse(401, { detail: '유효하지 않은 토큰입니다.' }));
 
-    await expect(apiFetch('/agents')).resolves.toEqual({ ok: true });
-    expect(authHeader(fetchMock.mock.calls[2])).toBe('Bearer fresh');
-    expect(mockStore.get('dosirak.deviceToken')).toBe('fresh');
-  });
-
-  it('토큰 재발급에 초대 코드가 필요하면 첫 화면으로 돌아간다', async () => {
-    mockStore.set('dosirak.deviceToken', 'stale');
-    queryClient.setQueryData(deviceAuthKey, 'stale');
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse(401, null))
-      .mockResolvedValueOnce(jsonResponse(403, { detail: '초대 코드를 확인해 주세요.' }));
-
-    await expect(apiFetch('/agents')).rejects.toMatchObject({ status: 403 });
-    expect(queryClient.getQueryData(deviceAuthKey)).toBeNull();
+    const error = await apiFetch('/agents').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DeviceLostError);
+    expect((error as DeviceLostError).reason).toBe('rejected');
+    expect(fetchMock).toHaveBeenCalledTimes(1); // /auth/device를 부르지 않는다
+    expect(mockStore.get('dosirak.deviceToken')).toBe('stale'); // 토큰을 지우지 않는다
+    expect(queryClient.getQueryData(deviceLostKey)).toBe('rejected');
   });
 
   it('실패 응답은 detail을 담은 ApiError를 던진다', async () => {

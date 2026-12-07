@@ -10,3 +10,9 @@ class DeviceAuthResponse(BaseModel):
 
 class PushTokenUpdate(BaseModel):
     expo_push_token: str = Field(min_length=1, max_length=255)
+
+
+class DeviceMe(BaseModel):
+    """현재 토큰의 사용자."""
+
+    user_id: int
