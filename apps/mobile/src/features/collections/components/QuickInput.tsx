@@ -6,6 +6,7 @@
  * 녹음(expo-audio, m4a 모노 16kHz·32kbps, 최대 3시간) → 파일 읽기 → 업로드(진행률) → 서버가
  * 받아쓰기·요약·저장(steps). 긴 녹음은 단계와 경과 시간을 보여준다.
  */
+import IconMicrophone from '@tabler/icons-react-native/IconMicrophone';
 import { useQueryClient } from '@tanstack/react-query';
 import type { RecordingOptions } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
@@ -17,6 +18,7 @@ import { Banner, Card } from '@/components/ui';
 import { errorMessage } from '@/features/api';
 import { keys as agentKeys, useAgent } from '@/features/queries';
 import type { AgentConfig, RunOut } from '@/features/types';
+import { palette } from '@/theme';
 
 import { readQuickRun, runFailureMessage } from '../pending';
 import { collectionKeys, useQuickRun } from '../queries';
@@ -361,8 +363,13 @@ function VoiceRecorder({
         disabled ? 'border-gray-100 bg-gray-50' : 'border-blue-100 bg-blue-50 active:opacity-80'
       }`}
     >
+      <IconMicrophone
+        size={18}
+        color={disabled ? palette.tertiary : palette.accent}
+        strokeWidth={2}
+      />
       <Text className={`text-sm font-semibold ${disabled ? 'text-gray-400' : 'text-blue-600'}`}>
-        🎙 녹음해서 입력하기
+        녹음해서 입력하기
       </Text>
     </Pressable>
   );

@@ -1,3 +1,4 @@
+import IconCheck from '@tabler/icons-react-native/IconCheck';
 import IconPaperclip from '@tabler/icons-react-native/IconPaperclip';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -260,7 +261,7 @@ function AssignmentEditor({ existing, onCancel }: { existing?: Assignment; onCan
                 accessibilityLabel={`과목 ${c.name}`}
                 right={
                   form.courseId === c.id ? (
-                    <Text className="text-body font-semibold text-accent">✓</Text>
+                    <IconCheck size={20} color={palette.accent} strokeWidth={2.4} />
                   ) : null
                 }
                 chevron={false}
@@ -283,7 +284,7 @@ function AssignmentEditor({ existing, onCancel }: { existing?: Assignment; onCan
               title={label}
               right={
                 form.dueDate === addDays(today, n) ? (
-                  <Text className="text-body font-semibold text-accent">✓</Text>
+                  <IconCheck size={20} color={palette.accent} strokeWidth={2.4} />
                 ) : null
               }
               chevron={false}

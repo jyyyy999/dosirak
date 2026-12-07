@@ -223,3 +223,18 @@
 
 있었던 일: 로컬에서 `npx expo install`을 하면 npm 버전 차이로 lockfile의 선택 패키지 34곳에서 `"dev": true`가 지워졌다.\
 그래서: 새 패키지를 넣을 때는 lockfile diff에서 그 패키지 항목만 남기고 나머지 변경은 되돌린 뒤 커밋한다.
+
+### 화면 안 `Stack.Screen`이 expo-router 목업 테스트를 깨뜨림
+
+있었던 일: 시트처럼 보이게 하려고 화면 안에 `<Stack.Screen options={{ headerShown: false }} />`를 넣었더니, `Stack` 없이 expo-router를 목업하는 테스트가 "Cannot read properties of undefined (reading 'Screen')"로 깨졌다.\
+그래서: 머리글 숨김·모달 같은 고정 옵션은 `app/_layout.tsx`의 Stack 옵션에 둔다. 화면 안 `Stack.Screen`은 제목처럼 데이터에 따라 바뀌는 것만 쓴다.
+
+### 기능 폴더 index를 불러오면 네이티브 모듈까지 따라옴
+
+있었던 일: 설정 탭이 `@/features/school-import`(index)를 불러오자 index가 다시 내보내는 웹뷰 화면 때문에 테스트에서 "RNCWebViewModule could not be found"가 났다.\
+그래서: 네이티브 모듈을 쓰는 기능은 필요한 파일(`/registry`, `/status`)을 직접 불러온다.
+
+### 커밋 안 한 파일에 `git checkout`
+
+있었던 일: 테스트 하나를 되돌리려고 `git checkout 파일`을 했다가, 그 파일의 커밋 안 한 화면 수정까지 통째로 사라졌다.\
+그래서: 화면 묶음마다 먼저 커밋하고, 되돌릴 때는 `git diff`로 무엇이 사라지는지 본 뒤 한다.

@@ -1,3 +1,4 @@
+import IconCheck from '@tabler/icons-react-native/IconCheck';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { ColorDot, ListRow, Section } from '@/components/ios';
@@ -39,7 +40,7 @@ export function CategoryPicker({
                 left={<ColorDot color={categoryColor(c)} />}
                 right={
                   c === current ? (
-                    <Text className="text-body font-semibold text-accent">✓</Text>
+                    <IconCheck size={20} color={palette.accent} strokeWidth={2.4} />
                   ) : null
                 }
                 chevron={false}
