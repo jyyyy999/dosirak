@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import models  # noqa: F401
 from app.db import Base, get_db
-from app.engine import runner, triggers
+from app.engine import quiet, runner, triggers
 from app.engine.block import SEOUL
 from app.main import create_app
 from app.today import briefing
@@ -48,6 +48,8 @@ def scheduler(
     # 앱이 등록하는 통합 브리핑 작업도 테스트 DB를 쓰고, 실제 푸시를 보내지 않게 한다.
     monkeypatch.setattr(briefing, "SessionLocal", session_factory)
     monkeypatch.setattr(briefing, "send_push", _no_push)
+    # 미룬 푸시를 보내는 1분 작업도 같다.
+    monkeypatch.setattr(quiet, "SessionLocal", session_factory)
     return scheduler
 
 

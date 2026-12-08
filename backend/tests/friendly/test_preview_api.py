@@ -223,7 +223,7 @@ def test_test_fire_sends_first_event_with_prefix(
     _register_token(client, auth_headers, "ExponentPushToken[me]")
     response = client.post(path, json={"config": draft}, headers=auth_headers)
     assert response.status_code == 200, response.text
-    assert response.json() == {}
+    assert response.json() == {"deferred_until": None}
     assert sent == [
         (
             "ExponentPushToken[me]",

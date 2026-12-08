@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.db import SessionLocal, utcnow
 from app.engine.block import SEOUL
 from app.engine.push import send_push
+from app.engine.quiet import deliver
 from app.models import BriefingDelivery, TodaySettings, User
 from app.schemas.data import PushItem
 from app.schemas.today import BriefingSlot, TodayItem, TodayOut, TodaySettingsIn, TodaySettingsOut
@@ -186,7 +187,7 @@ async def send_due_briefings(
             handled.append(claim)
             if push is not None:
                 try:
-                    await sender(token, [push])
+                    await deliver(db, user_id, token, [push], now, sender)
                 except Exception:
                     logger.exception("통합 브리핑 발송에 실패했습니다. (user=%s)", user_id)
     return handled
