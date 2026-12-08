@@ -164,6 +164,7 @@ describe('반복 알림(reminder)과 알림 버튼', () => {
     expect(request?.content.data).toEqual({
       source: MANAGED_SOURCE,
       planId: 'reminder:3:a',
+      fireAt: Date.parse(withActions('reminder:3:a', 60).fire_at),
       kind: 'reminder',
       deeplink: 'dosirak://collections/3/new',
       actions: [

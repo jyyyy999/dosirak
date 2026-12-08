@@ -38,6 +38,8 @@ async function listScheduled(): Promise<ScheduledEntry[]> {
   return requests.map((request) => ({
     id: request.identifier,
     managed: request.content.data?.source === MANAGED_SOURCE,
+    fireAt:
+      typeof request.content.data?.fireAt === 'number' ? request.content.data.fireAt : undefined,
   }));
 }
 
@@ -54,6 +56,8 @@ async function schedule(item: PlanItem): Promise<void> {
       data: {
         source: MANAGED_SOURCE,
         planId: item.plan_id,
+        // 시각이 바뀌면(조용한 시간) 다시 예약할 수 있게 예약 시각을 남긴다.
+        fireAt: Date.parse(item.fire_at),
         kind: item.kind,
         deeplink: item.deeplink,
         ...(categoryIdentifier ? { actions: buttonsForData(item) } : {}),

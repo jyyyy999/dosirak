@@ -21,6 +21,8 @@ export interface DiffInput {
  *   제한을 쓰므로 그만큼 뺀 자리만 쓴다.
  * - plan_id는 알림 내용의 해시라서, 내용이 바뀌면 옛 id는 취소되고 새 id가 추가된다.
  * - 같은 plan_id가 중복돼 와도 한 번만 예약한다.
+ * - plan_id가 같아도 시각이 바뀌었으면(조용한 시간으로 미룬 알림 등) 취소하고 다시 예약한다.
+ *   예약 시각을 모르는 예전 예약(fireAt 없음)은 그대로 둔다.
  */
 export function diffPlan({ plan, scheduled, now, limit }: DiffInput): PlanDiff {
   const unmanaged = scheduled.filter((entry) => !entry.managed).length;
@@ -37,12 +39,20 @@ export function diffPlan({ plan, scheduled, now, limit }: DiffInput): PlanDiff {
     )
     .slice(0, capacity);
 
-  const wantedIds = new Set(wanted.map((item) => item.plan_id));
+  const wantedAt = new Map(wanted.map((item) => [item.plan_id, Date.parse(item.fire_at)]));
   const managed = scheduled.filter((entry) => entry.managed);
-  const existingIds = new Set(managed.map((entry) => entry.id));
+  const moved = new Set(
+    managed
+      .filter((entry) => {
+        const at = wantedAt.get(entry.id);
+        return at !== undefined && entry.fireAt !== undefined && entry.fireAt !== at;
+      })
+      .map((entry) => entry.id),
+  );
+  const kept = new Set(managed.map((entry) => entry.id).filter((id) => !moved.has(id)));
 
   return {
-    toAdd: wanted.filter((item) => !existingIds.has(item.plan_id)),
-    toCancel: [...existingIds].filter((id) => !wantedIds.has(id)),
+    toAdd: wanted.filter((item) => !kept.has(item.plan_id)),
+    toCancel: managed.map((entry) => entry.id).filter((id) => !wantedAt.has(id) || moved.has(id)),
   };
 }
