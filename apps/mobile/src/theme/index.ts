@@ -1,4 +1,6 @@
 export {
+  course,
+  type CourseColor,
   fontSize,
   hairline,
   palette,

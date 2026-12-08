@@ -11,6 +11,7 @@ from app.records.validation import validate_record
 from app.schemas.data import DataKey, RecordCandidate
 
 from .dates import resolve_occurred_at
+from .reminder_hints import MAX_OFFSET_MIN, ReminderHints, Repeat, parse_hints
 
 
 class ExtractConfig(EmptyConfig):
@@ -65,6 +66,8 @@ def extraction_schema(spec: CollectionSpec) -> type[BaseModel]:
         data=(Annotated[dict[str, Any], WithJsonSchema(schema)], ...),
         date_expression=(str | None, ...),
         confidence=(float, ...),
+        reminder_offset_min=(int | None, None),
+        repeat=(Repeat | None, None),
     )
     return create_model("ExtractedRecords", __base__=EmptyConfig, records=(list[row], ...))
 
@@ -91,7 +94,9 @@ class LLMExtract(Block[ExtractConfig]):
             f"{view.name} 기록을 항목별로 분리하세요. 신뢰도 confidence는 0~1입니다. "
             f"서울 기준 시각은 {ctx.now_local.isoformat()}입니다. 각 항목의 date_expression은 "
             "오늘·어제·그제·요일이면 해당 표현, 그 밖의 날짜나 시간은 ISO 8601로, 없으면 null로 "
-            "주세요. 없는 값을 지어내지 마세요.\n"
+            "주세요. 원문에 '30분 전 알려줘'처럼 알림 시점이 있을 때만 reminder_offset_min(분), "
+            "'매일·매주·매달·매년' 같은 반복이 있을 때만 repeat(daily·weekly·monthly·yearly)를 "
+            "채우고, 없으면 null로 주세요. 없는 값을 지어내지 마세요.\n"
             f"추가 지시문: {config.instructions}\n"
             f"예시: {json.dumps(config.few_shot, ensure_ascii=False)}"
         )
@@ -110,6 +115,7 @@ class LLMExtract(Block[ExtractConfig]):
         except LLMUnavailable:
             failures.append({"collection": view.key, "reason": "현재 기록을 추출할 수 없습니다."})
         else:
+            hints = parse_hints(data[DataKey.TEXT])
             for index, row in enumerate(response.model_dump()["records"]):
                 try:
                     values = validate_record(view.spec, row["data"])
@@ -119,6 +125,7 @@ class LLMExtract(Block[ExtractConfig]):
                         occurred_at=at,
                         data=values,
                         confidence=row["confidence"],
+                        **reminder_fields(row, hints),
                     )
                 except ValueError as exc:
                     failures.append(
@@ -134,3 +141,15 @@ class LLMExtract(Block[ExtractConfig]):
                     {**candidate.model_dump(mode="json"), "occurred_at_estimated": estimated}
                 )
         return {DataKey.RECORDS: records, "failures": failures}
+
+
+def reminder_fields(row: dict[str, Any], hints: ReminderHints) -> dict[str, Any]:
+    """알림 시점·반복. 원문에 그런 말이 있을 때(hints)만 받고, LLM 값이 있으면 그것을 쓴다."""
+    result: dict[str, Any] = {}
+    if hints.reminder_offset_min is not None:
+        offset = row.get("reminder_offset_min")
+        valid = isinstance(offset, int) and 0 < offset <= MAX_OFFSET_MIN
+        result["reminder_offset_min"] = offset if valid else hints.reminder_offset_min
+    if hints.repeat is not None:
+        result["repeat"] = row.get("repeat") or hints.repeat
+    return result

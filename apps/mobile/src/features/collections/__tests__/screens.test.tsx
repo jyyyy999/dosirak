@@ -238,6 +238,43 @@ describe('빠른 입력', () => {
     ).toEqual({ occurred_at: '2026-12-07T19:00:00.000Z', data: candidate.data });
   });
 
+  it('원문에 알림·반복 말이 있으면 알림 "30분 전"·반복 줄을 보여주고 눌러서 고른다', async () => {
+    mockApi({
+      ...baseRoutes,
+      'POST /agents/3/run': run({
+        saved_record_ids: [],
+        records: [
+          {
+            ...candidate,
+            confidence: 0.9,
+            pending_reason: null,
+            reminder_offset_min: 30,
+            repeat: 'weekly',
+          },
+          { ...candidate, confidence: 0.9, pending_reason: null },
+        ],
+      }),
+    });
+    await renderScreen(<CollectionScreen />);
+    await sendQuick('매주 런지 30분 전 알려줘');
+
+    const first = within(await screen.findByTestId('candidate-0'));
+    expect(within(first.getByTestId('candidate-0-offset')).getByText('30분 전')).toBeOnTheScreen();
+    expect(within(first.getByTestId('candidate-0-repeat')).getByText('매주')).toBeOnTheScreen();
+    // 값이 없는 후보에는 줄이 없다.
+    expect(screen.queryByTestId('candidate-1-offset')).toBeNull();
+    expect(screen.queryByTestId('candidate-1-repeat')).toBeNull();
+
+    await fireEvent.press(first.getByTestId('candidate-0-offset'));
+    await fireEvent.press(screen.getByLabelText('알림 1시간 전 고르기'));
+    expect(within(first.getByTestId('candidate-0-offset')).getByText('1시간 전')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('알림 10분 전 고르기')).toBeNull();
+
+    await fireEvent.press(first.getByTestId('candidate-0-repeat'));
+    await fireEvent.press(screen.getByLabelText('반복 안 함 고르기'));
+    expect(within(first.getByTestId('candidate-0-repeat')).getByText('안 함')).toBeOnTheScreen();
+  });
+
   it('서버 검증 오류는 후보의 필드 아래에 보여주고 미리보기를 남긴다', async () => {
     mockApi({
       ...baseRoutes,

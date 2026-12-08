@@ -2,6 +2,7 @@ import type { Schemas } from '@/api/client';
 
 export type AgentConfig = Schemas['AgentConfig'];
 export type AgentOut = Schemas['AgentOut'];
+export type AgentListItem = Schemas['AgentListItem'];
 export type AgentDetail = Schemas['AgentDetail'];
 export type AgentUpdate = Schemas['AgentUpdate'];
 export type AgentCreate = Schemas['AgentCreate'];

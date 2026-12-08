@@ -16,7 +16,7 @@ import { PERMISSION_LABEL, useNotificationPermission } from '@/features/notifica
 import { useBlocks, useUsageSummary } from '@/features/queries';
 import { SCHOOL_ADAPTERS } from '@/features/school-import/registry';
 import { lastImportText, useSchoolStatus } from '@/features/school-import/status';
-import { BriefingSettingsCard } from '@/features/today';
+import { BriefingSettingsCard, QuietHoursRow } from '@/features/today';
 import { usageLabel } from '@/lib/configView';
 import { formatMonth, formatWon } from '@/lib/format';
 import { useQueuedItems } from '@/offline/queue';
@@ -145,6 +145,7 @@ export default function SettingsScreen() {
             accessibilityLabel={`알림 받기 ${PERMISSION_LABEL[permission.state]}`}
             onPress={canAsk ? () => void permission.request() : undefined}
           />
+          <QuietHoursRow />
         </Section>
 
         <BriefingSettingsCard header="아침 브리핑" />

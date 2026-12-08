@@ -470,7 +470,7 @@ async def test_briefing_once_per_slot_and_skips_empty_day(
     assert push.body == preview["body"]
     assert "일정 3개: 11:00 과제 제출, 12:00 물 마시기, 18:00 보고서" in push.body
     assert "오늘 중 2개" in push.body
-    assert push.deeplink == "dosirak://"
+    assert push.deeplink == "dosirak://briefing"
 
     # 다른 사용자는 항목이 없다: 보내지 않고 생략으로 남긴다.
     rows = db.scalars(select(BriefingDelivery).order_by(BriefingDelivery.id)).all()
@@ -636,3 +636,152 @@ def test_disabled_agent_is_hidden(me: Today, day: dict[str, Any]) -> None:
     titles = {i["title"] for i in items_of(me.today())}
     assert "보고서" not in titles
     assert "물 마시기" in titles
+
+
+# ---------------------------------------------------------------------------
+# 아침 브리핑 화면 섹션(GET /today/briefing의 sections)
+# ---------------------------------------------------------------------------
+
+MOOD: dict[str, Any] = {
+    "key": "mood",
+    "name": "기분",
+    "fields": [{"key": "feel", "label": "기분", "type": "text"}],
+}
+
+
+def briefing_sections(device: Today) -> dict[str, Any]:
+    response = device.call("GET", "/today/briefing", params={"slot": "morning"})
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    assert body["date"] == "2026-12-07"
+    sections: dict[str, Any] = body["sections"]
+    return sections
+
+
+def test_briefing_sections_empty_day(me: Today) -> None:
+    assert briefing_sections(me) == {
+        "first_event": None,
+        "due_today": [],
+        "checklist": [],
+        "yesterday": None,
+        "evening_question": None,
+    }
+
+
+def test_briefing_sections(me: Today, other: Today, day: dict[str, Any]) -> None:
+    course = me.call(
+        "POST",
+        "/courses",
+        json={
+            "name": "자료구조",
+            "weekday": 0,
+            "start_time": "10:00",
+            "end_time": "11:15",
+            "room": "공학관 301",
+        },
+    ).json()
+    early = me.call(
+        "POST",
+        "/courses",
+        json={"name": "아침 수업", "weekday": 0, "start_time": "08:00", "end_time": "08:50"},
+    )
+    assert early.status_code == 201
+    me.call(
+        "POST",
+        "/assignments",
+        json={"title": "3장 문제", "course_id": course["id"], "due_at": at(23, 59)},
+    )
+    mood_question = {
+        "time": "21:00",
+        "title": "오늘 기분 어땠어요?",
+        "actions": [
+            {"id": "good", "label": "좋았어요", "record": {"collection": "mood"}},
+            {"id": "meh", "label": "그저 그래요", "record": {"collection": "mood"}},
+        ],
+    }
+    mood = me.agent_in(
+        day["boxes"][2],
+        config(
+            "기분",
+            [MOOD],
+            triggers=[{"type": "manual_input", "accepts": []}],
+            steps=[
+                {
+                    "block": "recurring_reminder",
+                    "config": {"schedules": [mood_question], "days_ahead": 1},
+                }
+            ],
+        ),
+    )
+    me.run_agent(mood)
+    for amount in (12500, 4500, -2000):
+        me.call(
+            "POST",
+            "/transactions",
+            json={"occurred_at": at(13, days=-1), "amount": amount, "merchant": "학식"},
+        )
+    me.call(  # 오늘 지출은 어제 합계에 들어가지 않는다.
+        "POST", "/transactions", json={"occurred_at": at(8), "amount": 3000, "merchant": "카페"}
+    )
+    workout = me.collection(me.agent_in(day["boxes"][2], config("운동 둘", [WORKOUT])), "workout")
+    for name in ("벤치프레스", "스쿼트"):
+        response = me.call(
+            "POST",
+            f"/collections/{workout}/records",
+            json={"occurred_at": at(19, days=-1), "data": {"exercise": name}},
+        )
+        assert response.status_code == 201, response.text
+
+    sections = briefing_sections(me)
+    first = sections["first_event"]
+    # 08:00 수업은 이미 끝났다. 다음 수업이 첫 일정이다.
+    assert (first["title"], first["subtitle"], local_hhmm(first["time"])) == (
+        "자료구조",
+        "공학관 301",
+        "10:00",
+    )
+    assert first["leave_at"] is None and first["commute_min"] is None
+    assert first["now"] is False and local_hhmm(first["end_time"]) == "11:15"
+    assert [(d["title"], d["subtitle"], local_hhmm(d["time"])) for d in sections["due_today"]] == [
+        ("과제 제출", "", "11:00"),
+        ("보고서", "", "18:00"),
+        ("3장 문제", "자료구조", "23:59"),
+    ]
+    checklist = {c["title"]: c for c in sections["checklist"]}
+    assert set(checklist) == {"물 마시기", "어제 숙제"}
+    assert [a["id"] for a in checklist["물 마시기"]["actions"]] == ["drank"]
+    assert checklist["물 마시기"]["done"] is False
+    assert sections["yesterday"] == {
+        "spent_krw": 15000,
+        "spent_count": 3,
+        "workout": {
+            "collection_id": workout,
+            "name": "운동 기록",
+            "count": 2,
+            "text": "벤치프레스 외 1개",
+        },
+    }
+    question = sections["evening_question"]
+    assert question["text"] == "오늘 기분 어땠어요?"
+    assert local_hhmm(question["time"]) == "21:00"
+    assert [o["label"] for o in question["options"]] == ["좋았어요", "그저 그래요"]
+
+    # 챙길 것·저녁 질문은 오늘 화면과 같은 동작을 탄다.
+    assert me.act(checklist["물 마시기"]["id"], "drank").json()["status"] == "recorded"
+    assert me.act(question["item_id"], "good").json()["status"] == "recorded"
+    after = briefing_sections(me)
+    assert {c["title"]: c["done"] for c in after["checklist"]}["물 마시기"] is True
+    assert after["evening_question"] is None
+
+    # 다른 사용자에게는 아무것도 없다.
+    assert briefing_sections(other)["due_today"] == []
+    assert briefing_sections(other)["yesterday"] is None
+
+
+def test_leave_at_uses_commute_minutes() -> None:
+    from app.today.sections import leave_at
+
+    start = NOW.replace(hour=10)
+    assert leave_at(start, None) is None
+    assert leave_at(start, 0) is None
+    assert leave_at(start, 60) == NOW.replace(hour=9)

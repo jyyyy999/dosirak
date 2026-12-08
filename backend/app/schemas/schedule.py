@@ -111,6 +111,10 @@ class AssignmentOut(_ORM):
     details_json: AssignmentDetails | None = None
     submitted_at: AwareDatetime | None = None
     source: str | None = None
+    imported_at: AwareDatetime | None = Field(
+        default=None,
+        description="학교 가져오기로 만들어졌거나 비어 있던 상세가 채워진 마지막 시각(UTC)",
+    )
 
 
 MAX_IMPORT_ITEMS = 200

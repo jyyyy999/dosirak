@@ -20,9 +20,17 @@ import { useCollections, useTodayCount } from '@/features/collections/queries';
 import type { Collection } from '@/features/collections/types';
 import { errorMessage } from '@/features/api';
 import { message } from '@/features/lunchbox/common';
-import { useAgents, useAssignments, useTransactions, useUpdateAgent } from '@/features/queries';
+import {
+  useAgent,
+  useAgents,
+  useAssignments,
+  useTransactions,
+  useUpdateAgent,
+} from '@/features/queries';
+import { alertSubtitle } from '@/lib/alertLine';
 import { formatWon } from '@/lib/format';
 import { openAssignmentCount } from '@/lib/assignments';
+import { findRoutine } from '@/lib/routine';
 import { matchesQuery } from '@/lib/search';
 import { sumAmount } from '@/lib/ledger';
 import type { TileColor } from '@/theme';
@@ -47,10 +55,19 @@ type Entry = {
   subtitle?: string | null;
 };
 
-/** 기록 하나(냉장고 컬렉션) 줄: 오른쪽은 오늘 넣은 수. */
+/**
+ * 기록 하나(냉장고 컬렉션) 줄: 오른쪽은 오늘 넣은 수.
+ * 이 기록을 남기는 반복 알림(매일 챙길 것)이 있는 반찬이면 루틴 상세로, 아니면 기록 화면으로 간다.
+ */
 function CollectionRow({ entry, collection }: { entry: Entry; collection: Collection }) {
   const router = useRouter();
   const today = useTodayCount(collection.id);
+  const owner = useAgent(collection.agent_id ?? 0);
+  const routine = findRoutine(owner.data?.config);
+  const href: Href =
+    routine && routine.action.collection === collection.spec.key
+      ? `/routines/${collection.agent_id}`
+      : entry.href;
   return (
     <ListRow
       testID={`record-row-${collection.id}`}
@@ -58,14 +75,14 @@ function CollectionRow({ entry, collection }: { entry: Entry; collection: Collec
       subtitle={entry.subtitle}
       left={<IconTile Icon={entry.Icon} color={entry.color} />}
       right={today.data !== undefined ? <Value text={`오늘 ${today.data}`} /> : null}
-      onPress={() => router.push(entry.href)}
+      onPress={() => router.push(href)}
     />
   );
 }
 
 /**
  * 기록 탭: 큰 제목 + 검색 칸 → 설정 앱 스타일 목록(과제·수업 시간표·지출·냉장고 기록)
- * → 내 알림(반찬마다 한 줄, 켜기/끄기) → 알림 만들기.
+ * → 내 알림(반찬마다 한 줄: 문장 요약·조건, 켜기/끄기) → 알림 만들기.
  */
 export default function Fridge() {
   const router = useRouter();
@@ -176,7 +193,8 @@ export default function Fridge() {
               key={agent.id}
               testID={`agent-row-${agent.id}`}
               title={agent.name}
-              subtitle={agent.enabled ? '켜짐' : '꺼짐'}
+              subtitle={alertSubtitle(agent)}
+              subtitleLines={2}
               right={
                 <Toggle
                   accessibilityLabel={`${agent.name} 켜기`}

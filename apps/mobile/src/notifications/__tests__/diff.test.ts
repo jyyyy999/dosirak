@@ -231,4 +231,21 @@ describe('diffPlan', () => {
       expect(diff).toEqual({ toAdd: [], toCancel: ['reminder:3:x'] });
     });
   });
+
+  it('plan_id가 같아도 시각이 옮겨졌으면(조용한 시간) 취소하고 다시 예약한다', () => {
+    const at = (minutes: number) => NOW.getTime() + minutes * 60_000;
+    const diff = diffPlan({
+      plan: [item('moved', 540), item('same', 20), item('old', 30)],
+      scheduled: [
+        { id: 'moved', managed: true, fireAt: at(60) },
+        { id: 'same', managed: true, fireAt: at(20) },
+        // 예약 시각을 모르는 예전 예약은 그대로 둔다.
+        { id: 'old', managed: true },
+      ],
+      now: NOW,
+      limit: 64,
+    });
+    expect(diff.toCancel).toEqual(['moved']);
+    expect(diff.toAdd.map((i) => i.plan_id)).toEqual(['moved']);
+  });
 });

@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.db import SessionLocal, utcnow
 from app.engine.block import SEOUL
 from app.engine.push import send_push
+from app.engine.quiet import deliver
 from app.models import BriefingDelivery, TodaySettings, User
 from app.schemas.data import PushItem
 from app.schemas.today import BriefingSlot, TodayItem, TodayOut, TodaySettingsIn, TodaySettingsOut
@@ -33,6 +34,8 @@ JOB_ID = "today:briefing"
 CATCH_UP = timedelta(hours=1)
 BRIEFING_TITLE = "오늘의 도시락"
 DEEPLINK = "dosirak://"
+# 아침 브리핑을 누르면 아침 브리핑 화면(섹션)으로, 저녁은 오늘 화면으로 간다.
+MORNING_DEEPLINK = "dosirak://briefing"
 LIST_LIMIT = 3
 
 type Sender = Callable[[str | None, Sequence[PushItem]], Awaitable[dict[str, int]]]
@@ -112,7 +115,7 @@ def compose(today: TodayOut, slot: BriefingSlot) -> PushItem | None:
     return PushItem(
         title=f"{BRIEFING_TITLE} · {day_label(day)}",
         body="\n".join(lines[: LIST_LIMIT + 1]),
-        deeplink=DEEPLINK,
+        deeplink=MORNING_DEEPLINK if slot == "morning" else DEEPLINK,
     )
 
 
@@ -186,7 +189,7 @@ async def send_due_briefings(
             handled.append(claim)
             if push is not None:
                 try:
-                    await sender(token, [push])
+                    await deliver(db, user_id, token, [push], now, sender)
                 except Exception:
                     logger.exception("통합 브리핑 발송에 실패했습니다. (user=%s)", user_id)
     return handled

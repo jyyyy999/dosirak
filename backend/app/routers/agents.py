@@ -6,8 +6,9 @@ from sqlalchemy import select
 from app.deps import CurrentUser, DbSession
 from app.editor import service as editor_service
 from app.engine import reschedule_agent
+from app.friendly.summary import agent_summaries
 from app.models import Agent, AgentVersion
-from app.schemas.agents import AgentCreate, AgentDetail, AgentOut, AgentUpdate
+from app.schemas.agents import AgentCreate, AgentDetail, AgentListItem, AgentOut, AgentUpdate
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -19,9 +20,20 @@ def _owned_agent(db: DbSession, user_id: int, agent_id: int) -> Agent:
     return agent
 
 
-@router.get("", response_model=list[AgentOut])
-def list_agents(user: CurrentUser, db: DbSession) -> list[Agent]:
-    return list(db.scalars(select(Agent).where(Agent.user_id == user.id).order_by(Agent.id.desc())))
+@router.get("", response_model=list[AgentListItem])
+def list_agents(user: CurrentUser, db: DbSession) -> list[AgentListItem]:
+    agents = list(
+        db.scalars(select(Agent).where(Agent.user_id == user.id).order_by(Agent.id.desc()))
+    )
+    summaries = agent_summaries(db, user.id, agents)
+    return [
+        AgentListItem(
+            **AgentOut.model_validate(agent).model_dump(),
+            summary=summaries.get(agent.id, (None, None))[0],
+            condition_summary=summaries.get(agent.id, (None, None))[1],
+        )
+        for agent in agents
+    ]
 
 
 @router.post("", response_model=AgentDetail, status_code=status.HTTP_201_CREATED)

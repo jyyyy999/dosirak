@@ -243,3 +243,18 @@
 
 있었던 일: U2에서 `<Pressable style={({ pressed }) => [...]}>`로 만든 목록 줄·버튼이 아이폰에서 style이 통째로 빠졌다. 그래서 줄이 세로로 쌓이고 제목이 사라졌고, 마이크·＋ 버튼 모양도 깨졌다. Jest(jsdom 렌더)에서는 멀쩡해서 테스트가 통과했다.\
 그래서: 눌림 스타일은 `components/ios/Press`(고정 style + pressedStyle, onPressIn/Out로 추적)만 쓴다. 소스에 함수 style이 다시 생기면 `pressStyle.test.ts`가 실패한다. 화면 작업은 머지 전에 실기기 캡처로 한 번 확인한다.
+
+### 같은 알림 id로 시각만 옮기면 폰이 다시 예약하지 않는다
+
+있었던 일: 조용한 시간 때문에 서버가 `/notifications/plan`의 `fire_at`만 끝나는 시각으로 옮기고 `plan_id`는 그대로 두었다(알림 버튼 처리가 plan_id로 묶여 있어서). 폰의 알림 diff는 plan_id만 비교해서 이미 예약된 원래 시각을 그대로 두었다.\
+그래서: 폰은 예약할 때 `data.fireAt`을 함께 저장하고, 같은 plan_id라도 시각이 바뀌면 취소 후 다시 예약한다(`notifications/diff.ts`). 서버에서 시각을 바꾸는 기능을 더할 때는 diff 테스트에 "시각만 바뀐 경우"를 넣는다.
+
+### backend 하위 폴더만 pytest로 돌리면 freezegun 오류
+
+있었던 일: `pytest app/blocks/generic`이나 `pytest tests/test_contracts.py`만 따로 돌리면 freezegun의 FakeDate 때문에 pydantic 오류가 났다. 전체(`pytest`)로 돌리면 통과한다(실행 순서에 따라 import 시점이 달라짐).\
+그래서: 결과를 PR에 붙일 때는 전체 스위트로 돌린다. 하위 폴더만 돌려 실패하면 먼저 전체로 다시 확인한다.
+
+### 화면 테스트에서 큰 제목만 기다리면 데이터 전 상태를 읽는다
+
+있었던 일: 아침 브리핑 테스트가 `findByRole('header')`를 기다린 뒤 날짜 보조 줄을 확인했는데, 큰 제목은 데이터 전에도 그려져서 부하가 클 때만 "오늘 날짜"를 읽고 실패했다.\
+그래서: 데이터로 그리는 섹션(testID)을 먼저 `findBy`로 기다린 뒤 나머지를 `getBy`로 확인한다.

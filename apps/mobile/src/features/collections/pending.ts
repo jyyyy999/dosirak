@@ -107,3 +107,37 @@ export function meridiemTime(iso: string): string {
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
   return `${hour < 12 ? '오전' : '오후'} ${h12}:${String(minute).padStart(2, '0')}`;
 }
+
+export type Repeat = NonNullable<RecordCandidate['repeat']>;
+
+/** 반복 고르기 순서와 이름. */
+export const REPEAT_CHOICES: readonly { value: Repeat; label: string }[] = [
+  { value: 'daily', label: '매일' },
+  { value: 'weekly', label: '매주' },
+  { value: 'monthly', label: '매달' },
+  { value: 'yearly', label: '매년' },
+];
+
+/** 알림 시점 고르기(분). 원문 값이 목록에 없으면 그 값도 넣어 보여준다. */
+export const OFFSET_CHOICES: readonly number[] = [10, 30, 60, 120, 1440];
+
+export function repeatName(repeat: Repeat): string {
+  return REPEAT_CHOICES.find((c) => c.value === repeat)?.label ?? repeat;
+}
+
+/** 30 → "30분 전", 90 → "1시간 30분 전", 1440 → "하루 전", 2880 → "2일 전" */
+export function offsetLabel(minutes: number): string {
+  if (minutes % 1440 === 0) return minutes === 1440 ? '하루 전' : `${minutes / 1440}일 전`;
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const rest = minutes % 60;
+  const parts = [days ? `${days}일` : '', hours ? `${hours}시간` : '', rest ? `${rest}분` : ''];
+  return `${parts.filter(Boolean).join(' ')} 전`;
+}
+
+/** 고를 알림 시점 목록(원문 값 포함, 오름차순). */
+export function offsetChoices(current: number | null | undefined): number[] {
+  const all = new Set(OFFSET_CHOICES);
+  if (current) all.add(current);
+  return [...all].sort((a, b) => a - b);
+}

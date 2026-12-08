@@ -63,6 +63,17 @@ class AgentOut(_ORM):
     created_at: AwareDatetime
 
 
+class AgentListItem(AgentOut):
+    """GET /agents 목록 항목. 문장을 만들지 못한 반찬은 summary·condition_summary가 null."""
+
+    summary: str | None = Field(
+        default=None, description="반찬 한 줄 문장(GET /agents/{id}/sentence와 같은 문장)"
+    )
+    condition_summary: str | None = Field(
+        default=None, description="조건 재료만 짧게. 조건이 없으면 null"
+    )
+
+
 class AgentDetail(AgentOut):
     current_version: int | None = Field(description="현재 버전 번호(1부터)")
     config: AgentConfig | None

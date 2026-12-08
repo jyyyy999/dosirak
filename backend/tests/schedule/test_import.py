@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
+from freezegun.api import FrozenDateTimeFactory
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import utcnow
@@ -292,3 +293,35 @@ def test_import_rebuilds_assignment_plan(me: Device) -> None:
     reminders = [i for i in plan if i["kind"] == "assignment"]
     assert reminders
     assert all("[가상경영론] 가짜 발표" in i["body"] for i in reminders)
+
+
+def test_imported_at_set_on_create_and_detail_fill_only(
+    me: Device, other: Device, emit: AsyncMock, frozen_clock: FrozenDateTimeFactory
+) -> None:
+    """가져오기로 만든 과제와 상세를 채운 과제만 imported_at이 그 시각이 된다."""
+    manual = me.call(
+        "POST", "/assignments", json={"title": "직접 넣은 과제", "due_at": due_in(days=2)}
+    )
+    assert manual.json()["imported_at"] is None
+
+    first_at = utcnow()
+    plain = item("빈 상세 과제")
+    created = me.call("POST", "/assignments/import", json={"items": [plain]}).json()["created"]
+    assert datetime.fromisoformat(created[0]["imported_at"]) == first_at
+
+    # 같은 과제를 다시 가져와도 채울 상세가 없으면 시각은 그대로다.
+    frozen_clock.tick(timedelta(hours=1))
+    me.call("POST", "/assignments/import", json={"items": [plain]})
+    (row,) = [a for a in me.call("GET", "/assignments").json() if a["title"] != "직접 넣은 과제"]
+    assert datetime.fromisoformat(row["imported_at"]) == first_at
+
+    # 비어 있던 설명이 채워지면 그때로 바뀐다.
+    frozen_clock.tick(timedelta(hours=1))
+    filled_at = utcnow()
+    body = me.call(
+        "POST", "/assignments/import", json={"items": [{**plain, "description": "3쪽 이내"}]}
+    ).json()
+    assert body["updated"] == 1
+    row = me.call("GET", f"/assignments/{row['id']}").json()
+    assert datetime.fromisoformat(row["imported_at"]) == filled_at
+    assert other.call("GET", f"/assignments/{row['id']}").status_code == 404

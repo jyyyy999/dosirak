@@ -239,6 +239,8 @@ export default function RootLayout() {
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="agents/[id]/index" options={{ title: '' }} />
+            <Stack.Screen name="briefing" options={{ title: '', headerBackTitle: '오늘' }} />
+            <Stack.Screen name="routines/[id]" options={{ title: '', headerBackTitle: '기록' }} />
             <Stack.Screen
               name="agents/[id]/edit"
               options={{ title: '말로 바꾸기', presentation: 'modal' }}

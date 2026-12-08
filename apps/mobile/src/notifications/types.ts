@@ -9,6 +9,8 @@ export interface ScheduledEntry {
   id: string;
   /** 이 모듈이 예약한 알림인지. 아니면 취소하지 않고, 개수 제한 계산에만 센다. */
   managed: boolean;
+  /** 예약한 시각(ms). 예약할 때 data.fireAt에 남긴 값이 있을 때만. */
+  fireAt?: number;
 }
 
 export interface PlanDiff {

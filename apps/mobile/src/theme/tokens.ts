@@ -107,6 +107,22 @@ export const TILE_ORDER: readonly TileColor[] = [
   'gray',
 ];
 
+/**
+ * 수업 칸 색(시간표 칸 바탕·글자, 오늘 화면 수업 색 막대). 사각형 색(tile)과 같은 계열에서
+ * 고르고, 마감(빨강)·스위치(초록)와 헷갈리지 않게 빨강·초록은 넣지 않는다.
+ * fg는 옅은 bg 위에서 읽히는 진한 글자색이다(수업 칸 안에서만 글자로 쓴다).
+ */
+export const course = [
+  { bg: '#E8F3FF', fg: '#1B64DA' },
+  { bg: '#FFF4E0', fg: '#C77700' },
+  { bg: '#EEEDFC', fg: '#4B49C2' },
+  { bg: '#FFEAF0', fg: '#C8204A' },
+  { bg: '#E5F7FA', fg: '#0A8A9F' },
+  { bg: '#F3EDFF', fg: '#8A3CB8' },
+] as const;
+
+export type CourseColor = (typeof course)[number];
+
 export const space = {
   /** 그룹 좌우 여백 */
   groupInset: 16,

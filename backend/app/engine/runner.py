@@ -11,6 +11,7 @@ from app.db import SessionLocal, utcnow
 from app.engine.block import RunContext, get_block, merge_step_output, validate_agent_config
 from app.engine.periods import active_at, periods_for, run_periods
 from app.engine.push import send_push
+from app.engine.quiet import deliver
 from app.llm import LLMUnavailable
 from app.llm.usage import DailyLLMLimitReached, restore_usage_after_rollback
 from app.models import Agent, AgentRun, AgentVersion, RunStatus, RunTrigger, User
@@ -164,7 +165,8 @@ async def run_agent(
                 await callback()
             except Exception:
                 logger.exception("커밋 후 훅 실행에 실패했습니다. (%s)", key)
-        summary["push"] = await send_push(token, items)
+        # 조용한 시간이면 보관했다가 끝나는 시각에 보낸다(app.engine.quiet).
+        summary["push"] = await deliver(db, owner, token, items, utcnow(), send_push)
         run.output_summary = summary
         run.status = RunStatus.SUCCEEDED
     run.finished_at = utcnow()

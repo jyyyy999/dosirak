@@ -1,8 +1,10 @@
 /**
  * 빠른 입력 결과의 확인 대기 후보("이렇게 넣을까요?"). 아래에서 올라오는 시트로 보여준다.
- * 위: × · 종류별 제목 · ✓(추가) → 원문 꼬리말 → 후보별 그룹(값 · 날짜/시간 알약) → 넣을 곳.
+ * 위: × · 종류별 제목 · ✓(추가) → 원문 꼬리말 → 후보별 그룹(값 · 날짜/시간 알약 · 알림 · 반복) → 넣을 곳.
+ * 알림("30분 전")·반복 줄은 원문에 그런 말이 있어 값이 온 후보에만 나온다. 누르면 펼쳐서 고른다.
  * 고친 뒤 ✓를 누르면 저장한다. 화면 아래 큰 버튼은 없다.
  */
+import IconCheck from '@tabler/icons-react-native/IconCheck';
 import { useState } from 'react';
 import { Modal, Text, View } from 'react-native';
 
@@ -16,7 +18,7 @@ import {
 } from '@/components/ios';
 import { errorMessage } from '@/features/api';
 import { formatDateKey, seoulDateKey } from '@/lib/format';
-import { space } from '@/theme';
+import { palette, space } from '@/theme';
 
 import { recordFieldErrors } from '../api';
 import { buildRecordData, makeDraft, type Draft, type FieldErrors } from '../form';
@@ -26,7 +28,11 @@ import {
   isLowConfidence,
   meridiemHint,
   meridiemTime,
+  offsetChoices,
+  offsetLabel,
   previewTitle,
+  REPEAT_CHOICES,
+  repeatName,
 } from '../pending';
 import { useConfirmCandidates } from '../queries';
 import { describeData } from '../schema';
@@ -41,7 +47,12 @@ type Item = {
   editing: boolean;
   errors: FieldErrors;
   message: string | null;
+  /** 원문에서 읽은 값이 있었는지(있었을 때만 줄을 보여준다) */
+  hints: { offset: boolean; repeat: boolean };
+  choosing: Choice | null;
 };
+
+type Choice = 'offset' | 'repeat';
 
 function toItems(spec: CollectionSpec, candidates: RecordCandidate[]): Item[] {
   return candidates.map((candidate, id) => ({
@@ -53,6 +64,8 @@ function toItems(spec: CollectionSpec, candidates: RecordCandidate[]): Item[] {
     editing: Boolean(candidate.pending_reason) || isLowConfidence(candidate),
     errors: {},
     message: null,
+    hints: { offset: candidate.reminder_offset_min != null, repeat: candidate.repeat != null },
+    choosing: null,
   }));
 }
 
@@ -68,6 +81,10 @@ function Value({ text, testID, empty }: { text: string; testID?: string; empty?:
   );
 }
 
+function Picked({ on }: { on: boolean }) {
+  return on ? <IconCheck size={20} color={palette.accent} strokeWidth={2.4} /> : null;
+}
+
 function Estimated() {
   return <Text className="mr-2 text-footnote text-secondary">추정</Text>;
 }
@@ -81,6 +98,8 @@ function CandidateSection({
   onEdit,
   onFlipTime,
   onChange,
+  onChoose,
+  onPick,
 }: {
   spec: CollectionSpec;
   item: Item;
@@ -90,6 +109,8 @@ function CandidateSection({
   onEdit: () => void;
   onFlipTime: () => void;
   onChange: (key: string, value: Draft[string]) => void;
+  onChoose: (choice: Choice) => void;
+  onPick: (patch: Pick<RecordCandidate, 'reminder_offset_min' | 'repeat'>) => void;
 }) {
   const c = item.candidate;
   // 고친 값이 아니라 처음 추출된 값으로 보여준다(편집 중에는 입력칸이 대신 보인다).
@@ -191,6 +212,52 @@ function CandidateSection({
             />
           }
         />
+      ) : null}
+      {item.hints.offset ? (
+        <>
+          <ListRow
+            testID={`${prefix}offset`}
+            title="알림"
+            right={
+              <Value text={c.reminder_offset_min ? offsetLabel(c.reminder_offset_min) : '없음'} />
+            }
+            onPress={() => onChoose('offset')}
+          />
+          {item.choosing === 'offset'
+            ? [null, ...offsetChoices(c.reminder_offset_min)].map((minutes) => (
+                <ListRow
+                  key={minutes ?? 'none'}
+                  title={minutes ? offsetLabel(minutes) : '알림 없음'}
+                  accessibilityLabel={`알림 ${minutes ? offsetLabel(minutes) : '없음'} 고르기`}
+                  chevron={false}
+                  right={<Picked on={(c.reminder_offset_min ?? null) === minutes} />}
+                  onPress={() => onPick({ reminder_offset_min: minutes })}
+                />
+              ))
+            : null}
+        </>
+      ) : null}
+      {item.hints.repeat ? (
+        <>
+          <ListRow
+            testID={`${prefix}repeat`}
+            title="반복"
+            right={<Value text={c.repeat ? repeatName(c.repeat) : '안 함'} />}
+            onPress={() => onChoose('repeat')}
+          />
+          {item.choosing === 'repeat'
+            ? [null, ...REPEAT_CHOICES].map((choice) => (
+                <ListRow
+                  key={choice?.value ?? 'none'}
+                  title={choice?.label ?? '반복 안 함'}
+                  accessibilityLabel={`반복 ${choice?.label ?? '안 함'} 고르기`}
+                  chevron={false}
+                  right={<Picked on={(c.repeat ?? null) === (choice?.value ?? null)} />}
+                  onPress={() => onPick({ repeat: choice?.value ?? null })}
+                />
+              ))
+            : null}
+        </>
       ) : null}
       <ListRow
         title={item.editing ? '접기' : '고치기'}
@@ -306,6 +373,15 @@ export function PendingPreview({
                   candidate: i.candidate.occurred_at
                     ? { ...i.candidate, occurred_at: flipMeridiem(i.candidate.occurred_at) }
                     : i.candidate,
+                }))
+              }
+              onChoose={(choice) =>
+                update(item.id, (i) => ({ choosing: i.choosing === choice ? null : choice }))
+              }
+              onPick={(patch) =>
+                update(item.id, (i) => ({
+                  candidate: { ...i.candidate, ...patch },
+                  choosing: null,
                 }))
               }
               onChange={(key, value) =>

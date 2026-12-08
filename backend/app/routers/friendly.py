@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.deps import CurrentUser, DbSession
 from app.editor import direct
 from app.editor.service import shared_specs
-from app.engine import push
+from app.engine import push, quiet
 from app.engine.block import SEOUL, AgentConfig
 from app.friendly.normalize import FriendlyConfigError, expand_friendly
 from app.friendly.preview import event_text, upcoming
@@ -81,7 +81,11 @@ class UpcomingOut(BaseModel):
 
 
 class TestFireOut(BaseModel):
-    """성공하면 빈 객체."""
+    """바로 보냈으면 deferred_until이 null."""
+
+    deferred_until: datetime | None = Field(
+        default=None, description="조용한 시간이라 미뤘으면 보낼 시각(UTC)"
+    )
 
 
 class _DailyCounter:
@@ -168,5 +172,7 @@ async def test_fire(
         )
     first = events[0]
     item = PushItem(title=PREVIEW_PREFIX + first.title, body=first.body, deeplink=first.deeplink)
-    await push.send_push(user.expo_push_token, [item])
-    return TestFireOut()
+    window = quiet.quiet_window(db, user.id)
+    release = window.release_at(now) if window else None
+    await quiet.deliver(db, user.id, user.expo_push_token, [item], now, push.send_push)
+    return TestFireOut(deferred_until=release)

@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from app.blocks import load_blocks
 from app.config import get_settings
 from app.engine import api as engine_api
-from app.engine import triggers
+from app.engine import quiet, triggers
 from app.records.validation import RecordValidationError
 from app.routers import (
     agent_edit,
@@ -24,6 +24,7 @@ from app.routers import (
     notification_actions,
     reports,
     schedule,
+    settings,
     templates,
     today,
     transactions,
@@ -37,6 +38,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     load_blocks()
     async with triggers.lifespan(app):
         briefing.register_job(triggers.scheduler)
+        quiet.register_job(triggers.scheduler)
         yield
 
 
@@ -78,6 +80,7 @@ def create_app() -> FastAPI:
     app.include_router(reports.router)
     app.include_router(usage.router)
     app.include_router(collections.router)
+    app.include_router(settings.router)
     app.include_router(today.router)
     return app
 

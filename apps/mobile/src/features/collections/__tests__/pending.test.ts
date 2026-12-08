@@ -6,8 +6,11 @@ import {
   isLowConfidence,
   meridiemHint,
   meridiemTime,
+  offsetChoices,
+  offsetLabel,
   previewTitle,
   readQuickRun,
+  repeatName,
   runFailureMessage,
 } from '../pending';
 
@@ -116,5 +119,27 @@ describe('입력 확인 시트', () => {
     expect(meridiemTime(flipMeridiem(PM))).toBe('오전 4:00');
     expect(flipMeridiem(AM)).toBe(PM);
     expect(meridiemTime('2026-12-08T03:05:00.000Z')).toBe('오후 12:05');
+  });
+});
+
+describe('알림 시점·반복 표시', () => {
+  it('offsetLabel', () => {
+    expect(offsetLabel(30)).toBe('30분 전');
+    expect(offsetLabel(60)).toBe('1시간 전');
+    expect(offsetLabel(90)).toBe('1시간 30분 전');
+    expect(offsetLabel(1440)).toBe('하루 전');
+    expect(offsetLabel(2880)).toBe('2일 전');
+    expect(offsetLabel(1500)).toBe('1일 1시간 전');
+  });
+
+  it('offsetChoices는 원문 값을 넣어 정렬한다', () => {
+    expect(offsetChoices(45)).toEqual([10, 30, 45, 60, 120, 1440]);
+    expect(offsetChoices(30)).toEqual([10, 30, 60, 120, 1440]);
+    expect(offsetChoices(null)).toEqual([10, 30, 60, 120, 1440]);
+  });
+
+  it('repeatName', () => {
+    expect(repeatName('weekly')).toBe('매주');
+    expect(repeatName('yearly')).toBe('매년');
   });
 });

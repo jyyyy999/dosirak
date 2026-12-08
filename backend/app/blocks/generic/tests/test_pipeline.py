@@ -111,6 +111,35 @@ async def test_extract_and_save(ctx: RunContext) -> None:
     assert not (await run(ctx, "save_records", duplicates, **options))["saved_record_ids"]
 
 
+async def test_extract_fills_reminder_hints_only_when_said(ctx: RunContext) -> None:
+    def extract(_: Any, name: str, messages: list, tier: str, schema: type[BaseModel]) -> BaseModel:
+        assert "reminder_offset_min" in messages[0]["content"]
+        text = messages[1]["content"]
+        said = "알려" in text
+        return schema.model_validate(
+            {
+                "records": [
+                    {
+                        "date_expression": None,
+                        "confidence": 0.9,
+                        "data": {"note": text},
+                        # 원문에 말이 없을 때 LLM이 지어낸 값은 버려야 한다.
+                        "reminder_offset_min": None if said else 15,
+                        "repeat": None if said else "daily",
+                    }
+                ]
+            }
+        )
+
+    ctx.llm_fn = AsyncMock(side_effect=extract)
+    said = await run(ctx, "llm_extract", {"text": "매주 회의 30분 전 알려줘"}, collection="retro")
+    assert said["records"][0]["reminder_offset_min"] == 30
+    assert said["records"][0]["repeat"] == "weekly"
+    plain = await run(ctx, "llm_extract", {"text": "오늘 회고"}, collection="retro")
+    assert plain["records"][0]["reminder_offset_min"] is None
+    assert plain["records"][0]["repeat"] is None
+
+
 async def test_invalid_and_uncertain(ctx: RunContext) -> None:
     values = [{"name": "기타"}, {"name": "가"}, {"name": "나"}]
     data = {

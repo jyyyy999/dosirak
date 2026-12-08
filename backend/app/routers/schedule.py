@@ -14,6 +14,7 @@ from app.db import utcnow
 from app.deps import CurrentUser, DbSession
 from app.engine import triggers
 from app.engine.block import DataEntity
+from app.engine.quiet import quiet_window, shift_fire_at
 from app.models import Agent, Assignment, Course, NotificationKind, NotificationPlan
 from app.schemas.data import NotificationAction, NotificationPlanItem
 from app.schemas.schedule import (
@@ -192,6 +193,7 @@ async def import_assignments(
     created_ids: set[int] = set()  # 같은 요청 안에서 새로 만든 행(id()로 구분)
     filled_ids: set[int] = set()  # 상세를 채운 기존 행
     skipped = 0
+    now = utcnow()
     for item in body.items:
         course_id = match_course(item.course_name, courses)
         title = item.title.strip()
@@ -204,6 +206,7 @@ async def import_assignments(
             skipped += 1
             if _fill_empty_details(found, item) and id(found) not in created_ids:
                 filled_ids.add(id(found))
+                found.imported_at = now
             continue
         row = Assignment(
             user_id=user.id,
@@ -211,6 +214,7 @@ async def import_assignments(
             title=title,
             due_at=item.due_at,
             done=item.done or bool(item.submitted_at),
+            imported_at=now,
         )
         _fill_empty_details(row, item)
         existing[key] = row
@@ -328,21 +332,22 @@ def get_notification_plan(
         )
         .order_by(NotificationPlan.fire_at, NotificationPlan.id)
     )
-    return NotificationPlanOut(
-        generated_at=now,
-        items=[
-            NotificationPlanItem(
-                plan_id=row.plan_id,
-                fire_at=row.fire_at,
-                title=row.title,
-                body=row.body,
-                deeplink=row.deeplink,
-                kind=NotificationKind(row.kind),
-                agent_id=row.agent_id,
-                actions=[NotificationAction.model_validate(a) for a in row.actions]
-                if row.actions
-                else None,
-            )
-            for row in rows
-        ],
-    )
+    # 조용한 시간 안의 알림은 끝나는 시각으로 미룬다(계속 알림은 자기 설정이 우선).
+    window = quiet_window(db, user.id)
+    items = [
+        NotificationPlanItem(
+            plan_id=row.plan_id,
+            fire_at=shift_fire_at(window, row.plan_id, row.fire_at),
+            title=row.title,
+            body=row.body,
+            deeplink=row.deeplink,
+            kind=NotificationKind(row.kind),
+            agent_id=row.agent_id,
+            actions=[NotificationAction.model_validate(a) for a in row.actions]
+            if row.actions
+            else None,
+        )
+        for row in rows
+    ]
+    items.sort(key=lambda item: item.fire_at)  # 옮긴 뒤에도 시각순(같은 시각은 원래 순서)
+    return NotificationPlanOut(generated_at=now, items=items)

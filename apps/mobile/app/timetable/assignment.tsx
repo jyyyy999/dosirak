@@ -23,7 +23,7 @@ import { detailKindLabel, visibleFields } from '@/features/school-import/preview
 import { getSchoolAdapter } from '@/features/school-import/registry';
 import type { Assignment } from '@/features/types';
 import { remainingText } from '@/lib/assignments';
-import { addDays, formatDateTime, formatTime, seoulDateKey } from '@/lib/format';
+import { addDays, formatDateTime, formatTime, seoulDateKey, seoulParts } from '@/lib/format';
 import { validateAssignment, type AssignmentForm } from '@/lib/forms';
 import { palette, space } from '@/theme';
 
@@ -32,14 +32,17 @@ const NUMBER = { fontVariant: ['tabular-nums' as const] };
 /** 설명 앞부분 줄 수. 넘으면 "더 보기". */
 const DESCRIPTION_LINES = 4;
 
-/** 과제 상세 맨 아래 꼬리말: 어디서 가져온 과제인지. */
-export function sourceFooter(source: string | null | undefined): string | null {
+/** 과제 상세 맨 아래 꼬리말: 어디서·언제 가져온 과제인지. 예: "삼육대학교 e-Class에서 12월 7일에 가져왔어요." */
+export function sourceFooter(
+  source: string | null | undefined,
+  importedAt?: string | null,
+): string | null {
   if (!source) return null;
   const adapter = getSchoolAdapter(source);
-  // TODO(x2): 서버가 가져온 시각(imported_at)을 주면 "M월 D일에 가져왔어요"로 바꾼다.
-  return adapter
-    ? `${adapter.schoolName} ${adapter.systemName}에서 가져왔어요.`
-    : '학교에서 가져왔어요.';
+  const where = adapter ? `${adapter.schoolName} ${adapter.systemName}` : '학교';
+  if (!importedAt) return `${where}에서 가져왔어요.`;
+  const day = seoulParts(importedAt);
+  return `${where}에서 ${day.month}월 ${day.day}일에 가져왔어요.`;
 }
 
 function Value({ text, danger }: { text: string; danger?: boolean }) {
@@ -172,7 +175,7 @@ function AssignmentDetail({
         </Section>
       ) : null}
 
-      <Section footer={sourceFooter(assignment.source) ?? undefined}>
+      <Section footer={sourceFooter(assignment.source, assignment.imported_at) ?? undefined}>
         <ListRow
           testID="assignment-done"
           title="제출했어요"

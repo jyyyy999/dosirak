@@ -115,6 +115,17 @@ export default function TodayScreen() {
       >
         <LargeTitle title="오늘" subtitle={dateTitle(day)} />
 
+        {data && !isEmptyDay(data) ? (
+          <Section>
+            <ListRow
+              testID="today-briefing"
+              title="오늘의 도시락"
+              subtitle="첫 일정 · 오늘 마감 · 챙길 것을 한눈에"
+              onPress={() => router.push('/briefing')}
+            />
+          </Section>
+        ) : null}
+
         {queued.length > 0 || pendingCount > 0 || action.isError ? (
           <Section>
             {pendingCount > 0 && pending[0] ? (

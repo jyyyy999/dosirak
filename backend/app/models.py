@@ -243,6 +243,8 @@ class Assignment(Base):
     )
     submitted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), default=None)
     source: Mapped[str | None] = mapped_column(String(30), default=None)  # 예: 'syu-eclass'
+    # 학교 가져오기로 만들어졌거나 비어 있던 상세가 채워진 마지막 시각(UTC). 직접 추가하면 NULL.
+    imported_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
@@ -341,6 +343,10 @@ class TodaySettings(Base):
     evening_briefing: Mapped[str | None] = mapped_column(String(5))
     # 켜면 반찬별 브리핑 알림(kind=briefing)을 폰에 내려주지 않고 통합 브리핑 하나로 합친다.
     merge_briefings: Mapped[bool] = mapped_column(Boolean, default=True)
+    # 조용한 시간(Asia/Seoul HH:MM). 둘 다 NULL이면 끔. start > end이면 자정을 넘는다(22:00–07:00).
+    # 이 시간 안의 서버 푸시와 폰 알림 계획은 끝나는 시각으로 미룬다(app.engine.quiet).
+    quiet_start: Mapped[str | None] = mapped_column(String(5), default=None)
+    quiet_end: Mapped[str | None] = mapped_column(String(5), default=None)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
 
 
@@ -357,4 +363,18 @@ class BriefingDelivery(Base):
     # sent: 보냄, empty: 알릴 항목이 없어 생략
     status: Mapped[str] = mapped_column(String(10))
     item_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class DeferredPush(Base):
+    """조용한 시간이라 미룬 서버 푸시. send_at(UTC)이 지나면 1분 작업이 보내고 지운다."""
+
+    __tablename__ = "deferred_pushes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    send_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text, default="")
+    deeplink: Mapped[str | None] = mapped_column(String(300), default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

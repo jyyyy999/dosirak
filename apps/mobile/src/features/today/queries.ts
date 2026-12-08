@@ -9,6 +9,8 @@ export const todayKeys = {
   all: ['today'] as const,
   day: (date?: string) => ['today', date ?? 'now'] as const,
   settings: ['today', 'settings'] as const,
+  briefing: ['today', 'briefing'] as const,
+  quiet: ['settings', 'quiet-hours'] as const,
 };
 
 export const useToday = (date?: string) =>
@@ -38,6 +40,25 @@ export function useSaveTodaySettings() {
     mutationFn: api.putTodaySettings,
     onSuccess: (data) => {
       qc.setQueryData(todayKeys.settings, data);
+      void syncNotifications().catch(() => undefined);
+    },
+  });
+}
+
+/** 아침 브리핑 섹션. 완료·답변(useTodayAction)이 today 전체를 무효화하므로 함께 새로 고쳐진다. */
+export const useBriefing = () =>
+  useQuery({ queryKey: todayKeys.briefing, queryFn: () => api.getBriefing('morning') });
+
+export const useQuietHours = () =>
+  useQuery({ queryKey: todayKeys.quiet, queryFn: api.getQuietHours });
+
+/** 조용한 시간이 바뀌면 폰 알림 시각도 달라지므로 동기화한다. */
+export function useSaveQuietHours() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.putQuietHours,
+    onSuccess: (data) => {
+      qc.setQueryData(todayKeys.quiet, data);
       void syncNotifications().catch(() => undefined);
     },
   });

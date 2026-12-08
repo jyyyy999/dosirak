@@ -107,6 +107,14 @@ class RecordCandidate(BaseModel):
     confidence: float | None = Field(default=None, ge=0, le=1)
     # 확인이 필요한 이유(사용자에게 보이는 한국어)
     pending_reason: str | None = None
+    # 원문에 "30분 전 알려줘"·"매주" 같은 말이 있을 때만 채운다(llm_extract). 저장하는 기록 값이
+    # 아니라 확인 시트에서 보여주고 고르는 값이다(기록별 알림 설정으로 이어지는 경로는 아직 없다).
+    reminder_offset_min: int | None = Field(
+        default=None, ge=1, le=525600, description="일정 몇 분 전에 알릴지"
+    )
+    repeat: Literal["daily", "weekly", "monthly", "yearly"] | None = Field(
+        default=None, description="반복(매일·매주·매달·매년)"
+    )
 
 
 class PushItem(BaseModel):

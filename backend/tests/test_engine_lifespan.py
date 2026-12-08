@@ -2,6 +2,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.engine.quiet import JOB_ID as QUIET_JOB_ID
 from app.main import create_app
 from app.models import Agent, AgentVersion, User
 from app.today.briefing import JOB_ID
@@ -37,6 +38,7 @@ def test_app_scheduler_lifespan(db: Session, scheduler: AsyncIOScheduler) -> Non
         assert {job.id for job in scheduler.get_jobs()} == {
             f"agent:{active.id}:trigger-0",
             JOB_ID,
+            QUIET_JOB_ID,
         }
 
     assert not scheduler.running
