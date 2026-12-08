@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react-native';
 
-import AssignmentEditScreen from '@/../app/timetable/assignment';
+import AssignmentEditScreen, { sourceFooter } from '@/../app/timetable/assignment';
 import { mockApi, renderScreen } from '@/testing/render';
 
 const mockParams: { id?: string } = {};
@@ -39,6 +39,7 @@ describe('과제 화면의 학교 과제 내용', () => {
           },
           submitted_at: '2026-12-05T06:20:00Z',
           source: 'syu-eclass',
+          imported_at: '2026-12-06T15:30:00Z',
         },
       ],
     });
@@ -50,7 +51,8 @@ describe('과제 화면의 학교 과제 내용', () => {
     expect(screen.getByText('가짜_양식.hwp')).toBeOnTheScreen();
     expect(card).toHaveTextContent(/제출한 시각12월 5일/);
     expect(card).not.toHaveTextContent(/제목/); // 제목은 위에 이미 있다
-    expect(screen.getByText('삼육대학교 e-Class에서 가져왔어요.')).toBeOnTheScreen();
+    // 가져온 시각은 서울 날짜로(12-06 15:30 UTC = 12-07 00:30 서울).
+    expect(screen.getByText('삼육대학교 e-Class에서 12월 7일에 가져왔어요.')).toBeOnTheScreen();
     expect(screen.getByTestId('assignment-description')).toHaveTextContent(
       '가상 기업을 골라 분석하세요.\n분량: A4 2쪽',
     );
@@ -66,5 +68,11 @@ describe('과제 화면의 학교 과제 내용', () => {
     await renderScreen(<AssignmentEditScreen />);
     await screen.findByText('수정');
     expect(screen.queryByTestId('assignment-school-details')).toBeNull();
+  });
+
+  it('가져온 시각이 없으면 어디서 가져왔는지만 쓴다', () => {
+    expect(sourceFooter('syu-eclass')).toBe('삼육대학교 e-Class에서 가져왔어요.');
+    expect(sourceFooter('other-school', null)).toBe('학교에서 가져왔어요.');
+    expect(sourceFooter(null, '2026-12-06T15:30:00Z')).toBeNull();
   });
 });
