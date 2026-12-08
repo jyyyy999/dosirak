@@ -23,7 +23,7 @@ const TITLE_CLASS: Record<RowTone, string> = {
 
 /**
  * 목록 줄: 왼쪽(체크 원·아이콘) · 본문(제목 + 회색 보조 한 줄) · 오른쪽(값·상태) · ›.
- * 최소 높이 52, 좌우 18. 구분선은 본문 시작 위치부터(왼쪽 요소가 있으면 52).
+ * 최소 높이 52, 좌우 18. 구분선은 글자 시작 위치부터(왼쪽 요소가 있으면 60, 없으면 18).
  * onPress가 있으면 오른쪽에 ›를 붙인다(파란 동작 줄은 빼고).
  */
 export function ListRow({
@@ -68,12 +68,17 @@ export function ListRow({
       {left ? (
         <View
           className="items-center justify-center"
-          style={{ width: space.rowLeading - space.rowInset, marginLeft: space.rowInset }}
+          style={{
+            width: space.rowIconSize,
+            marginLeft: space.rowLeftInset,
+            marginRight: space.rowIconGap,
+          }}
         >
           {left}
         </View>
       ) : null}
       <View
+        testID={testID ? `${testID}-body` : undefined}
         className="flex-1 flex-row items-center gap-2 py-3"
         style={{ paddingLeft: left ? 0 : space.rowInset, paddingRight: space.rowInset }}
       >
@@ -100,7 +105,9 @@ export function ListRow({
           />
         ) : null}
       </View>
-      {last ? null : <Separator left={leading} />}
+      {last ? null : (
+        <Separator testID={testID ? `${testID}-separator` : undefined} left={leading} />
+      )}
     </>
   );
   const rowStyle = { minHeight: space.rowMin, flexDirection: 'row' as const };

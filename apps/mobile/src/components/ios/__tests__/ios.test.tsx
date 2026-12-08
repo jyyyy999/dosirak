@@ -13,7 +13,7 @@ import {
   Toggle,
   ValuePill,
 } from '@/components/ios';
-import { palette } from '@/theme';
+import { palette, space } from '@/theme';
 
 const Icon = () => null;
 
@@ -55,6 +55,33 @@ describe('Section · ListRow', () => {
     expect(row).toBeDisabled();
     await fireEvent.press(row);
     expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('왼쪽 요소가 있으면 글자는 60에서 시작하고 구분선도 60에서 시작한다', async () => {
+    await render(
+      <Section>
+        <ListRow testID="icon" title="캘린더" left={<Icon />} />
+        <ListRow testID="last" title="끝" />
+      </Section>,
+    );
+    expect(space.rowLeading).toBe(space.rowLeftInset + space.rowIconSize + space.rowIconGap);
+    expect(space.rowLeading).toBe(60);
+    // 왼쪽 칸: 여백 16 + 폭 30 + 글자와의 간격 14, 본문은 추가 여백 없이 바로 시작
+    const slot = screen.getByTestId('icon').children[0] as never;
+    expect(slot).toHaveStyle({ width: 30, marginLeft: 16, marginRight: 14 });
+    expect(screen.getByTestId('icon-body')).toHaveStyle({ paddingLeft: 0 });
+    expect(screen.getByTestId('icon-separator')).toHaveStyle({ left: 60 });
+  });
+
+  it('왼쪽 요소가 없으면 본문 여백 18에서 시작하고 구분선도 18에서 시작한다', async () => {
+    await render(
+      <Section>
+        <ListRow testID="plain" title="서버" />
+        <ListRow testID="last" title="끝" />
+      </Section>,
+    );
+    expect(screen.getByTestId('plain-body')).toHaveStyle({ paddingLeft: 18 });
+    expect(screen.getByTestId('plain-separator')).toHaveStyle({ left: 18 });
   });
 
   it('줄이 없으면 흰 그룹을 그리지 않는다', async () => {

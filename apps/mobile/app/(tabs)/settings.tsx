@@ -1,7 +1,7 @@
 import IconAdjustments from '@tabler/icons-react-native/IconAdjustments';
 import IconBell from '@tabler/icons-react-native/IconBell';
 import IconBolt from '@tabler/icons-react-native/IconBolt';
-import IconKey from '@tabler/icons-react-native/IconKey';
+import IconCloudUpload from '@tabler/icons-react-native/IconCloudUpload';
 import IconSchool from '@tabler/icons-react-native/IconSchool';
 import IconSparkles from '@tabler/icons-react-native/IconSparkles';
 import IconToolsKitchen2 from '@tabler/icons-react-native/IconToolsKitchen2';
@@ -189,7 +189,7 @@ export default function SettingsScreen() {
           <ListRow
             title="보내지 못한 입력"
             subtitle="오프라인일 때 저장한 입력은 연결되면 자동으로 보내요"
-            left={<IconTile Icon={IconKey} color="teal" />}
+            left={<IconTile Icon={IconCloudUpload} color="teal" />}
             right={<Value text={`${queued.length}건`} />}
           />
           <ListRow title="서버" subtitle={API_URL} />

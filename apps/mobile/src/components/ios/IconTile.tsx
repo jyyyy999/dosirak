@@ -1,11 +1,11 @@
 import type { ComponentType } from 'react';
 import { View } from 'react-native';
 
-import { palette, radius, tile, type TileColor } from '@/theme';
+import { palette, radius, space, tile, type TileColor } from '@/theme';
 
 export type LineIcon = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 
-const SIZE = 30;
+const SIZE = space.rowIconSize;
 
 /** 설정 앱 스타일 왼쪽 색 아이콘 사각형(30pt, 모서리 8, 흰 선 아이콘). */
 export function IconTile({ Icon, color }: { Icon: LineIcon; color: TileColor }) {

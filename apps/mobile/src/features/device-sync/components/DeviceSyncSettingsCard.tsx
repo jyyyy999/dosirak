@@ -1,15 +1,14 @@
 /**
- * 설정 화면의 "연결" 그룹: 캘린더·미리알림 권한, 마지막 동기화 결과, 안드로이드 고정 알림 상태.
- * iOS에는 지울 수 없는 고정 알림이 없어 안내만 한다(잠금화면 Live Activity·위젯은 B3에서 같은
- * pin 보기를 그대로 쓴다).
+ * 설정 화면의 "연결" 그룹: 캘린더·미리알림 권한, 마지막 동기화 한 줄, 안드로이드 고정 알림 상태.
+ * 꼬리말에는 마지막 동기화 한 줄만 둔다. 컬렉션별 결과는 "지금 동기화"를 누르면 뜨는 결과 시트에서 본다.
  */
 import IconBell from '@tabler/icons-react-native/IconBell';
 import IconCalendar from '@tabler/icons-react-native/IconCalendar';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Platform, Text } from 'react-native';
 
-import { IconTile, ListRow, Section } from '@/components/ios';
-import { formatDateTime } from '@/lib/format';
+import { BottomSheet, IconTile, ListRow, Section } from '@/components/ios';
+import { formatDateTime, formatTime, seoulDateKey } from '@/lib/format';
 import {
   refreshPinnedNotification,
   usePinnedStatus,
@@ -94,6 +93,29 @@ export function pinnedSummary(result: PinnedResult | null): string {
   }
 }
 
+/** 꼬리말 한 줄: "12월 7일 22:03에 맞췄어요" / 실패면 "동기화하지 못했어요". */
+export function syncFooter(result: DeviceSyncResult | null, error: string | null): string {
+  if (error) {
+    return '동기화하지 못했어요';
+  }
+  if (!result) {
+    return '아직 동기화하지 않았어요';
+  }
+  const [, m, d] = seoulDateKey(result.at).split('-').map(Number);
+  return `${m}월 ${d}일 ${formatTime(result.at)}에 맞췄어요`;
+}
+
+/** 결과 시트에 보여줄 줄: 컬렉션 → 내보낼 곳별 결과. */
+function mappingLines(result: DeviceSyncResult | null): { title: string; value: string }[] {
+  if (result?.status !== 'synced') {
+    return [];
+  }
+  return result.mappings.map((m) => ({
+    title: `${m.collectionName} → ${TARGET_LABEL[m.target]}`,
+    value: m.errors.length ? m.errors.join(' ') : `${m.exported}개`,
+  }));
+}
+
 /**
  * 설정 > 연결 그룹: 폰 캘린더·미리알림 권한, 지금 동기화, 안드로이드 고정 알림.
  * children은 같은 그룹 아래에 붙는 줄(예: iOS 단축어).
@@ -101,45 +123,52 @@ export function pinnedSummary(result: PinnedResult | null): string {
 export function DeviceSyncSettingsCard({ children }: { children?: ReactNode }) {
   const status = useDeviceSyncStatus();
   const pinned = usePinnedStatus();
+  const [showResult, setShowResult] = useState(false);
   const result = status.last;
-  const mappingLines =
-    result?.status === 'synced'
-      ? result.mappings.map(
-          (m) =>
-            `${m.collectionName} → ${TARGET_LABEL[m.target]}: ` +
-            (m.errors.length ? m.errors.join(' ') : `${m.exported}개`),
-        )
-      : [];
-  const footer = [
-    status.error ? `동기화 실패: ${status.error}` : syncSummary(result),
-    ...mappingLines,
-    Platform.OS === 'ios'
-      ? 'iOS는 지울 수 없는 고정 알림이 없어요. 고정한 보기는 잠금화면 위젯으로 보여드릴 예정이에요.'
-      : null,
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const lines = mappingLines(result);
+  const close = () => setShowResult(false);
 
   return (
-    <Section testID="device-sync-card" header="연결" footer={footer}>
-      <PermissionRow target="calendar" />
-      {Platform.OS === 'ios' ? <PermissionRow target="reminders" /> : null}
-      <ListRow
-        testID="device-sync-now"
-        title={status.running ? '동기화 중…' : '캘린더·미리알림 지금 동기화'}
-        tone="accent"
-        disabled={status.running}
-        onPress={() => void syncDeviceExports().catch(() => undefined)}
-      />
-      {Platform.OS === 'android' ? (
+    <>
+      <Section testID="device-sync-card" header="연결" footer={syncFooter(result, status.error)}>
+        <PermissionRow target="calendar" />
+        {Platform.OS === 'ios' ? <PermissionRow target="reminders" /> : null}
         <ListRow
-          testID="pinned-status"
-          title="고정 알림"
-          subtitle={pinnedSummary(pinned)}
-          onPress={() => void refreshPinnedNotification().catch(() => undefined)}
+          testID="device-sync-now"
+          title={status.running ? '동기화 중…' : '캘린더·미리알림 지금 동기화'}
+          tone="accent"
+          disabled={status.running}
+          onPress={() =>
+            void syncDeviceExports()
+              .catch(() => undefined)
+              .then(() => setShowResult(true))
+          }
         />
-      ) : null}
-      {children}
-    </Section>
+        {Platform.OS === 'android' ? (
+          <ListRow
+            testID="pinned-status"
+            title="고정 알림"
+            subtitle={pinnedSummary(pinned)}
+            onPress={() => void refreshPinnedNotification().catch(() => undefined)}
+          />
+        ) : null}
+        {children}
+      </Section>
+      <BottomSheet
+        visible={showResult}
+        title="동기화 결과"
+        confirmLabel="확인"
+        onCancel={close}
+        onConfirm={close}
+        testID="device-sync-result"
+      >
+        <Section footer={status.error ?? undefined}>
+          <ListRow title="마지막 동기화" subtitle={syncSummary(result)} />
+          {lines.map((line) => (
+            <ListRow key={line.title} title={line.title} subtitle={line.value} />
+          ))}
+        </Section>
+      </BottomSheet>
+    </>
   );
 }

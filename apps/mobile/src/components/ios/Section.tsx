@@ -68,9 +68,10 @@ export function Section({
 }
 
 /** 줄 아래 구분선. 본문 시작 위치(left)부터 오른쪽 끝까지. */
-export function Separator({ left }: { left: number }) {
+export function Separator({ left, testID }: { left: number; testID?: string }) {
   return (
     <View
+      testID={testID}
       pointerEvents="none"
       style={{
         position: 'absolute',
