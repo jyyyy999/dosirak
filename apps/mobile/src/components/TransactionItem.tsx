@@ -33,7 +33,11 @@ export function TransactionItem({
         onPress={onPressCategory}
         hitSlop={10}
         className="items-center justify-center"
-        style={{ width: space.rowLeading - space.rowInset, marginLeft: space.rowInset }}
+        style={{
+          width: space.rowIconSize,
+          marginLeft: space.rowLeftInset,
+          marginRight: space.rowIconGap,
+        }}
       >
         <ColorDot color={categoryColor(item.category)} />
       </Pressable>
