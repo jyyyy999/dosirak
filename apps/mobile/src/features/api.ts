@@ -3,6 +3,7 @@ import { ApiError, apiFetch, type Schemas } from '@/api/client';
 import type {
   AgentCreate,
   AgentDetail,
+  AgentListItem,
   AgentOut,
   AgentUpdate,
   AgentVersion,
@@ -65,7 +66,7 @@ export const listBlocks = (): Promise<Schemas['BlockMetadata'][]> => apiFetch('/
 
 export const listTemplates = (): Promise<TemplateOut[]> => apiFetch('/templates');
 
-export const listAgents = (): Promise<AgentOut[]> => apiFetch<AgentOut[]>('/agents');
+export const listAgents = (): Promise<AgentListItem[]> => apiFetch<AgentListItem[]>('/agents');
 
 export async function createAgent(body: AgentCreate): Promise<AgentDetail> {
   return apiFetch<AgentDetail>('/agents', { method: 'POST', json: body });
