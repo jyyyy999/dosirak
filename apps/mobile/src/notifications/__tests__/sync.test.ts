@@ -157,14 +157,16 @@ describe('반복 알림(reminder)과 알림 버튼', () => {
   });
 
   it('버튼이 있는 알림은 카테고리를 붙이고 버튼 정보를 data에 넣는다', async () => {
-    givenPlan(withActions('reminder:3:a', 60));
+    // 같은 항목을 한 번만 만든다(두 번 만들면 Date.now()가 달라 fireAt이 몇 ms 어긋난다).
+    const item = withActions('reminder:3:a', 60);
+    givenPlan(item);
     await syncNotifications();
     const request = mocked.scheduleNotificationAsync.mock.calls[0]?.[0];
     expect(request?.content.categoryIdentifier).toBe(categoryIdForActions(actions));
     expect(request?.content.data).toEqual({
       source: MANAGED_SOURCE,
       planId: 'reminder:3:a',
-      fireAt: Date.parse(withActions('reminder:3:a', 60).fire_at),
+      fireAt: Date.parse(item.fire_at),
       kind: 'reminder',
       deeplink: 'dosirak://collections/3/new',
       actions: [
