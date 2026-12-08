@@ -1,6 +1,8 @@
 /** 주간 시간표 그리드 계산. 요일 0=월 ... 6=일, 시각은 Asia/Seoul 벽시계 "HH:MM:SS". */
 import type { Assignment, Course } from '@/features/types';
 
+import { course, type CourseColor } from '@/theme';
+
 import { daysUntil } from './format';
 
 export function minutesOf(time: string): number {
@@ -36,22 +38,13 @@ export function blockPosition(
   return { top, height: Math.max(height, 18) };
 }
 
-const COURSE_COLORS = [
-  { bg: '#E8F3FF', fg: '#1B64DA' },
-  { bg: '#E5F8F1', fg: '#029359' },
-  { bg: '#FFF4E0', fg: '#C77700' },
-  { bg: '#FFEBEE', fg: '#D22030' },
-  { bg: '#F3EDFF', fg: '#6B3FD4' },
-  { bg: '#E5F7FA', fg: '#0A8A9F' },
-] as const;
-
 /** 같은 과목 이름은 같은 색 */
-export function courseColor(name: string): { bg: string; fg: string } {
+export function courseColor(name: string): CourseColor {
   let hash = 0;
   for (const ch of name) {
     hash = (hash * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
   }
-  return COURSE_COLORS[hash % COURSE_COLORS.length] ?? COURSE_COLORS[0];
+  return course[hash % course.length] ?? course[0];
 }
 
 /** 과제 목록 정렬: 안 한 것 먼저(마감 가까운 순), 한 것은 뒤로. 지난 지 7일 넘은 완료 과제는 숨긴다. */
