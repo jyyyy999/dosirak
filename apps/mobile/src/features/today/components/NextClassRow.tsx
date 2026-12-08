@@ -10,21 +10,32 @@ import type { TodayItem } from '../api';
 import { classSubtitle, untilLabel } from '../sections';
 import { clockOf } from '../view';
 
+/** 수업 줄에 필요한 값. 오늘 항목(TodayItem)과 아침 브리핑 첫 일정이 같이 쓴다. */
+export type ClassLike = Pick<TodayItem, 'id' | 'title'> & {
+  time: string | null;
+  subtitle?: string;
+  end_time?: string | null;
+  now?: boolean;
+  deeplink?: string | null;
+};
+
 /** 다음 수업 한 줄: 시각(22, 숫자 고정폭) + 남은 시간 · 색 막대 3px · 과목명 + 강의실. */
-export function NextClassRow({
+export function NextClassRow<T extends ClassLike>({
   item,
   now,
   onOpen,
+  testID,
 }: {
-  item: TodayItem;
+  item: T;
   now: Date;
-  onOpen?: (item: TodayItem) => void;
+  onOpen?: (item: T) => void;
+  testID?: string;
 }) {
   const subtitle = classSubtitle(item);
   const openable = !!(onOpen && item.deeplink);
   return (
     <Press
-      testID={`today-item-${item.id}`}
+      testID={testID ?? `today-item-${item.id}`}
       accessibilityRole={openable ? 'button' : undefined}
       disabled={!openable}
       onPress={() => onOpen?.(item)}

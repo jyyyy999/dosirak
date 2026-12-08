@@ -44,7 +44,7 @@ export function untilLabel(iso: string, now: Date): string {
 }
 
 /** 다음 수업 보조 줄: "강의실 · 16:30까지" */
-export function classSubtitle(item: TodayItem): string {
+export function classSubtitle(item: { subtitle?: string; end_time?: string | null }): string {
   return [item.subtitle, item.end_time ? `${clockOf(item.end_time)}까지` : null]
     .filter(Boolean)
     .join(' · ');
