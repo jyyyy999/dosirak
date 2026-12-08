@@ -34,6 +34,8 @@ JOB_ID = "today:briefing"
 CATCH_UP = timedelta(hours=1)
 BRIEFING_TITLE = "오늘의 도시락"
 DEEPLINK = "dosirak://"
+# 아침 브리핑을 누르면 아침 브리핑 화면(섹션)으로, 저녁은 오늘 화면으로 간다.
+MORNING_DEEPLINK = "dosirak://briefing"
 LIST_LIMIT = 3
 
 type Sender = Callable[[str | None, Sequence[PushItem]], Awaitable[dict[str, int]]]
@@ -113,7 +115,7 @@ def compose(today: TodayOut, slot: BriefingSlot) -> PushItem | None:
     return PushItem(
         title=f"{BRIEFING_TITLE} · {day_label(day)}",
         body="\n".join(lines[: LIST_LIMIT + 1]),
-        deeplink=DEEPLINK,
+        deeplink=MORNING_DEEPLINK if slot == "morning" else DEEPLINK,
     )
 
 

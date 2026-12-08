@@ -54,6 +54,8 @@ def first_event(
         return BriefingFirstEvent(
             id=item.id,
             time=item.time,
+            end_time=item.end_time,
+            now=item.now,
             title=item.title,
             subtitle=item.subtitle,
             leave_at=None if item.now else leave_at(item.time, commute_min),

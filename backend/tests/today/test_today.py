@@ -470,7 +470,7 @@ async def test_briefing_once_per_slot_and_skips_empty_day(
     assert push.body == preview["body"]
     assert "일정 3개: 11:00 과제 제출, 12:00 물 마시기, 18:00 보고서" in push.body
     assert "오늘 중 2개" in push.body
-    assert push.deeplink == "dosirak://"
+    assert push.deeplink == "dosirak://briefing"
 
     # 다른 사용자는 항목이 없다: 보내지 않고 생략으로 남긴다.
     rows = db.scalars(select(BriefingDelivery).order_by(BriefingDelivery.id)).all()
@@ -741,6 +741,7 @@ def test_briefing_sections(me: Today, other: Today, day: dict[str, Any]) -> None
         "10:00",
     )
     assert first["leave_at"] is None and first["commute_min"] is None
+    assert first["now"] is False and local_hhmm(first["end_time"]) == "11:15"
     assert [(d["title"], d["subtitle"], local_hhmm(d["time"])) for d in sections["due_today"]] == [
         ("과제 제출", "", "11:00"),
         ("보고서", "", "18:00"),

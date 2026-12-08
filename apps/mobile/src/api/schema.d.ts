@@ -931,6 +931,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/quiet-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Quiet Hours */
+        get: operations["get_quiet_hours_settings_quiet_hours_get"];
+        /**
+         * Put Quiet Hours
+         * @description 조용한 시간 안의 서버 푸시와 폰 알림은 끝나는 시각으로 미룬다(app.engine.quiet).
+         */
+        put: operations["put_quiet_hours_settings_quiet_hours_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/today": {
         parameters: {
             query?: never;
@@ -1000,6 +1021,9 @@ export interface paths {
         /**
          * Get Briefing
          * @description 지금 보낸다면 어떤 통합 브리핑이 갈지 미리 본다. 보낼 것이 없으면 title이 null.
+         *
+         *     sections는 아침 브리핑 화면(첫 일정·오늘 마감·챙길 것·어제·저녁 질문)이다. 알림 본문과 같은
+         *     /today 데이터 한 번으로 만든다.
          */
         get: operations["get_briefing_today_briefing_get"];
         put?: never;
@@ -1071,6 +1095,39 @@ export interface components {
              */
             current_version: number | null;
             config: components["schemas"]["AgentConfig"] | null;
+        };
+        /**
+         * AgentListItem
+         * @description GET /agents 목록 항목. 문장을 만들지 못한 반찬은 summary·condition_summary가 null.
+         */
+        AgentListItem: {
+            /** Lunchbox Id */
+            lunchbox_id?: number | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Template Key */
+            template_key: string | null;
+            /** Current Version Id */
+            current_version_id: number | null;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Summary
+             * @description 반찬 한 줄 문장(GET /agents/{id}/sentence와 같은 문장)
+             */
+            summary?: string | null;
+            /**
+             * Condition Summary
+             * @description 조건 재료만 짧게. 조건이 없으면 null
+             */
+            condition_summary?: string | null;
         };
         /** AgentOut */
         AgentOut: {
@@ -1264,6 +1321,11 @@ export interface components {
             submitted_at?: string | null;
             /** Source */
             source?: string | null;
+            /**
+             * Imported At
+             * @description 학교 가져오기로 만들어졌거나 비어 있던 상세가 채워진 마지막 시각(UTC)
+             */
+            imported_at?: string | null;
         };
         /** AssignmentUpdate */
         AssignmentUpdate: {
@@ -1370,6 +1432,98 @@ export interface components {
             /** Icon */
             icon?: string | null;
         };
+        /**
+         * BriefingCheck
+         * @description 챙길 것 한 줄. 누르면 actions 중 하나로 POST /today/actions(오늘 화면과 같은 동작).
+         */
+        BriefingCheck: {
+            /**
+             * Id
+             * @description 오늘 항목 id(TodayItem.id)
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Subtitle
+             * @default
+             */
+            subtitle: string;
+            /**
+             * Done
+             * @default false
+             */
+            done: boolean;
+            /** Actions */
+            actions?: components["schemas"]["TodayAction"][];
+            /** Deeplink */
+            deeplink?: string | null;
+        };
+        /** BriefingDue */
+        BriefingDue: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Subtitle
+             * @description 과목 이름 등
+             * @default
+             */
+            subtitle: string;
+            /**
+             * Time
+             * Format: date-time
+             * @description 마감 시각(UTC)
+             */
+            time: string;
+            /** Deeplink */
+            deeplink?: string | null;
+        };
+        /** BriefingFirstEvent */
+        BriefingFirstEvent: {
+            /**
+             * Id
+             * @description 오늘 항목 id(TodayItem.id)
+             */
+            id: string;
+            /**
+             * Time
+             * Format: date-time
+             * @description 시작 시각(UTC)
+             */
+            time: string;
+            /**
+             * End Time
+             * @description 끝나는 시각(UTC)
+             */
+            end_time?: string | null;
+            /**
+             * Now
+             * @description 지금 진행 중
+             * @default false
+             */
+            now: boolean;
+            /** Title */
+            title: string;
+            /**
+             * Subtitle
+             * @default
+             */
+            subtitle: string;
+            /**
+             * Leave At
+             * @description 통학 시간 설정이 있으면 나가야 할 시각(UTC)
+             */
+            leave_at?: string | null;
+            /**
+             * Commute Min
+             * @description 통학 시간(분). 설정이 없으면 null
+             */
+            commute_min?: number | null;
+            /** Deeplink */
+            deeplink?: string | null;
+        };
         /** BriefingPreview */
         BriefingPreview: {
             /**
@@ -1384,6 +1538,76 @@ export interface components {
             title: string | null;
             /** Body */
             body?: string | null;
+            /**
+             * Date
+             * @description Asia/Seoul 날짜 YYYY-MM-DD
+             */
+            date?: string | null;
+            sections?: components["schemas"]["BriefingSections"];
+        };
+        /**
+         * BriefingQuestion
+         * @description 저녁에 물어볼 알림. options를 누르면 POST /today/actions(item_id, action=옵션 id).
+         */
+        BriefingQuestion: {
+            /** Item Id */
+            item_id: string;
+            /** Text */
+            text: string;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Options */
+            options?: components["schemas"]["TodayAction"][];
+            /** Deeplink */
+            deeplink?: string | null;
+        };
+        /**
+         * BriefingSections
+         * @description 아침 브리핑 화면 섹션. 비어 있는 섹션은 null 또는 빈 목록.
+         */
+        BriefingSections: {
+            first_event?: components["schemas"]["BriefingFirstEvent"] | null;
+            /** Due Today */
+            due_today?: components["schemas"]["BriefingDue"][];
+            /** Checklist */
+            checklist?: components["schemas"]["BriefingCheck"][];
+            yesterday?: components["schemas"]["BriefingYesterday"] | null;
+            evening_question?: components["schemas"]["BriefingQuestion"] | null;
+        };
+        /** BriefingWorkout */
+        BriefingWorkout: {
+            /** Collection Id */
+            collection_id: number;
+            /**
+             * Name
+             * @description 냉장고 이름(예: 운동 기록)
+             */
+            name: string;
+            /** Count */
+            count: number;
+            /**
+             * Text
+             * @description 예: 벤치프레스 외 2개
+             */
+            text: string;
+        };
+        /** BriefingYesterday */
+        BriefingYesterday: {
+            /**
+             * Spent Krw
+             * @description 어제 쓴 돈(원, 취소는 뺀 합계)
+             */
+            spent_krw: number;
+            /**
+             * Spent Count
+             * @description 어제 지출 건수
+             * @default 0
+             */
+            spent_count: number;
+            workout?: components["schemas"]["BriefingWorkout"] | null;
         };
         /** CategoryAmount */
         CategoryAmount: {
@@ -2154,6 +2378,22 @@ export interface components {
             /** Expo Push Token */
             expo_push_token: string;
         };
+        /**
+         * QuietHours
+         * @description 조용한 시간(Asia/Seoul HH:MM). 둘 다 null이면 끔. start > end이면 자정을 넘는다.
+         */
+        QuietHours: {
+            /**
+             * Quiet Start
+             * @description 시작(HH:MM)
+             */
+            quiet_start?: string | null;
+            /**
+             * Quiet End
+             * @description 끝(HH:MM)
+             */
+            quiet_end?: string | null;
+        };
         /** Recipe */
         Recipe: {
             /** Key */
@@ -2194,6 +2434,16 @@ export interface components {
             confidence?: number | null;
             /** Pending Reason */
             pending_reason?: string | null;
+            /**
+             * Reminder Offset Min
+             * @description 일정 몇 분 전에 알릴지
+             */
+            reminder_offset_min?: number | null;
+            /**
+             * Repeat
+             * @description 반복(매일·매주·매달·매년)
+             */
+            repeat?: ("daily" | "weekly" | "monthly" | "yearly") | null;
         };
         /**
          * RecordCreate
@@ -2473,9 +2723,15 @@ export interface components {
         };
         /**
          * TestFireOut
-         * @description 성공하면 빈 객체.
+         * @description 바로 보냈으면 deferred_until이 null.
          */
-        TestFireOut: Record<string, never>;
+        TestFireOut: {
+            /**
+             * Deferred Until
+             * @description 조용한 시간이라 미뤘으면 보낼 시각(UTC)
+             */
+            deferred_until?: string | null;
+        };
         /** TextPart */
         TextPart: {
             /** Text */
@@ -3494,7 +3750,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentOut"][];
+                    "application/json": components["schemas"]["AgentListItem"][];
                 };
             };
         };
@@ -5291,6 +5547,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_quiet_hours_settings_quiet_hours_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuietHours"];
+                };
+            };
+        };
+    };
+    put_quiet_hours_settings_quiet_hours_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuietHours"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuietHours"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

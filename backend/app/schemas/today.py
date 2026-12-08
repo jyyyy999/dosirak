@@ -94,6 +94,8 @@ class TodaySettingsOut(TodaySettingsIn):
 class BriefingFirstEvent(BaseModel):
     id: str = Field(description="오늘 항목 id(TodayItem.id)")
     time: datetime = Field(description="시작 시각(UTC)")
+    end_time: datetime | None = Field(default=None, description="끝나는 시각(UTC)")
+    now: bool = Field(default=False, description="지금 진행 중")
     title: str
     subtitle: str = ""
     leave_at: datetime | None = Field(
