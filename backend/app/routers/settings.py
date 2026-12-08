@@ -23,7 +23,7 @@ def put_quiet_hours(body: QuietHours, user: CurrentUser, db: DbSession) -> Quiet
     """조용한 시간 안의 서버 푸시와 폰 알림은 끝나는 시각으로 미룬다(app.engine.quiet)."""
     row = db.get(TodaySettings, user.id)
     if row is None:
-        # 행이 없을 때의 브리핑 기본값을 그대로 옮겨 적어, 조용한 시간만 바꿔도 브리핑이 꺼지지 않게 한다.
+        # 행이 없을 때의 브리핑 기본값을 옮겨 적는다(조용한 시간만 바꿔도 브리핑은 그대로).
         defaults = TodaySettingsIn()
         row = TodaySettings(
             user_id=user.id,

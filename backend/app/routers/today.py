@@ -20,6 +20,7 @@ from app.schemas.today import (
 from app.today import briefing
 from app.today.actions import apply_today_action
 from app.today.collect import build_today
+from app.today.sections import build_sections
 
 router = APIRouter(prefix="/today", tags=["today"])
 
@@ -56,8 +57,18 @@ def put_settings(body: TodaySettingsIn, user: CurrentUser, db: DbSession) -> Tod
 def get_briefing(
     user: CurrentUser, db: DbSession, slot: Annotated[BriefingSlot, Query()] = "morning"
 ) -> BriefingPreview:
-    """지금 보낸다면 어떤 통합 브리핑이 갈지 미리 본다. 보낼 것이 없으면 title이 null."""
-    push = briefing.preview(db, user.id, slot, utcnow())
+    """지금 보낸다면 어떤 통합 브리핑이 갈지 미리 본다. 보낼 것이 없으면 title이 null.
+
+    sections는 아침 브리핑 화면(첫 일정·오늘 마감·챙길 것·어제·저녁 질문)이다. 알림 본문과 같은
+    /today 데이터 한 번으로 만든다.
+    """
+    now = utcnow()
+    today = build_today(db, user.id, now.astimezone(SEOUL).date(), now)
+    push = briefing.compose(today, slot)
     return BriefingPreview(
-        slot=slot, title=push.title if push else None, body=push.body if push else None
+        slot=slot,
+        title=push.title if push else None,
+        body=push.body if push else None,
+        date=today.date,
+        sections=build_sections(db, user.id, today, now),
     )

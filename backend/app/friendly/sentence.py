@@ -655,3 +655,28 @@ def block_text(
     """재료 한 개의 문장을 값까지 채운 글로(카드 요약)."""
     fridge = {c.key: c for c in collections}
     return plain_text(Builder(fridge).block_parts(block, config, ["config"]), fridge)
+
+
+# 조건 재료: 고급 화면의 '이럴 때만' 묶음과 같다(앱 slotGroup의 CONDITION_BLOCKS).
+CONDITION_BLOCKS = ("condition", "active_period")
+
+
+def condition_text(config: AgentConfig, collections: Mapping[str, CollectionLike]) -> str | None:
+    """조건 재료만 짧게(예: '금액 항목이 30,000원 이상인 기록만'). 조건 재료가 없으면 None."""
+    builder = Builder(collections)
+    texts: list[str] = []
+    for section, specs in (("steps", config.steps), ("outputs", config.outputs)):
+        for i, spec in enumerate(specs):
+            if spec.block not in CONDITION_BLOCKS or spec.block not in BLOCK_REGISTRY:
+                continue
+            base: Path = [section, i, "config"]
+            if spec.block == "condition":
+                values = _with_defaults(spec.block, spec.config)
+                parts = builder._rules(spec.block, [], values, base, values.get("collection"))
+                text = plain_text(parts, collections) + " 기록만"
+            else:
+                text = plain_text(builder.block_parts(spec.block, spec.config, base), collections)
+                text = text.removesuffix(" 실행해요.")
+            if text.strip():
+                texts.append(text.strip())
+    return " · ".join(texts) or None
