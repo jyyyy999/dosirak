@@ -14,18 +14,6 @@ const TABS: readonly TabItem[] = [
   { name: 'settings', title: '설정', Icon: IconSettings },
 ];
 
-/**
- * 탭 바에서 뺀 화면(라우트는 그대로). 들어가는 길은 기록·설정의 목록 줄이고,
- * 그 화면에 있는 동안에는 들어온 탭을 선택된 것으로 보여준다.
- */
-const HIDDEN: Record<string, string> = {
-  ledger: 'fridge',
-  timetable: 'fridge',
-  assignments: 'fridge',
-  lunchboxes: 'settings',
-  agents: 'settings',
-};
-
 export default function TabsLayout() {
   const insets = useInsets();
   const openQuickEntry = useOpenQuickEntry();
@@ -40,7 +28,7 @@ export default function TabsLayout() {
               <StatusBarBackdrop />
               <FloatingTabBar
                 tabs={TABS}
-                active={current ? (HIDDEN[current] ?? current) : undefined}
+                active={current}
                 onAdd={openQuickEntry}
                 onSelect={(name) => {
                   // 기본 탭 바와 같은 규칙: tabPress를 알리고, 막히지 않았으면 그 탭으로.
@@ -60,9 +48,6 @@ export default function TabsLayout() {
       >
         {TABS.map((tab) => (
           <Tabs.Screen key={tab.name} name={tab.name} options={{ title: tab.title }} />
-        ))}
-        {Object.keys(HIDDEN).map((name) => (
-          <Tabs.Screen key={name} name={name} options={{ href: null }} />
         ))}
       </Tabs>
     </TabBarInsetProvider>

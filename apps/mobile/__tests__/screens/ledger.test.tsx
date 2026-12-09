@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
-import LedgerScreen from '@/../app/(tabs)/ledger';
+import LedgerScreen from '@/../app/ledger/index';
 import PendingScreen from '@/../app/ledger/pending';
 import { addPendingBatch, clearPendingBatches } from '@/features/pendingStore';
 import { mockApi, renderScreen } from '@/testing/render';

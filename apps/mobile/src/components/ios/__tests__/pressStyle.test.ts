@@ -21,3 +21,10 @@ it('Pressable에 함수 style을 쓰지 않는다', () => {
   );
   expect(offenders).toEqual([]);
 });
+
+it('탭에 숨긴 화면(href: null)을 두지 않는다', () => {
+  // expo-router 58은 href: null 탭으로 가는 길을 첫 탭으로 돌려보낸다. 목록에서 들어가는 화면은 스택에 둔다.
+  const root = join(__dirname, '..', '..', '..', '..');
+  const layout = readFileSync(join(root, 'app', '(tabs)', '_layout.tsx'), 'utf8');
+  expect(layout).not.toMatch(/href:\s*null/);
+});

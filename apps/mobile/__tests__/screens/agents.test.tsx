@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
-import AgentsScreen from '@/../app/(tabs)/agents';
+import AgentsScreen from '@/../app/agents/index';
 import { SAMPLE_LEDGER_CONFIG } from '@/testing/ledgerFixture';
 import { mockApi, renderScreen } from '@/testing/render';
 

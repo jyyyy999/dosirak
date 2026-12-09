@@ -97,6 +97,7 @@ export default function LedgerScreen() {
         }}
       >
         <LargeTitle
+          belowHeader
           title="지출"
           right={
             <Pressable

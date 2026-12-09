@@ -106,7 +106,7 @@ export default function TimetableScreen() {
   return (
     <View className="flex-1 bg-grouped">
       <GroupedScroll refreshing={courses.isRefetching} onRefresh={() => void courses.refetch()}>
-        <LargeTitle title="수업 시간표" />
+        <LargeTitle title="수업 시간표" belowHeader />
         <Section
           header="이번 주"
           footer={courses.data?.length === 0 ? '수업 추가로 시간표를 채워 보세요' : undefined}

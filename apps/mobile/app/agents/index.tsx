@@ -41,6 +41,7 @@ export default function AgentsScreen() {
 
   return (
     <Screen
+      edges={[]}
       refreshing={agents.isRefetching}
       onRefresh={() => {
         void agents.refetch();

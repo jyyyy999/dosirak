@@ -2,8 +2,8 @@ import { blocks } from '@/testing/ledgerFixture';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import SettingsScreen from '@/../app/(tabs)/settings';
-import AssignmentsScreen from '@/../app/(tabs)/assignments';
-import TimetableScreen from '@/../app/(tabs)/timetable';
+import AssignmentsScreen from '@/../app/assignments';
+import TimetableScreen from '@/../app/timetable/index';
 import { CommentCard } from '@/components/ReportCharts';
 import { seoulParts } from '@/lib/format';
 import { syncNotifications } from '@/notifications';

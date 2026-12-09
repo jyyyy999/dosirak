@@ -45,7 +45,7 @@ export default function Lunchboxes() {
     else setEdit(box);
   }
   return (
-    <Screen>
+    <Screen edges={[]}>
       <Header title="도시락" />
       {boxes.isPending && <Text>불러오는 중</Text>}
       {boxes.error && (

@@ -238,6 +238,12 @@ export default function RootLayout() {
             }}
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            {/* 기록·설정 목록에서 들어가는 화면. 탭으로 두면(href: null) 숨긴 탭으로 가는 길이 첫 탭으로 돌아가 버려서 스택에 둔다. */}
+            <Stack.Screen name="assignments" options={{ title: '', headerBackTitle: '기록' }} />
+            <Stack.Screen name="timetable/index" options={{ title: '', headerBackTitle: '기록' }} />
+            <Stack.Screen name="ledger/index" options={{ title: '', headerBackTitle: '기록' }} />
+            <Stack.Screen name="agents/index" options={{ title: '', headerBackTitle: '설정' }} />
+            <Stack.Screen name="lunchboxes" options={{ title: '', headerBackTitle: '설정' }} />
             <Stack.Screen name="agents/[id]/index" options={{ title: '' }} />
             <Stack.Screen name="briefing" options={{ title: '', headerBackTitle: '오늘' }} />
             <Stack.Screen name="routines/[id]" options={{ title: '', headerBackTitle: '기록' }} />
