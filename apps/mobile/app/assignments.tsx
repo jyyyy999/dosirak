@@ -89,7 +89,7 @@ export default function AssignmentsScreen() {
           void assignments.refetch();
         }}
       >
-        <LargeTitle title="과제" />
+        <LargeTitle title="과제" belowHeader />
         {assignments.isPending ? (
           <Section>
             <View className="py-3">

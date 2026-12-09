@@ -1,6 +1,6 @@
 import storage from '@react-native-async-storage/async-storage';
 import { screen, fireEvent, waitFor } from '@testing-library/react-native';
-import Lunchboxes from '@/../app/(tabs)/lunchboxes';
+import Lunchboxes from '@/../app/lunchboxes';
 import Fridge from '@/../app/(tabs)/fridge';
 import Recipes from '@/../app/recipes';
 import Assembly from '@/../app/agents/[id]/assemble';
