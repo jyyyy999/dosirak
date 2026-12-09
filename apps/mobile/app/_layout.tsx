@@ -242,10 +242,7 @@ export default function RootLayout() {
             <Stack.Screen name="assignments" options={{ title: '', headerBackTitle: '기록' }} />
             <Stack.Screen name="timetable/index" options={{ title: '', headerBackTitle: '기록' }} />
             <Stack.Screen name="ledger/index" options={{ title: '', headerBackTitle: '기록' }} />
-            <Stack.Screen
-              name="agents/index"
-              options={{ title: '', headerBackTitle: '설정' }}
-            />
+            <Stack.Screen name="agents/index" options={{ title: '', headerBackTitle: '설정' }} />
             <Stack.Screen name="lunchboxes" options={{ title: '', headerBackTitle: '설정' }} />
             <Stack.Screen name="agents/[id]/index" options={{ title: '' }} />
             <Stack.Screen name="briefing" options={{ title: '', headerBackTitle: '오늘' }} />
